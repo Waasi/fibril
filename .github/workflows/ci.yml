@@ -8,3 +8,5 @@ on:
 jobs:
   ci:
     uses: waasi/waasi-stack/.github/workflows/go-ci.yml@ci-shared-rule
+    with:
+      golangci-lint-version: v2.99.99
