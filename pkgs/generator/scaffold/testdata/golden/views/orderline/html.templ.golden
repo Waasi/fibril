@@ -133,6 +133,9 @@ templ documentDetails(content ShowData, document orderlines.OrderLine) {
 			@components.Nothing()
 		}
 	}
+	@components.Section("Address") {
+		@orderLineAddressDetails(content, document.Address)
+	}
 	@components.Section("Parts") {
 		for _, item := range document.Parts {
 			<div class="card">
@@ -165,8 +168,11 @@ templ documentFields(content FormData) {
 	@components.ListField(content.State, components.Input{Name: "tags", Label: "Tags"}, "tag")
 	@components.ListField(content.State, components.Input{Name: "watcherIds", Label: "Watchers", Kind: components.Select, Choices: content.Options.Watchers}, "watcher")
 	@components.ListField(content.State, components.Input{Name: "flags", Label: "Flags", Kind: components.Select, Choices: components.YesOrNo()}, "flag")
-	@components.Group("Billing") {
+	@components.Group(content.State, components.Input{Name: "billing", Label: "Billing"}) {
 		@orderLineBillingFields(content, "billing")
+	}
+	@components.Group(content.State, components.Input{Name: "address", Label: "Address", Required: true}) {
+		@orderLineAddressFields(content, "address")
 	}
 	@components.Rows(content.State, components.Input{Name: "parts", Label: "Parts", Required: true}, "part", func(path string) templ.Component { return orderLinePartFields(content, path) })
 }
@@ -179,6 +185,16 @@ templ orderLineBillingDetails(content ShowData, document orderlines.OrderLineBil
 
 templ orderLineBillingFields(content FormData, path string) {
 	@components.Field(content.State, components.Input{Name: path + ".name", Label: "Name"})
+}
+
+templ orderLineAddressDetails(content ShowData, document orderlines.OrderLineAddress) {
+	@components.Details() {
+		@components.Detail("Street", document.Street)
+	}
+}
+
+templ orderLineAddressFields(content FormData, path string) {
+	@components.Field(content.State, components.Input{Name: path + ".street", Label: "Street"})
 }
 
 templ orderLinePartDetails(content ShowData, document orderlines.OrderLinePart) {

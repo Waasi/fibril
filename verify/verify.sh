@@ -271,6 +271,8 @@ mongo_pages() {
 	fibril d handler ticket --force
 
 	step "a resource with every field type"
+	fibril g resource demand text:text! count:int! rate:float! price:decimal! agreed:bool! at:time! key:id! extra:map! raw:any! owner:ref! \
+		'tags:[]string!' 'flags:[]bool!' 'owners:[]ref!' 'address:{street:string?,geo:{lat:float}!}!' 'rows:[]{name:string!}!'
 	fibril g resource company name:string! 'company:ref?' | tee "$TMPDIR/self.txt"
 	if grep -q 'no Company model yet' "$TMPDIR/self.txt"; then fail "a model cannot refer to itself"; fi
 	fibril g resource invoice title:string! 'notes:text?' total:int! small:int32 rate:float price:decimal paid:bool 'approved:bool?' \
@@ -306,6 +308,14 @@ mongo_pages() {
 	expect "$port" "$invoice" text/html 404 'Invoice not found'
 	expect "$port" "$invoice" application/json 404 'Invoice not found'
 
+	step "every error links to its field"
+	submit "$port" /demands 422 '15 problems to fix' -d text=
+	local target
+	for target in $(grep -o 'href="#[^"]*"' <<<"$response" | cut -d'"' -f2); do
+		[[ $response == *"id=\"${target#\#}\""* && $response == *"id=\"${target#\#}-error\""* ]] || fail "$target has no field with an error"
+	done
+	[[ $(grep -o '(required)' <<<"$response" | wc -l) -ge 15 ]] || fail "a required field is not marked"
+
 	step "crafted names and wrong types"
 	submit "$port" /invoices 422 'Title is required.' -d 'lines[9999999999].qty=1' -d 'lines[+999999999].qty=1' -d title= --max-time 5
 
@@ -340,6 +350,7 @@ mongo_pages() {
 	step "destroying everything leaves no trace"
 	fibril d resource invoice --force
 	fibril d resource company --force
+	fibril d resource demand --force
 	fibril d model stock_item --force
 	rm pkgs/db/migrations/[0-9]*.go
 	make generate

@@ -34,7 +34,7 @@
 [%- if and .Field.Group .Field.List%]
 	@components.Rows(content.State, [%.Input%], "[%.Item%]", func(path string) templ.Component { return [%.Function%]Fields(content, path) })
 [%- else if .Field.Group%]
-	@components.Group("[%.Label%]") {
+	@components.Group(content.State, [%.Input%]) {
 		@[%.Function%]Fields(content, [%.Path%])
 	}
 [%- else if .Field.List%]

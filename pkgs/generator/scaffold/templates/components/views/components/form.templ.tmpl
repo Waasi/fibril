@@ -81,10 +81,14 @@ templ Rows(state forms.State, input Input, item string, row func(path string) te
 	</fieldset>
 }
 
-templ Group(label string) {
-	<fieldset class="group">
-		<legend>{ label }</legend>
+templ Group(state forms.State, input Input) {
+	<fieldset class="group" id={ input.Name }>
+		<legend>
+			{ input.Label }
+			@requirement(input.Required)
+		</legend>
 		{ children... }
+		@fieldNotes(state, input)
 	</fieldset>
 }
 

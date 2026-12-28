@@ -56,7 +56,7 @@ func crudFor(t *testing.T, formats ...models.Format) []models.File {
 	model, err := schema.NewModel("order_line", "", []string{
 		"title:string!", "body:text?", "quantity:int!", "price:decimal", "active:bool", "approved:bool?", "due_at:time?", "extra:map",
 		"company:ref!", "partner:ref?", "tags:[]string", "watchers:[]ref", "flags:[]bool",
-		"billing:{name:string!}?", "parts:[]{company:ref,sizes:[]{name:string!}}!",
+		"billing:{name:string!}?", "address:{street:string?}!", "parts:[]{company:ref,sizes:[]{name:string!}}!",
 	})
 	if err != nil {
 		t.Fatal(err)
