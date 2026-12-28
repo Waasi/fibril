@@ -43,6 +43,14 @@ wait_for() {
 	done
 }
 
+write_missing_tests() {
+	if make lint >"$TMPDIR/untested.txt" 2>&1; then fail "lint accepted handlers without tests"; fi
+	sed -n 's/.*Run \(fibril g handler [a-z_ ]*\) to generate.*/\1/p' "$TMPDIR/untested.txt" | sort -u | tee "$TMPDIR/commands.txt"
+	[[ $(wc -l <"$TMPDIR/commands.txt") == "$1" ]] || fail "lint did not print $1 commands"
+	bash -e "$TMPDIR/commands.txt"
+	make lint
+}
+
 create() {
 	step "fibril new $1 --formats $2"
 	fibril new "$1" --formats "$2" --fibril-source "$repo"
@@ -95,6 +103,15 @@ lifecycle() {
 	if go test ./handlers/orders; then fail "the generated tests accept a broken handler"; fi
 	fibril g handler orders show --force
 	make verify
+
+	step "the commands that lint prints write tests that pass"
+	(
+		cp -r . "$TMPDIR/untested"
+		cd "$TMPDIR/untested"
+		rm handlers/home/get_home_test.go handlers/health/get_health_test.go
+		write_missing_tests 2
+		make verify
+	)
 
 	step "routes answer in every format"
 	go build -o "$TMPDIR/server" ./cmd/server
@@ -376,6 +393,13 @@ mongo_pages() {
 
 	step "make verify in the project"
 	make verify
+	printf '\nfunc TestExtra(_ *testing.T) {}\n' >>handlers/trip/get_trip_test.go
+	mixed=$(snapshot)
+	fibril g resource trip 'delivery:{city:string,geo:{lat:float}}' 'stop:{city:string,note:string}?' 'answers:[]{note:string?,agreed:bool?}' --force --skip-tests
+	[[ $(snapshot) == "$mixed" ]] || fail "--skip-tests changed existing tests"
+	rm handlers/trip/*_test.go
+	write_missing_tests 1
+	make verify
 	(
 		unset FIBRIL_TEST_MONGO_URI
 		export MONGO_URI=mongodb://127.0.0.1:1
@@ -438,6 +462,9 @@ mongo_api() {
 	make generate
 	make lint
 	go build ./...
+	make verify
+	grep -q 'errorpages.ShowHTML' routers/app.go || fail "the error pages were not added with html"
+	drop_database
 	step "mongo api passed"
 }
 

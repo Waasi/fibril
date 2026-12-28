@@ -172,3 +172,38 @@ func TestRemovalReportsEditedFiles(t *testing.T) {
 		t.Errorf("second removal: %v", err)
 	}
 }
+
+func TestTestsOfExistingActionsFollowTheirRouteAndHandler(t *testing.T) {
+	root := t.TempDir()
+	apply(t, newRequest(t, root, []models.Format{models.HTML, models.JSON}, "search", "get_user", "create_user", "archive", "ping"))
+	for path, content := range map[string]string{
+		"routers/user/routes.go":        "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\tapp.Get(\"/people/search\", router.middlewares.Logging.LogRequest, router.handlers.User.Search)\n\tapp.Get(\"/users/:id\", router.handlers.User.GetUser)\n\tapp.Post(\"/users\", router.handlers.User.CreateUser)\n}\n",
+		"handlers/user/get_user.go":     "package user\n\nvar _ = deps.Models.Users().FindByID\n",
+		"handlers/user/create_user.go":  "package user\n\nvar _ = deps.Models.Users().Create\n",
+		"handlers/user/render.go":       "package user\n\nvar _ = conventions.JSON(1)\n",
+		"handlers/user/ping.go":         "package user\n",
+		"handlers/user/archive_test.go": "",
+		"handlers/user/user_test.go":    "package user\n\nfunc TestArchiveKeepsTheRecord(t *testing.T) {}\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, path), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"search", "get_user", "create_user", "archive", "ping"} {
+		if err := os.Remove(filepath.Join(root, "handlers/user", name+"_test.go")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, report := apply(t, newRequest(t, root, []models.Format{models.HTML, models.JSON}, "search", "get_user", "create_user", "archive", "ping"))
+	want := []string{"handlers/user/search_test.go", "handlers/user/get_user_test.go", "handlers/user/create_user_test.go", "handlers/user/ping_test.go"}
+	if !slices.Equal(report.Created, want) || len(report.Updated) > 0 {
+		t.Errorf("report %+v", report)
+	}
+	requireText(t, root, "handlers/user/search_test.go", `app.Send("GET", "/people/search", conventionstest.HTML).Expect(200)`)
+	requireText(t, root, "handlers/user/get_user_test.go", `app.Send("GET", "/users/1", conventionstest.JSON).Expect(404)`)
+	requireText(t, root, "handlers/user/create_user_test.go", `app.Send("POST", "/users", conventionstest.JSON).Expect(400)`)
+	source, err := os.ReadFile(filepath.Join(root, "handlers/user/get_user_test.go"))
+	if err != nil || strings.Contains(string(source), "conventionstest.HTML") {
+		t.Errorf("a format the handler doesn't render is tested: %v\n%s", err, source)
+	}
+}

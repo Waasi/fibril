@@ -28,7 +28,7 @@ func (request Request) Plan() (Plan, error) {
 	if err := checkViews(added); err != nil && len(request.Formats) > 0 {
 		return Plan{}, err
 	}
-	actionFiles, err := request.scaffold(request.Actions).ActionFiles()
+	actionFiles, err := request.actionFiles(existing)
 	if err != nil {
 		return Plan{}, err
 	}

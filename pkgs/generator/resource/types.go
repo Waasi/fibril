@@ -10,6 +10,7 @@ type Request struct {
 	Route      *models.Route
 	Formats    []models.Format
 	SkipRoutes bool
+	Overwrite  bool
 }
 
 type Plan struct {

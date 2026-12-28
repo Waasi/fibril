@@ -181,7 +181,7 @@ Generate the models a resource refers to first. Otherwise its form asks for an I
 
 ## Views
 
-HTML views use [templ](https://templ.guide), so a mistake in a template fails the build. Choose formats with `--formats html,json,xml`; templ is only added when `html` is one of them. If you add `html` to `fibril.json` later, `fibril g resource` says how to set templ up. There is no `--views none`: use `--skip-views` on `fibril g handler` for an action without views.
+HTML views use [templ](https://templ.guide), so a mistake in a template fails the build. Choose formats with `--formats html,json,xml`; templ is only added when `html` is one of them. If you add `html` to `fibril.json` later, `fibril g resource` says how to set templ up, then adds the HTML error pages too. There is no `--views none`: use `--skip-views` on `fibril g handler` for an action without views.
 
 ## fibrillint
 

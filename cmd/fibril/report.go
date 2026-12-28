@@ -2,15 +2,13 @@ package main
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/models"
 )
 
@@ -41,15 +39,20 @@ func printReport(command *cobra.Command, report models.Report, dryRun bool) {
 	}
 }
 
-func printAppHint(command *cobra.Command, root string, report models.Report) error {
+func printAppHint(command *cobra.Command, found project.Project, report models.Report) error {
+	app, err := readProjectFile(found.Root, "routers/app.go")
+	if err != nil {
+		return err
+	}
+	formats := errorPageFormats(found)
+	if lines := unofferedErrorPages(app, formats); len(lines) > 0 && bytes.Equal(offerErrorPages(app, formats), app) {
+		printLine(command, "\nAdd to the error pages in routers/app.go:\n"+strings.Join(lines, "\n"))
+	}
 	if !slices.Contains(report.Created, "routers/app.go") {
 		return nil
 	}
-	server, err := os.ReadFile(filepath.Join(root, "cmd", "server", "main.go"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil || bytes.Contains(server, []byte("routers.NewApp(")) {
+	server, err := readProjectFile(found.Root, "cmd/server/main.go")
+	if err != nil || server == nil || bytes.Contains(server, []byte("routers.NewApp(")) {
 		return err
 	}
 	printLine(command, "\nrouters/app.go now builds the app, with its error pages and notices. Use it in cmd/server/main.go, in place of fiber.New and the lines that register routes:\n  app := routers.NewApp(deps)")

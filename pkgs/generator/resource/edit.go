@@ -81,6 +81,20 @@ func appendDeclarations(current, addition []byte) ([]byte, error) {
 			return nil, fmt.Errorf("%w: %s already exists", ErrDuplicateView, name)
 		}
 	}
+	return AddDeclarations(current, addition)
+}
+
+func AddDeclarations(current, addition []byte) ([]byte, error) {
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, "", current, parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	added, err := parser.ParseFile(files, "", addition, parser.ParseComments)
+	if err != nil {
+		return nil, err
+	}
+	known := declaredNames(file)
 	for _, spec := range added.Imports {
 		path, err := strconv.Unquote(spec.Path.Value)
 		if err != nil {
@@ -94,6 +108,9 @@ func appendDeclarations(current, addition []byte) ([]byte, error) {
 	}
 	for _, declaration := range added.Decls {
 		if general, ok := declaration.(*ast.GenDecl); ok && general.Tok == token.IMPORT {
+			continue
+		}
+		if names := declaredNames(&ast.File{Decls: []ast.Decl{declaration}}); len(names) > 0 && slices.Contains(known, names[0]) {
 			continue
 		}
 		start, end := files.Position(declaration.Pos()).Offset, files.Position(declaration.End()).Offset

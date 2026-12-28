@@ -116,7 +116,7 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err != nil {
 		return err
 	}
-	leftovers, err := removeLeftovers(found.Root, crud, files, options)
+	leftovers, err := removeLeftovers(found.Root, crud, options)
 	if err != nil {
 		return err
 	}
@@ -133,7 +133,7 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err := printForceWarnings(command, found, model, crud, report, leftovers.Kept); err != nil {
 		return err
 	}
-	if err := printAppHint(command, found.Root, report); err != nil {
+	if err := printAppHint(command, found, report); err != nil {
 		return err
 	}
 	for _, reference := range missing {
@@ -149,7 +149,7 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	return nil
 }
 
-func removeLeftovers(root string, crud scaffold.Crud, files []models.File, options resourceOptions) (resource.Leftovers, error) {
+func removeLeftovers(root string, crud scaffold.Crud, options resourceOptions) (resource.Leftovers, error) {
 	if !options.Force {
 		return resource.Leftovers{}, nil
 	}
@@ -157,11 +157,15 @@ func removeLeftovers(root string, crud scaffold.Crud, files []models.File, optio
 	if err != nil {
 		return resource.Leftovers{}, err
 	}
+	needed, err := crud.Files()
+	if err != nil {
+		return resource.Leftovers{}, err
+	}
 	lock, err := lockfile.Read(root)
 	if err != nil {
 		return resource.Leftovers{}, err
 	}
-	leftovers, err := resource.FindLeftovers(root, resource.Paths(crud.Resource), files, replaceable, lock)
+	leftovers, err := resource.FindLeftovers(root, resource.Paths(crud.Resource), needed, replaceable, lock)
 	if err != nil {
 		return resource.Leftovers{}, err
 	}
@@ -229,7 +233,7 @@ func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		if err != nil || bytes.Equal(current, file.Content) {
+		if err != nil || file.Update || bytes.Equal(current, file.Content) {
 			continue
 		}
 		if slices.ContainsFunc(modelFiles, func(other models.File) bool { return other.Path == file.Path }) {

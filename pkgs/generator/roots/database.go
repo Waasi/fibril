@@ -21,6 +21,7 @@ import (
 	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/utils/inflect"
+	"github.com/waasi/fibril/pkgs/utils/testfiles"
 )
 
 func Migrations(root string) ([]models.Migration, error) {
@@ -57,10 +58,6 @@ func databaseFiles(root, module string) ([]models.File, error) {
 
 func finderTests(root string, found []Model) ([]models.File, error) {
 	folder := filepath.Join(root, "pkgs", "mongo")
-	tested, err := testNames(folder)
-	if err != nil {
-		return nil, err
-	}
 	subtree, err := fs.Sub(templates, "templates/finder")
 	if err != nil {
 		return nil, err
@@ -71,7 +68,11 @@ func finderTests(root string, found []Model) ([]models.File, error) {
 			continue
 		}
 		for _, finder := range model.Finders {
-			if slices.ContainsFunc(tested, func(name string) bool { return inflect.Mentions(name, finder) }) {
+			hasTest, err := hasFinderTest(folder, model, finder)
+			if err != nil {
+				return nil, err
+			}
+			if hasTest {
 				continue
 			}
 			rendered, err := engine.Render(subtree, finderValues{Model: model, Finder: finder})
@@ -89,24 +90,19 @@ func (values finderValues) Filename() string {
 	return values.Package + "_" + inflect.Snake(values.Finder) + "_test.go"
 }
 
-func testNames(folder string) ([]string, error) {
-	paths, err := filepath.Glob(filepath.Join(folder, "*_test.go"))
+func hasFinderTest(folder string, model Model, finder string) (bool, error) {
+	own, err := testfiles.Tests(filepath.Join(folder, model.Package+"_test.go"), filepath.Join(folder, model.Package+"_*_test.go"))
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	var names []string
-	for _, name := range paths {
-		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil, err
-		}
-		for _, declared := range file.Decls {
-			if function, ok := declared.(*ast.FuncDecl); ok && function.Recv == nil && strings.HasPrefix(function.Name.Name, "Test") {
-				names = append(names, function.Name.Name)
-			}
-		}
+	all, err := testfiles.Tests(filepath.Join(folder, "*_test.go"))
+	if err != nil {
+		return false, err
 	}
-	return names, nil
+	return slices.ContainsFunc(own, func(name string) bool { return inflect.Mentions(name, finder) }) ||
+		slices.ContainsFunc(all, func(name string) bool {
+			return inflect.Mentions(name, finder) && inflect.Mentions(name, model.Type)
+		}), nil
 }
 
 func (values databaseValues) UsesStore() bool {

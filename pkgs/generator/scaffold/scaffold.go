@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"cmp"
 	"io/fs"
 	"path"
 	"slices"
@@ -117,6 +118,10 @@ func (resource Resource) values() resourceValues {
 
 func (action Action) HasID() bool {
 	return action.Route.HasID()
+}
+
+func (action Action) ExpectedStatus(success int) int {
+	return cmp.Or(action.Status, success)
 }
 
 func (action Action) RouteLine() string {

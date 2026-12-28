@@ -36,6 +36,7 @@ type Action struct {
 	models.Action
 	Resource models.Resource
 	Route    models.Route
+	Status   int
 }
 
 type Model struct {

@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/roots"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/generator/schema"
 	"github.com/waasi/fibril/pkgs/models"
+	"github.com/waasi/fibril/pkgs/toolchain"
 	"github.com/waasi/fibril/pkgs/utils/inflect"
 )
 
@@ -259,6 +261,83 @@ func TestOlderProjectsGetTheSharedAppOnce(t *testing.T) {
 	output, err = execute(t, "", "g", "resource", "order", "title", "--dry-run")
 	if err != nil || strings.Contains(output, "app.go") || strings.Contains(output, "deps.go") || strings.Contains(output, "errorpages") {
 		t.Errorf("the shared files were written again: %v\n%s", err, output)
+	}
+}
+
+func TestAddingHTMLAddsItsErrorPages(t *testing.T) {
+	root := seedDatabaseProject(t)
+	files, err := scaffold.Support{Name: "demo", Module: "demo", Formats: []models.Format{models.JSON}, Mongo: true}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	contents := map[string]string{}
+	for _, file := range files {
+		contents[file.Path] = string(file.Content)
+		writeSeed(t, root, file.Path, string(file.Content))
+	}
+	found := project.Project{Root: root, Module: "demo", Tools: []string{toolchain.TemplTool}}
+	found.Config.Database = models.Mongo
+	found.Config.Formats = []models.Format{models.JSON}
+	if missing, err := missingSupport(found, nil); err != nil || len(missing) > 0 {
+		t.Fatalf("a complete project gets %v, %v", missing, err)
+	}
+	found.Config.Formats = []models.Format{models.HTML, models.JSON, models.XML}
+	missing, err := missingSupport(found, []models.File{{Path: "views/components/page.templ"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	added := map[string]string{}
+	for _, file := range missing {
+		added[file.Path] = string(file.Content)
+	}
+	app := added["routers/app.go"]
+	html, json, xml := strings.Index(app, "errorpages.ShowHTML(data)"), strings.Index(app, "errorpages.ShowJSON(data)"), strings.Index(app, "errorpages.ShowXML(data)")
+	if html < 0 || html > json || json > xml || !strings.Contains(added["views/errorpages/html.templ"], "@components.Page(title)") || added["views/errorpages/xml.go"] == "" {
+		t.Errorf("added %v", added)
+	}
+	if types := added["views/errorpages/types.go"]; !strings.Contains(types, "type ShowDocument struct") || strings.Count(types, "type ShowResponse struct") != 1 {
+		t.Errorf("types:\n%s", types)
+	}
+	writeSeed(t, root, "routers/app.go", strings.ReplaceAll(contents["routers/app.go"], errorFormatList, "return offered("))
+	if missing, err = missingSupport(found, nil); err != nil || slices.ContainsFunc(missing, func(file models.File) bool { return file.Path == "routers/app.go" }) {
+		t.Errorf("an app with its own shape was changed: %v", err)
+	}
+	command, output := newRootCommand(), &strings.Builder{}
+	command.SetOut(output)
+	if err := printAppHint(command, found, models.Report{}); err != nil || !strings.Contains(output.String(), "conventions.HTML(errorpages.ShowHTML(data)),") {
+		t.Errorf("no line to add: %v\n%s", err, output)
+	}
+}
+
+func TestAResourceCanBringTheErrorPagesOfANewFormat(t *testing.T) {
+	root := seedDatabaseProject(t)
+	files, err := scaffold.Support{Name: "demo", Module: "demo", Formats: []models.Format{models.JSON}, Mongo: true}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		writeSeed(t, root, file.Path, string(file.Content))
+	}
+	module, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSeed(t, root, "go.mod", string(module)+"\ntool github.com/a-h/templ/cmd/templ\n")
+	writeSeed(t, root, "fibril.json", `{"formats": ["html", "json"], "db": "mongo"}`)
+	output, err := execute(t, "", "g", "resource", "order", "title", "--dry-run")
+	if err != nil || !strings.Contains(output, "create  views/errorpages/html.templ\n") || !strings.Contains(output, "update  routers/app.go\n") {
+		t.Errorf("got %v\n%s", err, output)
+	}
+}
+
+func TestSkippingTestsKeepsTheOnesThatExist(t *testing.T) {
+	root := seedDatabaseProject(t)
+	writeSeed(t, root, "handlers/order/get_order.go", "package order\n")
+	writeSeed(t, root, "handlers/order/get_order_test.go", "package order_test\n")
+	writeSeed(t, root, "views/order/json_test.go", "package order_test\n")
+	output, err := execute(t, "", "g", "resource", "order", "title", "--force", "--skip-tests", "--dry-run")
+	if err != nil || strings.Contains(output, "_test.go") {
+		t.Errorf("existing tests are touched: %v\n%s", err, output)
 	}
 }
 

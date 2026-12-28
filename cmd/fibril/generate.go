@@ -73,7 +73,7 @@ func generateHandler(command *cobra.Command, name string, actions []string, opti
 	report.Updated = append(report.Updated, changedRoots(plan.Files, report.Created)...)
 	printReport(command, report, options.DryRun)
 	printRouteLines(command, plan)
-	return printAppHint(command, found.Root, report)
+	return printAppHint(command, found, report)
 }
 
 func writeGenerated(command *cobra.Command, root string, files []models.File, options engine.Options) (models.Report, error) {
@@ -104,6 +104,7 @@ func describeRequest(found project.Project, name string, actionNames []string, o
 		Resource:   parsed,
 		Formats:    found.Config.Formats,
 		SkipRoutes: options.skipRoutes,
+		Overwrite:  options.Force,
 	}
 	for _, actionName := range actionNames {
 		action, err := models.ParseAction(parsed, actionName)

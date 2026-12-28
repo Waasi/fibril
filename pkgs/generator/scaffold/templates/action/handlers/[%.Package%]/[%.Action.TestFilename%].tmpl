@@ -13,11 +13,12 @@ func Test[%.Action.Field%](t *testing.T) {
 	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
 [%- if .Formats%]
 [%- $route := .Action.Route%]
+[%- $status := .Action.ExpectedStatus 200%]
 [%- range .Formats%]
-	app.Send("[%$route.Method%]", "[%$route.Example%]", conventionstest.[%.Suffix%]).Expect(200)
+	app.Send("[%$route.Method%]", "[%$route.Example%]", conventionstest.[%.Suffix%]).Expect([%$status%])
 [%- end%]
 	app.Send("[%$route.Method%]", "[%$route.Example%]", "image/png").Expect(406)
 [%- else%]
-	app.Send("[%.Action.Route.Method%]", "[%.Action.Route.Example%]", "").Expect(204)
+	app.Send("[%.Action.Route.Method%]", "[%.Action.Route.Example%]", "").Expect([%.Action.ExpectedStatus 204%])
 [%- end%]
 }

@@ -18,6 +18,7 @@
 - `pkgs/analyzers/`: one folder per lint rule, tested together in `analyzers_test.go`
 - `pkgs/conventions/`: the runtime package that generated projects import. `conventionstest` sends requests in tests and `notices` hands the one-time notice to the layout.
 - `pkgs/utils/inflect/`: naming rules, such as plurals and labels
+- `pkgs/utils/testfiles/`: lists the tests a folder has
 - `pkgs/toolchain/`: runs external commands and backs `fibril doctor`
 - `verify/`: the end-to-end test
 - `tools/`: a separate `go.mod` for lint tools only this repo uses, so generated projects don't inherit them

@@ -1,9 +1,6 @@
 package tested
 
 import (
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +9,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/analyzers/location"
 	"github.com/waasi/fibril/pkgs/utils/inflect"
+	"github.com/waasi/fibril/pkgs/utils/testfiles"
 )
 
 func run(pass *analysis.Pass) (any, error) {
@@ -23,7 +21,7 @@ func run(pass *analysis.Pass) (any, error) {
 	if named == nil {
 		return nil, nil
 	}
-	names, err := testNames(filepath.Dir(pass.Fset.Position(pass.Files[0].Package).Filename))
+	names, err := testfiles.Tests(filepath.Join(filepath.Dir(pass.Fset.Position(pass.Files[0].Package).Filename), "*_test.go"))
 	if err != nil {
 		return nil, err
 	}
@@ -40,24 +38,4 @@ func run(pass *analysis.Pass) (any, error) {
 			handler, strings.Join(untested, ", "), inflect.Snake(handler[:len(handler)-len("Handler")]), strings.Join(commands, " "), untested[0])
 	}
 	return nil, nil
-}
-
-func testNames(folder string) ([]string, error) {
-	paths, err := filepath.Glob(filepath.Join(folder, "*_test.go"))
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, path := range paths {
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			return nil, err
-		}
-		for _, declaration := range file.Decls {
-			if function, ok := declaration.(*ast.FuncDecl); ok && function.Recv == nil && strings.HasPrefix(function.Name.Name, "Test") {
-				names = append(names, function.Name.Name)
-			}
-		}
-	}
-	return names, nil
 }

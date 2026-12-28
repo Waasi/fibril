@@ -109,3 +109,28 @@ func TestDatabaseRootsFollowModelsAndMigrations(t *testing.T) {
 		t.Errorf("a model without a store: %v", err)
 	}
 }
+
+func TestEveryModelGetsATestForItsOwnFinders(t *testing.T) {
+	root := t.TempDir()
+	seed := map[string]string{"pkgs/mongo/shared_test.go": "package mongo_test\n\nfunc TestBillFindActive(t *testing.T) {}\n"}
+	for folder, name := range map[string]string{"orders": "Order", "people": "Person", "bills": "Bill"} {
+		seed["pkgs/models/"+folder+"/types.go"] = "package " + folder + "\n\nimport \"github.com/waasi/fibril/pkgs/data\"\n\ntype " + name + " struct {\n\tdata.Record\n}\n\ntype Store interface {\n\tdata.Store[" + name + "]\n\tFindActive()\n}\n"
+		seed["pkgs/mongo/"+folder+".go"] = "package mongo\n\ntype " + name + "Store struct{}\n"
+		seed["pkgs/mongo/"+folder+"_test.go"] = "package mongo_test\n"
+	}
+	seed["pkgs/mongo/people_test.go"] += "\nfunc TestFindActive(t *testing.T) {}\n"
+	seedFiles(t, root, seed)
+	files, err := Files(root, "demo", models.Mongo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stubs []string
+	for _, file := range files {
+		if strings.HasSuffix(file.Path, "_test.go") {
+			stubs = append(stubs, file.Path)
+		}
+	}
+	if len(stubs) != 1 || stubs[0] != "pkgs/mongo/orders_find_active_test.go" {
+		t.Errorf("stubs %v", stubs)
+	}
+}
