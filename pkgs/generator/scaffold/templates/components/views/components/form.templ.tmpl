@@ -35,6 +35,7 @@ templ Field(state forms.State, input Input) {
 			@fieldLabel(input)
 			@control(state, input, state.Value(input.Name), input.Name)
 		}
+		@suggestions(input)
 		@fieldNotes(state, input)
 	</div>
 }
@@ -55,6 +56,7 @@ templ ListField(state forms.State, input Input, item string) {
 			@listRow(state, input, "", item)
 		</template>
 		<button type="button" class="button" data-add>Add { item }</button>
+		@suggestions(input)
 		@fieldNotes(state, input)
 	</fieldset>
 }
@@ -123,17 +125,40 @@ templ fieldNotes(state forms.State, input Input) {
 	}
 }
 
+templ suggestions(input Input) {
+	if input.isOpenEnded() {
+		<datalist id={ input.suggestions() }>
+			for _, option := range input.Choices.Options {
+				<option value={ option.Value }>{ option.Label }</option>
+			}
+		</datalist>
+	}
+}
+
+templ choice(state forms.State, input Input, value, id string) {
+	if input.isOpenEnded() {
+		<div class="choice">
+			<input type="text" value={ value } list={ input.suggestions() } autocomplete="off" { controlAttributes(state, input, id)... }/>
+			if name := input.nameOf(value); name != "" {
+				<p class="muted">Current: { name }</p>
+			}
+		</div>
+	} else {
+		<select { controlAttributes(state, input, id)... }>
+			<option value="">None</option>
+			for _, option := range input.optionsWith(value) {
+				<option value={ option.Value } selected?={ option.Value == value }>{ option.Label }</option>
+			}
+		</select>
+	}
+}
+
 templ control(state forms.State, input Input, value, id string) {
 	switch input.Kind {
 		case LongText, JSON:
 			<textarea rows="4" spellcheck={ strconv.FormatBool(input.Kind == LongText) } { controlAttributes(state, input, id)... }>{ value }</textarea>
 		case Select:
-			<select { controlAttributes(state, input, id)... }>
-				<option value="">None</option>
-				for _, option := range input.optionsWith(value) {
-					<option value={ option.Value } selected?={ option.Value == value }>{ option.Label }</option>
-				}
-			</select>
+			@choice(state, input, value, id)
 		case Checkbox:
 			<input type="checkbox" value="true" checked?={ value == "true" } { controlAttributes(state, input, id)... }/>
 		case Whole:

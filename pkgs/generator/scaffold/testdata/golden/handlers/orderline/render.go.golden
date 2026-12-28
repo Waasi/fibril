@@ -11,7 +11,7 @@ import (
 )
 
 func renderForm(ctx fiber.Ctx, deps types.Deps, document orderlines.OrderLine, state forms.State) error {
-	options, err := findOptions(ctx.Context(), deps)
+	options, err := findOptions(ctx.Context(), deps, document)
 	if err != nil {
 		return err
 	}

@@ -12,9 +12,9 @@ import (
 	views "[%.Module%]/views/[%.Package%]"
 )
 
-func findOptions(ctx context.Context, deps types.Deps) (options views.Options, err error) {
+func findOptions(ctx context.Context, deps types.Deps, document [%.Document%]) (options views.Options, err error) {
 [%- range .References%]
-	if options.[%.Plural%], err = forms.Options(ctx, deps.Models.[%.Plural%](), "[%.LabelKey%]", [%.Function%]); err != nil {
+	if options.[%.Plural%], err = forms.Options(ctx, deps.Models.[%.Plural%](), "[%.LabelKey%]", [%.Function%], forms.References([][%$.Document%]{document}[%range .Paths%], "[%.%]"[%end%])); err != nil {
 		return options, err
 	}
 [%- end%]

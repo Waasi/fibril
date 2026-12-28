@@ -31,8 +31,8 @@ type Names struct {
 }
 
 type Options struct {
-	Companies []forms.Option `json:"companies"`
-	Watchers  []forms.Option `json:"watchers"`
+	Companies forms.Choices `json:"companies"`
+	Watchers  forms.Choices `json:"watchers"`
 }
 
 type FormResponse struct {

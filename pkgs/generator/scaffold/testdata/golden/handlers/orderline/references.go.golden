@@ -11,11 +11,11 @@ import (
 	"github.com/waasi/fibril/pkgs/data/forms"
 )
 
-func findOptions(ctx context.Context, deps types.Deps) (options views.Options, err error) {
-	if options.Companies, err = forms.Options(ctx, deps.Models.Companies(), "name", companyLabel); err != nil {
+func findOptions(ctx context.Context, deps types.Deps, document orderlines.OrderLine) (options views.Options, err error) {
+	if options.Companies, err = forms.Options(ctx, deps.Models.Companies(), "name", companyLabel, forms.References([]orderlines.OrderLine{document}, "companyId", "parts.companyId")); err != nil {
 		return options, err
 	}
-	if options.Watchers, err = forms.Options(ctx, deps.Models.Watchers(), "id", watcherLabel); err != nil {
+	if options.Watchers, err = forms.Options(ctx, deps.Models.Watchers(), "id", watcherLabel, forms.References([]orderlines.OrderLine{document}, "watcherIds")); err != nil {
 		return options, err
 	}
 	return options, nil

@@ -2,6 +2,7 @@ package forms
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"reflect"
 	"slices"
@@ -10,16 +11,31 @@ import (
 	"github.com/waasi/fibril/pkgs/data"
 )
 
-func Options[T any, PT data.Model[T]](ctx context.Context, store data.Store[T], sortBy string, label func(T) string) ([]Option, error) {
+func Options[T any, PT data.Model[T]](ctx context.Context, store data.Store[T], sortBy string, label func(T) string, chosen []data.ID) (Choices, error) {
 	page, err := store.Find(ctx, data.Query{}.SortBy(sortBy).PageSize(MaximumOptions))
 	if err != nil {
-		return nil, err
+		return Choices{}, err
 	}
-	options := make([]Option, 0, len(page.Items))
+	choices := Choices{Options: make([]Option, 0, len(page.Items)), HasMore: page.HasMore}
+	unlisted := slices.Clone(chosen)
 	for _, document := range page.Items {
-		options = append(options, Option{Value: PT(&document).Base().ID.String(), Label: label(document)})
+		id := PT(&document).Base().ID
+		choices.Options = append(choices.Options, Option{Value: id.String(), Label: label(document)})
+		unlisted = slices.DeleteFunc(unlisted, func(other data.ID) bool { return other == id })
 	}
-	return options, nil
+	if !page.HasMore {
+		return choices, nil
+	}
+	names, err := Names[T, PT](ctx, store, label, unlisted)
+	if err != nil && !errors.Is(err, data.ErrInvalidID) {
+		return Choices{}, err
+	}
+	for _, id := range unlisted {
+		if name, ok := names[id]; ok {
+			choices.Options = append(choices.Options, Option{Value: id.String(), Label: name})
+		}
+	}
+	return choices, nil
 }
 
 func Names[T any, PT data.Model[T]](ctx context.Context, store data.Store[T], label func(T) string, ids []data.ID) (map[data.ID]string, error) {

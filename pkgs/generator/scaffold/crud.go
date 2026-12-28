@@ -194,9 +194,9 @@ func (field crudField) Input() string {
 		parts = append(parts, "Required: true")
 	}
 	if reference, ok := field.reference(); ok {
-		parts = append(parts, "Options: content.Options."+reference.Plural)
+		parts = append(parts, "Choices: content.Options."+reference.Plural)
 	} else if field.kind() == selectKind {
-		parts = append(parts, "Options: components.YesOrNo()")
+		parts = append(parts, "Choices: components.YesOrNo()")
 	}
 	return "components.Input{" + strings.Join(parts, ", ") + "}"
 }

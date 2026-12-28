@@ -44,7 +44,7 @@ type Names struct {
 
 type Options struct {
 [%- range .References%]
-	[%.Plural%] []forms.Option `json:"[%.Key%]"`
+	[%.Plural%] forms.Choices `json:"[%.Key%]"`
 [%- end%]
 }
 [%- end%]

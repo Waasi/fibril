@@ -16,6 +16,11 @@ type Option struct {
 	Label string `json:"label"`
 }
 
+type Choices struct {
+	Options []Option `json:"options"`
+	HasMore bool     `json:"hasMore"`
+}
+
 type Problem struct {
 	Field   string
 	Message string

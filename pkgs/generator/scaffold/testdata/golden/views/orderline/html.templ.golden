@@ -157,14 +157,14 @@ templ documentFields(content FormData) {
 	@components.Field(content.State, components.Input{Name: "quantity", Label: "Quantity", Kind: components.Whole, Required: true})
 	@components.Field(content.State, components.Input{Name: "price", Label: "Price", Kind: components.Number})
 	@components.Field(content.State, components.Input{Name: "active", Label: "Active", Kind: components.Checkbox})
-	@components.Field(content.State, components.Input{Name: "approved", Label: "Approved", Kind: components.Select, Options: components.YesOrNo()})
+	@components.Field(content.State, components.Input{Name: "approved", Label: "Approved", Kind: components.Select, Choices: components.YesOrNo()})
 	@components.Field(content.State, components.Input{Name: "dueAt", Label: "Due at", Kind: components.DateTime})
 	@components.Field(content.State, components.Input{Name: "extra", Label: "Extra", Kind: components.JSON})
-	@components.Field(content.State, components.Input{Name: "companyId", Label: "Company", Kind: components.Select, Required: true, Options: content.Options.Companies})
+	@components.Field(content.State, components.Input{Name: "companyId", Label: "Company", Kind: components.Select, Required: true, Choices: content.Options.Companies})
 	@components.Field(content.State, components.Input{Name: "partnerId", Label: "Partner"})
 	@components.ListField(content.State, components.Input{Name: "tags", Label: "Tags"}, "tag")
-	@components.ListField(content.State, components.Input{Name: "watcherIds", Label: "Watchers", Kind: components.Select, Options: content.Options.Watchers}, "watcher")
-	@components.ListField(content.State, components.Input{Name: "flags", Label: "Flags", Kind: components.Select, Options: components.YesOrNo()}, "flag")
+	@components.ListField(content.State, components.Input{Name: "watcherIds", Label: "Watchers", Kind: components.Select, Choices: content.Options.Watchers}, "watcher")
+	@components.ListField(content.State, components.Input{Name: "flags", Label: "Flags", Kind: components.Select, Choices: components.YesOrNo()}, "flag")
 	@components.Group("Billing") {
 		@orderLineBillingFields(content, "billing")
 	}
@@ -198,7 +198,7 @@ templ orderLinePartDetails(content ShowData, document orderlines.OrderLinePart) 
 }
 
 templ orderLinePartFields(content FormData, path string) {
-	@components.Field(content.State, components.Input{Name: path + ".companyId", Label: "Company", Kind: components.Select, Options: content.Options.Companies})
+	@components.Field(content.State, components.Input{Name: path + ".companyId", Label: "Company", Kind: components.Select, Choices: content.Options.Companies})
 	@components.Rows(content.State, components.Input{Name: path + ".sizes", Label: "Sizes"}, "size", func(path string) templ.Component { return orderLinePartSizeFields(content, path) })
 }
 

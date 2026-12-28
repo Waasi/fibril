@@ -9,14 +9,16 @@ import (
 	"github.com/waasi/fibril/pkgs/data/forms"
 )
 
-func YesOrNo() []forms.Option {
-	return []forms.Option{{Value: "true", Label: "Yes"}, {Value: "false", Label: "No"}}
+func YesOrNo() forms.Choices {
+	return forms.Choices{Options: []forms.Option{{Value: "true", Label: "Yes"}, {Value: "false", Label: "No"}}}
 }
 
 func (input Input) hint() string {
 	switch {
 	case input.Hint != "":
 		return input.Hint
+	case input.isOpenEnded():
+		return fmt.Sprintf("Pick one of the first %d, or enter the ID of another", forms.MaximumOptions)
 	case input.Kind == DateTime:
 		return "In UTC"
 	case input.Kind == JSON:
@@ -37,11 +39,27 @@ func (input Input) describedBy(state forms.State) string {
 }
 
 func (input Input) optionsWith(chosen string) []forms.Option {
-	isListed := slices.ContainsFunc(input.Options, func(option forms.Option) bool { return option.Value == chosen })
-	if chosen == "" || isListed {
-		return input.Options
+	if chosen == "" || input.nameOf(chosen) != "" {
+		return input.Choices.Options
 	}
-	return append(slices.Clone(input.Options), forms.Option{Value: chosen, Label: chosen})
+	return append(slices.Clone(input.Choices.Options), forms.Option{Value: chosen, Label: chosen})
+}
+
+func (input Input) nameOf(chosen string) string {
+	for _, option := range input.Choices.Options {
+		if option.Value == chosen {
+			return option.Label
+		}
+	}
+	return ""
+}
+
+func (input Input) isOpenEnded() bool {
+	return input.Kind == Select && input.Choices.HasMore
+}
+
+func (input Input) suggestions() string {
+	return input.Name + "-suggestions"
 }
 
 func rowName(list string, index int) string {
