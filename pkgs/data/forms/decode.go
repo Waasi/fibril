@@ -141,6 +141,9 @@ func setTime(value reflect.Value, text string) error {
 }
 
 func setJSON(value reflect.Value, text string) error {
+	if isTooDeep([]byte(text)) {
+		return errTooDeep
+	}
 	received := reflect.New(value.Type())
 	err := json.Unmarshal([]byte(text), received.Interface())
 	switch {

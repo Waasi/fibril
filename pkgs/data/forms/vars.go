@@ -13,6 +13,7 @@ var (
 	decimalType = reflect.TypeFor[data.Decimal]()
 	timeType    = reflect.TypeFor[time.Time]()
 
-	listItem    = regexp.MustCompile(`^([^\[]*)\[(\d{1,9})\](.*)$`)
-	timeLayouts = []string{shortInputLayout, timeInputLayout, time.RFC3339Nano}
+	listItem       = regexp.MustCompile(`^([^\[]*)\[(\d{1,9})\](.*)$`)
+	listItemSuffix = regexp.MustCompile(`\[\d+\]$`)
+	timeLayouts    = []string{shortInputLayout, timeInputLayout, time.RFC3339Nano}
 )

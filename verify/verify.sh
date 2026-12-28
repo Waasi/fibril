@@ -271,6 +271,7 @@ mongo_pages() {
 	fibril d handler ticket --force
 
 	step "a resource with every field type"
+	fibril g resource trip 'delivery:{city:string,geo:{lat:float}}' 'stop:{city:string,note:string}?'
 	fibril g resource demand text:text! count:int! rate:float! price:decimal! agreed:bool! at:time! key:id! extra:map! raw:any! owner:ref! \
 		'tags:[]string!' 'flags:[]bool!' 'owners:[]ref!' 'address:{street:string?,geo:{lat:float}!}!' 'rows:[]{name:string!}!'
 	fibril g resource company name:string! 'company:ref?' | tee "$TMPDIR/self.txt"
@@ -303,7 +304,11 @@ mongo_pages() {
 	expect "$port" "$invoice" application/json 200 '"title":"April"'
 	expect "$port" "$invoice" application/json 200 '"price":"19.90"'
 	submit "$port" "$invoice" 403 'another site' -d title=Stolen -H 'Origin: https://evil.test'
-	submit "$port" "$invoice" 422 'not a valid ID' -d companyId=nope
+	submit "$port" "$invoice" 422 'id="companyId-error">Error: Company: &#34;nope&#34; is not a valid ID.' -d companyId=nope
+	submit "$port" /trips 303 /trips/ -d delivery.city=Cusco -d delivery.geo.lat=1.5 -d stop.city=Lima -d stop.note=Late
+	local trip=$location
+	submit "$port" "$trip" 303 "$trip" -d delivery.geo.lat=2.5 -d stop.note=
+	expect "$port" "$trip" application/json 200 '"delivery":{"city":"Cusco","geo":{"lat":2.5}},"stop":{"city":"Lima","note":""}'
 	submit "$port" "$invoice/delete" 303 /invoices -X POST
 	expect "$port" "$invoice" text/html 404 'Invoice not found'
 	expect "$port" "$invoice" application/json 404 'Invoice not found'
@@ -331,6 +336,13 @@ mongo_pages() {
 	done >"$TMPDIR/companies.txt"
 	curl -sS --parallel --config "$TMPDIR/companies.txt"
 	expect "$port" /invoices/new text/html 200 'enter the ID of another'
+	step "a form at the limit stays small, one over it is refused"
+	{ printf 'title='; for number in $(seq 0 999); do printf '&lines[%d].companyId=%s' "$number" "$company"; done; } >"$TMPDIR/full.txt"
+	submit "$port" /invoices 422 'Title is required.' --data-binary "@$TMPDIR/full.txt" --max-time 10 >"$TMPDIR/full.html"
+	printf '1000 rows render %s bytes, the server peaked at %s\n' "$(wc -c <"$TMPDIR/full.html")" "$(grep VmHWM "/proc/$server/status" 2>/dev/null || true)"
+	(($(wc -c <"$TMPDIR/full.html") < 100000000)) || fail "a form at the limit is too big"
+	printf '&lines[1000].qty=1' >>"$TMPDIR/full.txt"
+	submit "$port" /invoices 400 'more than 1000 rows and list values' --data-binary "@$TMPDIR/full.txt"
 	submit "$port" /companies 303 /companies/ -d name=Zebra
 	local last=${location##*/}
 	submit "$port" /invoices 303 /invoices/ "${valid[@]}"
@@ -351,6 +363,7 @@ mongo_pages() {
 	fibril d resource invoice --force
 	fibril d resource company --force
 	fibril d resource demand --force
+	fibril d resource trip --force
 	fibril d model stock_item --force
 	rm pkgs/db/migrations/[0-9]*.go
 	make generate

@@ -4,7 +4,8 @@ const (
 	MaximumOptions = 200
 
 	maximumNameLength = 200
-	maximumRows       = 10_000
+	maximumRows       = 1_000
+	maximumDepth      = 20
 	formMediaType     = "application/x-www-form-urlencoded"
 	jsonMediaType     = "application/json"
 	nothing           = "—"

@@ -39,7 +39,7 @@ Handlers read and write through `deps.Models`, such as `deps.Models.Invoices().F
 
 To add a query of your own, declare `type Store interface` in `pkgs/models/<models>/`, embedding `data.Store[<Model>]` and listing the method. Implement the method on `<Model>Store` in `pkgs/mongo/<models>.go`, then run `make generate`: `deps.Models` then returns your interface.
 
-Forms go through `forms.Parse`, which keeps the stored value of every field that wasn't submitted, and returns the values and errors to show again. `middlewares/crossorigin` rejects changes sent from other sites, so forms need no token.
+Forms go through `forms.Parse`, which keeps the stored value of every field that wasn't submitted, and returns the values and errors to show again. Lists are replaced whole, so when you add a field to the rows of a list, add its input too. A request can hold up to 1000 rows and list values, and JSON up to 20 levels deep. `middlewares/crossorigin` rejects changes sent from other sites, so forms need no token.
 
 Index new queries in `CreateIndexes` in the same file. `fibril db:migrate` creates them.
 [%- end%]

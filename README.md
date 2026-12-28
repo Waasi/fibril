@@ -138,6 +138,8 @@ A migration that fails isn't recorded, so the next `db:migrate` retries it. One 
 | `{street,zip:string?}` | a struct | a group of fields |
 | `[]{product:ref,qty:int!}` | a slice of structs | rows with add and remove |
 
+An update changes only the fields that were sent, also inside `{...}`. Lists are replaced whole. A request can hold up to 1000 rows and list values, and JSON up to 20 levels deep.
+
 End a field with `!` if it's required, which also refuses `0`, an empty list and an unchecked box, or with `?` if it's optional. Put fields that contain `?`, `[]` or `{}` in single quotes, or the shell changes them.
 
 Generate the models a resource refers to first. Otherwise its form asks for an ID instead of showing a select. Past 200 records, the select becomes an input that suggests the first 200 and takes the ID of any other.

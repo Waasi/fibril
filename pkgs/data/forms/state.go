@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/waasi/fibril/pkgs/data"
@@ -42,7 +43,16 @@ func (state State) Count(name string) int {
 }
 
 func (state State) Error(name string) string {
-	return state.errors[name]
+	if message, ok := state.errors[name]; ok {
+		return message
+	}
+	var messages []string
+	for _, problem := range state.Problems() {
+		if problem.Field == name {
+			messages = append(messages, problem.Message)
+		}
+	}
+	return strings.Join(messages, " ")
 }
 
 func (state State) Errors() data.FieldErrors {
@@ -52,9 +62,11 @@ func (state State) Errors() data.FieldErrors {
 func (state State) Problems() []Problem {
 	var problems []Problem
 	for name, message := range state.errors {
-		problems = append(problems, Problem{Field: name, Message: message})
+		problems = append(problems, Problem{Field: listItemSuffix.ReplaceAllString(name, ""), Message: message})
 	}
-	slices.SortFunc(problems, func(left, right Problem) int { return cmp.Compare(left.Field, right.Field) })
+	slices.SortFunc(problems, func(left, right Problem) int {
+		return cmp.Or(cmp.Compare(left.Field, right.Field), cmp.Compare(left.Message, right.Message))
+	})
 	return problems
 }
 

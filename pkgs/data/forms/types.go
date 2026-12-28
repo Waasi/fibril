@@ -42,4 +42,16 @@ type decoder struct {
 	errors data.FieldErrors
 }
 
+type formReader struct {
+	decoder   decoder
+	unchanged entries
+	present   map[string]bool
+	rows      int
+}
+
+type jsonReader struct {
+	errors data.FieldErrors
+	rows   int
+}
+
 type scalarDecoder func(value reflect.Value, text string) error
