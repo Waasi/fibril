@@ -361,6 +361,72 @@ func TestYourOwnErrorPagesAreKept(t *testing.T) {
 	}
 }
 
+func TestSharedFilesYouMovedAreNotWrittenAgain(t *testing.T) {
+	stock := []models.Format{models.HTML, models.JSON}
+	const response = "type ShowResponse struct {\n\tStatus  int    `json:\"status\"`\n\tMessage string `json:\"message\"`\n}\n"
+	for name, test := range map[string]struct {
+		moved   map[string]string
+		cut     map[string]string
+		formats []models.Format
+		written map[string]string
+	}{
+		"every file": {
+			moved:   map[string]string{"routers/app.go": "routers/server.go", "types/typestest/deps.go": "types/typestest/fakes.go", "views/errorpages/html.templ": "views/errorpages/pages.templ", "views/errorpages/json.go": "views/errorpages/data.go", "views/errorpages/types.go": "views/errorpages/shapes.go"},
+			formats: stock,
+		},
+		"every file, new format": {
+			moved:   map[string]string{"routers/app.go": "routers/server.go", "views/errorpages/html.templ": "views/errorpages/pages.templ", "views/errorpages/json.go": "views/errorpages/data.go", "views/errorpages/types.go": "views/errorpages/shapes.go"},
+			formats: append(stock, models.XML),
+			written: map[string]string{"routers/server.go": "errorpages.ShowXML(data)", "views/errorpages/xml.go": "func ShowXML(", "views/errorpages/types.go": "type ShowDocument struct"},
+		},
+		"one type":             {cut: map[string]string{"views/errorpages/types.go": "views/errorpages/json.go"}, formats: stock},
+		"one type, new format": {cut: map[string]string{"views/errorpages/types.go": "views/errorpages/json.go"}, formats: append(stock, models.XML), written: map[string]string{"routers/app.go": "errorpages.ShowXML(data)", "views/errorpages/xml.go": "func ShowXML(", "views/errorpages/types.go": "type ShowDocument struct"}},
+		"a lost file":          {moved: map[string]string{"views/errorpages/types.go": ""}, formats: stock, written: map[string]string{"views/errorpages/types.go": response}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := seedDatabaseProject(t)
+			files, err := scaffold.Support{Name: "demo", Module: "demo", Formats: stock, Mongo: true, Components: true}.Files()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range files {
+				target, isMoved := test.moved[file.Path]
+				if !isMoved {
+					target = file.Path
+				}
+				content := string(file.Content)
+				if test.cut[file.Path] != "" {
+					content = strings.Replace(content, response, "", 1)
+				}
+				for from, to := range test.cut {
+					if to == file.Path && from != to {
+						content += "\n" + response
+					}
+				}
+				if target != "" {
+					writeSeed(t, root, target, content)
+				}
+			}
+			found := project.Project{Root: root, Module: "demo", Tools: []string{toolchain.TemplTool}}
+			found.Config.Database, found.Config.Formats = models.Mongo, test.formats
+			missing, err := missingSupport(found, []models.File{{Path: "views/components/page.templ"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range missing {
+				content := string(file.Content)
+				isRepeated := len(test.formats) > len(stock) && file.Path == "views/errorpages/types.go" && strings.Contains(content, "type ShowResponse")
+				if want := test.written[file.Path]; want == "" || !strings.Contains(content, want) || isRepeated {
+					t.Errorf("%s was written:\n%s", file.Path, content)
+				}
+			}
+			if len(missing) != len(test.written) {
+				t.Errorf("wrote %d files, want %d", len(missing), len(test.written))
+			}
+		})
+	}
+}
+
 func TestAResourceCanBringTheErrorPagesOfANewFormat(t *testing.T) {
 	root := seedDatabaseProject(t)
 	files, err := scaffold.Support{Name: "demo", Module: "demo", Formats: []models.Format{models.JSON}, Mongo: true}.Files()

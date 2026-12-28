@@ -289,6 +289,43 @@ func TestActionsWithoutTheirOwnHandlerFile(t *testing.T) {
 	}
 }
 
+func TestDeclarationsThatExistAreLeftOut(t *testing.T) {
+	const source = "package demo\n\nimport (\n\t\"encoding/xml\"\n\n\t\"github.com/gofiber/fiber/v3\"\n)\n\ntype Document struct {\n\tName xml.Name\n}\n\nfunc (document Document) Title() string { return \"\" }\n\nfunc New() *fiber.App { return fiber.New() }\n"
+	const page = "package demo\n\nimport (\n\t\"net/http\"\n\n\t\"demo/views/components\"\n)\n\ntempl Show() {\n\t{ http.StatusText(404) }\n}\n\ntempl page() {\n\t@components.Page() {\n\t}\n}\n"
+	for _, test := range []struct {
+		filename, source string
+		known            []string
+		keeps, drops     []string
+	}{
+		{"new.go", source, []string{"Other"}, []string{source}, nil},
+		{"new.go", source, []string{"Document"}, []string{"func New()", "fiber/v3"}, []string{"Document", "encoding/xml"}},
+		{"new.go", source, []string{"New"}, []string{"Document struct", "Title()", "encoding/xml"}, []string{"func New()", "fiber"}},
+		{"new.go", source, []string{"New", "Document"}, nil, []string{"package"}},
+		{"page.templ", page, []string{"page"}, []string{"templ Show()", "net/http"}, []string{"templ page()", "components"}},
+		{"page.templ", page, []string{"Show"}, []string{"templ page()", "demo/views/components"}, []string{"templ Show()", "net/http"}},
+		{"page.templ", page, []string{"Show", "page"}, nil, []string{"package"}},
+	} {
+		content, err := WithoutDeclarations(test.filename, []byte(test.source), test.known)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, text := range test.keeps {
+			if !strings.Contains(string(content), text) {
+				t.Errorf("without %v, %q is missing:\n%s", test.known, text, content)
+			}
+		}
+		for _, text := range test.drops {
+			if strings.Contains(string(content), text) {
+				t.Errorf("without %v, %q is left:\n%s", test.known, text, content)
+			}
+		}
+	}
+	names := DeclaredNames("demo.go", []byte("package demo\n\ntype (\n\tA struct{}\n\tB struct{}\n)\n\nvar C, D = 1, 2\n\nfunc E() {}\n"))
+	if !slices.Equal(names, []string{"A", "B", "C", "D", "E"}) {
+		t.Errorf("declared %v", names)
+	}
+}
+
 func writeHandlers(t *testing.T, root string, contents map[string]string) {
 	t.Helper()
 	lock, err := lockfile.Read(root)

@@ -40,13 +40,14 @@ func printReport(command *cobra.Command, report models.Report, dryRun bool) {
 }
 
 func printAppHint(command *cobra.Command, found project.Project, report models.Report) error {
-	app, err := readProjectFile(found.Root, "routers/app.go")
+	routers, err := readPackage(found.Root, "routers")
 	if err != nil {
 		return err
 	}
-	formats := errorPageFormats(found)
-	if lines := unofferedErrorPages(app, formats); len(lines) > 0 && bytes.Equal(offerErrorPages(app, formats), app) {
-		printLine(command, "\nAdd to the error pages in routers/app.go:\n"+strings.Join(lines, "\n"))
+	lines := unofferedErrorPages(appSource(routers), errorPageFormats(found))
+	isOffered := func(file models.File) bool { return !bytes.Equal(offerErrorPages(file.Content, lines), file.Content) }
+	if index := slices.IndexFunc(routers, func(file models.File) bool { return bytes.Contains(file.Content, []byte("errorpages.")) }); index >= 0 && len(lines) > 0 && !slices.ContainsFunc(routers, isOffered) {
+		printLine(command, "\nAdd to the error pages in "+routers[index].Path+":\n"+strings.Join(lines, "\n"))
 	}
 	if !slices.Contains(report.Created, "routers/app.go") {
 		return nil

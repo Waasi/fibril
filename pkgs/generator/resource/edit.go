@@ -110,7 +110,7 @@ func AddDeclarations(current, addition []byte) ([]byte, error) {
 		if general, ok := declaration.(*ast.GenDecl); ok && general.Tok == token.IMPORT {
 			continue
 		}
-		if names := declaredNames(&ast.File{Decls: []ast.Decl{declaration}}); len(names) > 0 && slices.Contains(known, names[0]) {
+		if names := namesOf(declaration); len(names) > 0 && slices.Contains(known, names[0]) {
 			continue
 		}
 		start, end := files.Position(declaration.Pos()).Offset, files.Position(declaration.End()).Offset
@@ -161,15 +161,33 @@ func findLiteral(file *ast.File, typeName string) *ast.CompositeLit {
 func declaredNames(file *ast.File) []string {
 	var names []string
 	for _, declaration := range file.Decls {
-		switch declaration := declaration.(type) {
-		case *ast.FuncDecl:
-			if declaration.Recv == nil {
-				names = append(names, declaration.Name.Name)
-			}
-		case *ast.GenDecl:
-			for _, spec := range declaration.Specs {
-				if spec, ok := spec.(*ast.TypeSpec); ok {
-					names = append(names, spec.Name.Name)
+		names = append(names, namesOf(declaration)...)
+	}
+	return names
+}
+
+func namesOf(declaration ast.Decl) []string {
+	var names []string
+	switch declaration := declaration.(type) {
+	case *ast.FuncDecl:
+		if declaration.Recv == nil {
+			return []string{declaration.Name.Name}
+		}
+		receiver := declaration.Recv.List[0].Type
+		if pointer, ok := receiver.(*ast.StarExpr); ok {
+			receiver = pointer.X
+		}
+		if name, ok := receiver.(*ast.Ident); ok {
+			return []string{name.Name}
+		}
+	case *ast.GenDecl:
+		for _, spec := range declaration.Specs {
+			switch spec := spec.(type) {
+			case *ast.TypeSpec:
+				names = append(names, spec.Name.Name)
+			case *ast.ValueSpec:
+				for _, name := range spec.Names {
+					names = append(names, name.Name)
 				}
 			}
 		}

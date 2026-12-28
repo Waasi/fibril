@@ -34,7 +34,7 @@ func withSupport(found project.Project, files []models.File, skipTests bool) ([]
 }
 
 func missingSupport(found project.Project, written []models.File) ([]models.File, error) {
-	app, err := readProjectFile(found.Root, "routers/app.go")
+	routers, err := readPackage(found.Root, "routers")
 	if err != nil {
 		return nil, err
 	}
@@ -42,13 +42,13 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	if err != nil {
 		return nil, err
 	}
+	app := appSource(routers)
 	hasComponents := isFolder(found.Root, "views", "components") ||
 		slices.ContainsFunc(written, func(file models.File) bool { return path.Dir(file.Path) == "views/components" })
-	formats := slices.DeleteFunc(errorPageFormats(found), func(format models.Format) bool { return hasOwnErrorPage(app, format) })
 	support := scaffold.Support{
 		Name:        filepath.Base(found.Root),
 		Module:      found.Module,
-		Formats:     formats,
+		Formats:     slices.DeleteFunc(errorPageFormats(found), func(format models.Format) bool { return hasOwnErrorPage(app, format) }),
 		Mongo:       found.Config.Database == models.Mongo,
 		CrossOrigin: isFolder(found.Root, "middlewares", "crossorigin"),
 		Components:  hasComponents,
@@ -58,37 +58,138 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	if err != nil {
 		return nil, err
 	}
-	var files []models.File
-	for _, file := range rendered {
-		current, err := readProjectFile(found.Root, file.Path)
-		if err != nil {
-			return nil, err
-		}
-		switch {
-		case path.Dir(file.Path) == "views/errorpages" && app != nil && !bytes.Contains(app, []byte("errorpages.")):
-			continue
-		case current == nil:
-			files = append(files, file)
-			continue
-		case file.Path == "routers/app.go":
-			file.Content = offerErrorPages(current, support.Formats)
-		case file.Path == "views/errorpages/types.go":
-			if file.Content, err = missingErrorTypes(support, current); err != nil {
-				return nil, err
-			}
-		default:
-			continue
-		}
-		if file.Update = !bytes.Equal(current, file.Content); file.Update {
-			files = append(files, file)
+	if app != nil && !bytes.Contains(app, []byte("errorpages.")) {
+		rendered = slices.DeleteFunc(rendered, func(file models.File) bool { return path.Dir(file.Path) == errorPagesFolder })
+	}
+	files, err := undeclaredSupport(found.Root, rendered, app)
+	if err != nil {
+		return nil, err
+	}
+	for _, router := range routers {
+		if updated := offerErrorPages(router.Content, unofferedErrorPages(app, support.Formats)); !bytes.Equal(updated, router.Content) {
+			files = append(files, models.File{Path: router.Path, Content: updated, Update: true})
 		}
 	}
-	isErrorPage := func(file models.File) bool { return file.Path == "views/errorpages/html.templ" }
+	isErrorPage := func(file models.File) bool { return file.Path == errorPagesFolder+"/html.templ" }
 	if !hasComponents || !slices.ContainsFunc(files, isErrorPage) {
 		return files, nil
 	}
 	components, err := missingComponents(found)
 	return append(files, components...), err
+}
+
+func undeclaredSupport(root string, rendered []models.File, app []byte) ([]models.File, error) {
+	var files []models.File
+	var errorTypes *models.File
+	used := [][]byte{app}
+	for _, file := range rendered {
+		if file.Path == errorTypesPath {
+			errorTypes = &file
+			continue
+		}
+		current, err := readProjectFile(root, file.Path)
+		if err != nil {
+			return nil, err
+		}
+		known, err := declaredIn(root, path.Dir(file.Path))
+		if err != nil {
+			return nil, err
+		}
+		if current != nil || slices.Contains(known, supportEntries[file.Path]) {
+			continue
+		}
+		if file.Content, err = resource.WithoutDeclarations(file.Path, file.Content, known); err != nil {
+			return nil, err
+		}
+		files = append(files, file)
+		used = append(used, file.Content)
+	}
+	if errorTypes == nil {
+		return files, nil
+	}
+	added, err := missingErrorTypes(root, *errorTypes, used)
+	return append(files, added...), err
+}
+
+func missingErrorTypes(root string, types models.File, used [][]byte) ([]models.File, error) {
+	sources, err := readPackage(root, errorPagesFolder)
+	if err != nil {
+		return nil, err
+	}
+	known, err := declaredIn(root, errorPagesFolder)
+	if err != nil {
+		return nil, err
+	}
+	for _, source := range sources {
+		used = append(used, source.Content)
+	}
+	everything := bytes.Join(used, []byte("\n"))
+	for _, name := range resource.DeclaredNames(types.Path, types.Content) {
+		if !bytes.Contains(everything, []byte(name)) {
+			known = append(known, name)
+		}
+	}
+	if types.Content, err = resource.WithoutDeclarations(types.Path, types.Content, known); err != nil || types.Content == nil {
+		return nil, err
+	}
+	current, err := readProjectFile(root, types.Path)
+	if err != nil {
+		return nil, err
+	}
+	if current != nil {
+		types.Update = true
+		if types.Content, err = resource.AddDeclarations(current, types.Content); err != nil {
+			return nil, err
+		}
+	}
+	return []models.File{types}, nil
+}
+
+func readPackage(root, folder string) ([]models.File, error) {
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(folder)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	var files []models.File
+	for _, entry := range entries {
+		name := entry.Name()
+		isSource := strings.HasSuffix(name, ".templ") || strings.HasSuffix(name, ".go")
+		if entry.IsDir() || !isSource || strings.HasSuffix(name, "_test.go") || strings.HasSuffix(name, "_templ.go") {
+			continue
+		}
+		content, err := readProjectFile(root, path.Join(folder, name))
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, models.File{Path: path.Join(folder, name), Content: content})
+	}
+	return files, nil
+}
+
+func declaredIn(root, folder string) ([]string, error) {
+	files, err := readPackage(root, folder)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, file := range files {
+		names = append(names, resource.DeclaredNames(file.Path, file.Content)...)
+	}
+	return names, nil
+}
+
+func appSource(routers []models.File) []byte {
+	isApp := func(file models.File) bool {
+		return file.Path == "routers/app.go" || slices.Contains(resource.DeclaredNames(file.Path, file.Content), "NewApp")
+	}
+	if !slices.ContainsFunc(routers, isApp) {
+		return nil
+	}
+	var source []byte
+	for _, file := range routers {
+		source = slices.Concat(source, file.Content, []byte("\n"))
+	}
+	return source
 }
 
 func errorPageFormats(found project.Project) []models.Format {
@@ -101,14 +202,14 @@ func errorPageFormats(found project.Project) []models.Format {
 	return formats
 }
 
-func offerErrorPages(app []byte, formats []models.Format) []byte {
+func offerErrorPages(app []byte, unoffered []string) []byte {
 	before, list, hasList := bytes.Cut(app, []byte(errorFormatList))
 	offered, after, isClosed := bytes.Cut(list, []byte("\n\t}\n"))
-	if !hasList || !isClosed || !bytes.Contains(before, []byte("\tdata := errorpages.ShowData{")) {
+	if len(unoffered) == 0 || !hasList || !isClosed || !bytes.Contains(before, []byte("\tdata := errorpages.ShowData{")) {
 		return app
 	}
 	lines := strings.Split(string(offered), "\n")
-	for _, line := range unofferedErrorPages(app, formats) {
+	for _, line := range unoffered {
 		if strings.Contains(line, "conventions.HTML(") {
 			lines = append([]string{line}, lines...)
 		} else {
@@ -140,22 +241,6 @@ func stockErrorPage(format models.Format) string {
 	return "errorpages.Show" + format.Suffix() + "("
 }
 
-func missingErrorTypes(support scaffold.Support, current []byte) ([]byte, error) {
-	support.Formats = slices.DeleteFunc(slices.Clone(support.Formats), func(format models.Format) bool {
-		declared := map[models.Format]string{models.JSON: "type ShowResponse ", models.XML: "type ShowDocument "}[format]
-		return bytes.Contains(current, []byte(declared))
-	})
-	if len(support.Formats) == 0 {
-		return current, nil
-	}
-	files, err := support.Files()
-	if err != nil {
-		return nil, err
-	}
-	index := slices.IndexFunc(files, func(file models.File) bool { return file.Path == "views/errorpages/types.go" })
-	return resource.AddDeclarations(current, files[index].Content)
-}
-
 func readProjectFile(root, name string) ([]byte, error) {
 	content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -169,18 +254,9 @@ func missingComponents(found project.Project) ([]models.File, error) {
 	if err != nil || !isFolder(found.Root, "views", "components") {
 		return files, err
 	}
-	existing, err := filepath.Glob(filepath.Join(found.Root, "views", "components", "*.templ"))
-	if err != nil {
+	known, err := declaredIn(found.Root, "views/components")
+	if err != nil || slices.Contains(known, "Page") {
 		return nil, err
-	}
-	for _, name := range existing {
-		content, err := os.ReadFile(name)
-		if err != nil {
-			return nil, err
-		}
-		if bytes.Contains(content, []byte("templ Page(")) {
-			return nil, nil
-		}
 	}
 	return slices.DeleteFunc(files, func(file models.File) bool { return path.Base(file.Path) != "page.templ" }), nil
 }

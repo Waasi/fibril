@@ -509,6 +509,16 @@ mongo_html() {
 	fibril d resource order --force
 	fibril d resource company --force
 	[[ $(snapshot) == "$before" ]] || fail "generate then destroy left changes"
+	mv routers/app.go routers/server.go
+	mv types/typestest/deps.go types/typestest/fakes.go
+	mv views/errorpages/html.templ views/errorpages/pages.templ
+	mv views/errorpages/types.go views/errorpages/shapes.go
+	rm views/errorpages/*_templ.go
+	sed -i 's/"html"/"html", "json", "xml"/' fibril.json
+	fibril g handler report summary
+	[[ ! -e routers/app.go && ! -e types/typestest/deps.go && ! -e views/errorpages/html.templ ]] || fail "shared files that were moved are written again"
+	grep -q 'errorpages.ShowXML(data)' routers/server.go || fail "a moved app got no error page for the new format"
+	make verify
 	step "mongo html passed"
 }
 

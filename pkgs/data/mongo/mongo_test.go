@@ -159,6 +159,11 @@ func TestErrorsNameTheAddressWithoutCredentials(t *testing.T) {
 		"mongodb://ada:secret@?replicaSet=secret":         "at the address in MONGO_URI: ",
 		"ada:secret@127.0.0.1:1":                          "at the address in MONGO_URI: ",
 		"mongodb://127.0.0.1:1,127.0.0.2:1/?ssl=nonsense": "at 127.0.0.1:1,127.0.0.2:1: ",
+		"mongodb://ada:secret@[::1]:1/?ssl=nonsense":      "at [::1]:1: ",
+		"mongodb://ada:p@secret@127.0.0.1:1":              "at the address in MONGO_URI: ",
+		"mongodb://ada:secret":                            "at the address in MONGO_URI: ",
+		"mongodb://127.0.0.1:1/?tlsCertificateKeyFile=/key.pem&tlsCertificateKeyFilePassword=p@secret": "at the address in MONGO_URI: ",
+		"mongodb://ada:pass@127.0.0.1:1/?ssl=nonsense&tlsCertificateKeyFilePassword=p@secret":          "at the address in MONGO_URI: ",
 	} {
 		_, err := mongo.NewDatabase(address, "shop")
 		if !errors.Is(err, mongo.ErrUnreachable) || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "sec") {

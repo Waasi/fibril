@@ -1,7 +1,6 @@
 package mongo
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -38,15 +37,21 @@ func Connect(ctx context.Context) (Database, error) {
 }
 
 func hostsOf(address string) string {
-	_, location, hasScheme := strings.Cut(address, "://")
-	if !hasScheme {
-		return "the address in " + AddressVariable
+	_, location, _ := strings.Cut(address, "://")
+	if credentials, rest, hasCredentials := strings.Cut(location, "@"); hasCredentials {
+		location = rest
+		if strings.Contains(credentials, "?") || strings.Contains(rest, "@") {
+			location = ""
+		}
 	}
-	hosts := location[strings.LastIndex(location, "@")+1:]
-	if end := strings.IndexAny(hosts, "/?"); end >= 0 {
-		hosts = hosts[:end]
+	hosts, _, _ := strings.Cut(location, "?")
+	hosts, _, _ = strings.Cut(hosts, "/")
+	for host := range strings.SplitSeq(hosts, ",") {
+		if !hostPattern.MatchString(host) {
+			return "the address in " + AddressVariable
+		}
 	}
-	return cmp.Or(hosts, "the address in "+AddressVariable)
+	return hosts
 }
 
 func LoadEnvironment() error {
