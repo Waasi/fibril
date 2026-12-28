@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -20,14 +21,26 @@ func newServerCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !toolchain.Has("fiber") {
-				return errors.New("the fiber CLI is not installed: run " + toolchain.FiberInstall)
+			fiber, err := fiberCommand(found.Tools)
+			if err != nil {
+				return err
 			}
-			return runnerFor(command, found.Root).RunForwardingSignals(command.Context(), "fiber", "dev",
+			arguments := append(fiber[1:], "dev",
 				"--target", "./cmd/server",
 				"--extensions", "go,templ",
 				"--pre-run", "go generate ./...",
 			)
+			return runnerFor(command, found.Root).RunForwardingSignals(command.Context(), fiber[0], arguments...)
 		},
 	}
+}
+
+func fiberCommand(tools []string) ([]string, error) {
+	switch {
+	case slices.Contains(tools, toolchain.FiberTool):
+		return []string{"go", "tool", toolchain.FiberTool}, nil
+	case toolchain.Has("fiber"):
+		return []string{"fiber"}, nil
+	}
+	return nil, errors.New("this project doesn't have the Fiber CLI: run " + toolchain.FiberInstall)
 }

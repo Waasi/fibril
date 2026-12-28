@@ -12,14 +12,15 @@ import (
 
 func (project Project) Files() ([]models.File, error) {
 	files, err := render("templates/project", projectValues{
-		formatValues:  formatValues{project.Formats},
-		Name:          project.Name,
-		Module:        project.Module,
-		FibrilVersion: project.FibrilVersion,
-		FibrilSource:  project.FibrilSource,
-		GoVersion:     GoVersion,
-		FiberVersion:  FiberVersion,
-		TemplVersion:  TemplVersion,
+		formatValues:    formatValues{project.Formats},
+		Name:            project.Name,
+		Module:          project.Module,
+		FibrilVersion:   project.FibrilVersion,
+		FibrilSource:    project.FibrilSource,
+		GoVersion:       GoVersion,
+		FiberVersion:    FiberVersion,
+		FiberCLIVersion: FiberCLIVersion,
+		TemplVersion:    TemplVersion,
 	})
 	return withFormats(files, project.Formats), err
 }

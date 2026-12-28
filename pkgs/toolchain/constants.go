@@ -1,7 +1,8 @@
 package toolchain
 
 const (
-	FiberInstall = "go install github.com/gofiber/cli/fiber@latest"
+	FiberTool    = "github.com/gofiber/cli/fiber"
+	FiberInstall = "go get -tool " + FiberTool + "@latest"
 
 	goInstall     = "install Go from https://go.dev/dl"
 	linterInstall = "go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@latest"

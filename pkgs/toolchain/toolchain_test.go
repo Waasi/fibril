@@ -11,7 +11,7 @@ func TestDoctorNamesMissingToolsAndFixes(t *testing.T) {
 	wanted := map[string]string{
 		"go":            "https://go.dev/dl",
 		"golangci-lint": "go install github.com/golangci",
-		"fiber":         "go install github.com/gofiber/cli/fiber@latest",
+		"fiber":         "go get -tool github.com/gofiber/cli/fiber@latest",
 		"templ":         "go get -tool github.com/a-h/templ/cmd/templ",
 		"git hooks":     "make setup",
 	}
@@ -22,6 +22,13 @@ func TestDoctorNamesMissingToolsAndFixes(t *testing.T) {
 		if !strings.Contains(check.Fix, wanted[check.Name]) || check.Fix == "" {
 			t.Errorf("%s: fix is %q", check.Name, check.Fix)
 		}
+	}
+}
+
+func TestDoctorAcceptsFiberFromGoMod(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if check := checkFiber([]string{FiberTool}); check.Fix != "" {
+		t.Errorf("got %+v", check)
 	}
 }
 

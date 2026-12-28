@@ -11,13 +11,12 @@ func Diagnose(ctx context.Context, requirements Requirements) []Check {
 	checks := []Check{
 		checkGo(ctx, requirements),
 		checkLinter(ctx, requirements.Root),
-		checkFiber(),
 	}
 	if requirements.Templ {
 		checks = append(checks, checkTempl(requirements.Tools))
 	}
 	if requirements.Root != "" {
-		checks = append(checks, checkHooks(ctx, requirements.Root))
+		checks = append(checks, checkFiber(requirements.Tools), checkHooks(ctx, requirements.Root))
 	}
 	return checks
 }
@@ -45,11 +44,14 @@ func checkLinter(ctx context.Context, dir string) Check {
 	return Check{Name: "golangci-lint", Detail: installed}
 }
 
-func checkFiber() Check {
-	if !Has("fiber") {
-		return Check{Name: "fiber", Detail: "not installed", Fix: FiberInstall}
+func checkFiber(tools []string) Check {
+	switch {
+	case slices.Contains(tools, FiberTool):
+		return Check{Name: "fiber", Detail: "tool in go.mod"}
+	case Has("fiber"):
+		return Check{Name: "fiber", Detail: "installed"}
 	}
-	return Check{Name: "fiber", Detail: "installed"}
+	return Check{Name: "fiber", Detail: "not a tool in go.mod", Fix: FiberInstall}
 }
 
 func checkTempl(tools []string) Check {

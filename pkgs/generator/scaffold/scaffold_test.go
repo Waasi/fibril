@@ -13,7 +13,7 @@ func TestVersionsMatchGoMod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{"github.com/gofiber/fiber/v3 " + FiberVersion, "github.com/a-h/templ " + TemplVersion, "go " + GoVersion} {
+	for _, line := range []string{"github.com/gofiber/fiber/v3 " + FiberVersion, "github.com/gofiber/cli " + FiberCLIVersion, "github.com/a-h/templ " + TemplVersion, "go " + GoVersion} {
 		if !strings.Contains(string(content), line+"\n") && !strings.Contains(string(content), line+" //") {
 			t.Errorf("go.mod does not have %q: update the constants", line)
 		}

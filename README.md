@@ -9,7 +9,7 @@ go install github.com/waasi/fibril/cmd/fibril@latest
 fibril doctor
 ```
 
-`fibril doctor` lists the other tools you need (Go, [golangci-lint](https://golangci-lint.run) v2, the [Fiber CLI](https://github.com/gofiber/cli)) and how to install any that are missing.
+`fibril doctor` checks the other tools you need, Go and [golangci-lint](https://golangci-lint.run) v2, and shows how to install any that are missing. Each project pins the [Fiber CLI](https://github.com/gofiber/cli), templ and `fibrillint` in its `go.mod`, so there's nothing else to install.
 
 ## Quick start
 
@@ -66,6 +66,8 @@ fibril.lock.json        checksums that show which generated files were edited
 ```
 
 The root `types.go` and `new.go` in `handlers/`, `middlewares/` and `routers/` are generated from the subfolders. Commit `fibril.json` and `fibril.lock.json`.
+
+Projects created with v0.1.0 don't include the Fiber CLI. Run `go get -tool github.com/gofiber/cli/fiber@latest` in them, or install it globally.
 
 ## Views
 

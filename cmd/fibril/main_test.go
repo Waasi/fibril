@@ -108,7 +108,7 @@ func TestLintPassesTheExitCodeThrough(t *testing.T) {
 func TestServerExplainsMissingFiber(t *testing.T) {
 	seedProject(t)
 	t.Setenv("PATH", t.TempDir())
-	if _, err := execute(t, "", "server"); err == nil || !strings.Contains(err.Error(), "go install github.com/gofiber/cli/fiber@latest") {
+	if _, err := execute(t, "", "server"); err == nil || !strings.Contains(err.Error(), "go get -tool github.com/gofiber/cli/fiber@latest") {
 		t.Errorf("got %v", err)
 	}
 }

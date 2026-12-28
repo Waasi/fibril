@@ -129,7 +129,10 @@ hot_reload() {
 	local port=$1 server
 	export TMPDIR=$work/tmp-reload
 	mkdir -p "$TMPDIR" "$work/reload-parent" && cd "$work/reload-parent"
-	GOBIN=$bin go install github.com/gofiber/cli/fiber@v0.16.2
+	mkdir "$TMPDIR/decoy"
+	printf '#!/bin/sh\necho "used the installed fiber instead of the project tool"\nexit 1\n' >"$TMPDIR/decoy/fiber"
+	chmod +x "$TMPDIR/decoy/fiber"
+	export PATH=$TMPDIR/decoy:$PATH
 	create reload html,json
 	fibril doctor
 	step "fibril server restarts on changes"

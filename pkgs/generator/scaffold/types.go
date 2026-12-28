@@ -29,13 +29,14 @@ type formatValues struct {
 
 type projectValues struct {
 	formatValues
-	Name          string
-	Module        string
-	FibrilVersion string
-	FibrilSource  string
-	GoVersion     string
-	FiberVersion  string
-	TemplVersion  string
+	Name            string
+	Module          string
+	FibrilVersion   string
+	FibrilSource    string
+	GoVersion       string
+	FiberVersion    string
+	FiberCLIVersion string
+	TemplVersion    string
 }
 
 type resourceValues struct {
