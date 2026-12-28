@@ -117,6 +117,9 @@ func databaseName(project string) string {
 	if name == "" {
 		return "app"
 	}
+	if systemDatabases[strings.ToLower(name)] {
+		return name + "_app"
+	}
 	return name[:min(len(name), maximumDatabaseName)]
 }
 

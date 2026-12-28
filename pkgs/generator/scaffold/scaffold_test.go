@@ -79,7 +79,7 @@ func TestWelcomePageQuotesTheProjectName(t *testing.T) {
 }
 
 func TestMongoProjectsNameTheirDatabase(t *testing.T) {
-	for name, want := range map[string]string{"shop": "shop", "my.shop v2": "my_shop_v2", "...": "app", strings.Repeat("a", 90): strings.Repeat("a", 50)} {
+	for name, want := range map[string]string{"shop": "shop", "my.shop v2": "my_shop_v2", "...": "app", "admin": "admin_app", "Admin": "Admin_app", "local": "local_app", "config!": "config_app", "administrator": "administrator", strings.Repeat("a", 90): strings.Repeat("a", 50)} {
 		files, err := Project{Name: name, Module: "shop", Formats: []models.Format{models.JSON}, Database: models.Mongo, FibrilVersion: "v0.1.0"}.Files()
 		if err != nil {
 			t.Fatal(err)
