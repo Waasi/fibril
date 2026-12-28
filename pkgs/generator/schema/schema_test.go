@@ -1,0 +1,109 @@
+package schema
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestModelNames(t *testing.T) {
+	for _, test := range []struct{ input, name, folder, plural, collection string }{
+		{"invoice", "Invoice", "invoices", "Invoices", "invoices"},
+		{"InvoiceItems", "InvoiceItem", "invoiceitems", "InvoiceItems", "invoiceItems"},
+		{"person", "Person", "people", "People", "people"},
+		{"api_key", "APIKey", "apikeys", "APIKeys", "apiKeys"},
+	} {
+		model, err := NewModel(test.input, "", nil)
+		if err != nil || model.Name != test.name || model.Package != test.folder || model.Plural != test.plural || model.Collection != test.collection {
+			t.Errorf("%s: %+v, %v", test.input, model, err)
+		}
+	}
+	if model, err := NewModel("invoice", "bills", nil); err != nil || model.Collection != "bills" {
+		t.Errorf("got %+v, %v", model, err)
+	}
+	for _, name := range []string{"", "9lives", "a/b", "model", "type", "error", "data", "form", "view", "component", "convention", "é"} {
+		if _, err := NewModel(name, "", nil); !errors.Is(err, ErrInvalidModel) {
+			t.Errorf("%q: got %v", name, err)
+		}
+	}
+}
+
+func TestFields(t *testing.T) {
+	for spec, want := range map[string]string{
+		"title":             "Title string `json:\"title\" bson:\"title\"`",
+		"title:string!":     "Title string `json:\"title\" bson:\"title\" validate:\"required\"`",
+		"notes:text?":       "Notes *string `json:\"notes\" bson:\"notes,omitempty\"`",
+		"total:int":         "Total int `json:\"total\" bson:\"total\"`",
+		"rate:float":        "Rate float64 `json:\"rate\" bson:\"rate\"`",
+		"price:decimal?":    "Price *data.Decimal `json:\"price\" bson:\"price,omitempty\"`",
+		"due_at:time":       "DueAt time.Time `json:\"dueAt\" bson:\"dueAt\"`",
+		"token:id":          "Token data.ID `json:\"token\" bson:\"token\"`",
+		"extra:map?":        "Extra map[string]any `json:\"extra\" bson:\"extra,omitempty\"`",
+		"payload:any?":      "Payload any `json:\"payload\" bson:\"payload,omitempty\"`",
+		"company:ref":       "CompanyID data.ID `json:\"companyId\" bson:\"companyId\"`",
+		"company_id:ref!":   "CompanyID data.ID `json:\"companyId\" bson:\"companyId\" validate:\"required\"`",
+		"watchers:[]ref":    "WatcherIDs []data.ID `json:\"watcherIds\" bson:\"watcherIds,omitempty\"`",
+		"tags:[]string!":    "Tags []string `json:\"tags\" bson:\"tags,omitempty\" validate:\"required\"`",
+		"lines:[]{sku}":     "Lines []OrderLine `json:\"lines\" bson:\"lines,omitempty\" validate:\"omitempty,dive\"`",
+		"lines:[]{sku}!":    "Lines []OrderLine `json:\"lines\" bson:\"lines,omitempty\" validate:\"required,dive\"`",
+		"address:{street}?": "Address *OrderAddress `json:\"address\" bson:\"address,omitempty\"`",
+	} {
+		model, err := NewModel("order", "", []string{spec})
+		if err != nil {
+			t.Errorf("%s: %v", spec, err)
+			continue
+		}
+		field := model.Fields[0]
+		if got := field.Name + " " + field.Type + " " + field.Tag(); got != want {
+			t.Errorf("%s:\n got %s\nwant %s", spec, got, want)
+		}
+	}
+}
+
+func TestSubdocuments(t *testing.T) {
+	model, err := NewModel("order", "", []string{
+		"address:{street:string!,geo:{lat:float,at:time}}",
+		"lines:[]{product:ref,price:decimal,options:[]{name,value}}!",
+		"company:ref",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, group := range model.Subdocuments() {
+		names = append(names, group.Name)
+	}
+	if want := "OrderAddress OrderAddressGeo OrderLine OrderLineOption"; strings.Join(names, " ") != want {
+		t.Errorf("types: got %v, want %s", names, want)
+	}
+	if want := []string{"lines.productId", "companyId"}; !reflect.DeepEqual(model.Indexes(), want) {
+		t.Errorf("indexes: got %v, want %v", model.Indexes(), want)
+	}
+	if !model.Uses("time.") || !model.Uses("data.") {
+		t.Error("types inside subdocuments are not imported")
+	}
+	if model.Fields[2].Target != "Company" {
+		t.Errorf("company refers to %s", model.Fields[2].Target)
+	}
+}
+
+func TestInvalidFields(t *testing.T) {
+	for _, specs := range [][]string{
+		{"title:strin"}, {"id:string"}, {"created_at:time"}, {"base:int"}, {"title", "title:text"}, {"9lives:int"}, {"x:int?!"}, {"x:int!?"},
+		{"a:{}"}, {"a:{city:string"}, {"a:{city:string}}"}, {"a:{city,,zip}"}, {"a:{city:strin}"}, {"a:{city,city}"}, {":int"}, {"a:[][]int"},
+	} {
+		if _, err := NewModel("order", "", specs); !errors.Is(err, ErrInvalidField) {
+			t.Errorf("%q: got %v", specs, err)
+		}
+	}
+	if _, err := NewModel("order", "", []string{"lines:[]{id:id,qty:int}"}); err != nil {
+		t.Errorf("id inside a subdocument: %v", err)
+	}
+	if _, err := NewModel("order", "", []string{"line:{a}", "lines:[]{b}"}); !errors.Is(err, ErrInvalidModel) {
+		t.Errorf("two types called OrderLine: %v", err)
+	}
+	if _, err := NewModel("order", "", []string{"address:city:string"}); err == nil || !strings.Contains(err.Error(), "quote the argument") {
+		t.Errorf("expanded braces: %v", err)
+	}
+}

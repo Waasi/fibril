@@ -1,0 +1,9 @@
+package crossorigin
+
+import "[%.Module%]/types"
+
+func New(deps types.Deps) CrossOriginMiddleware {
+	return CrossOriginMiddleware{
+		Protect: protect(deps),
+	}
+}

@@ -19,7 +19,7 @@ import (
 
 func newDestroyCommand(options *engine.Options) *cobra.Command {
 	group := &cobra.Command{Use: "destroy", Aliases: []string{"d"}, Short: "Remove generated code"}
-	group.AddCommand(&cobra.Command{
+	group.AddCommand(newDestroyModelCommand(options), newDestroyResourceCommand(options), &cobra.Command{
 		Use:   "handler <resource>",
 		Short: "Remove a resource's handler, views and routes",
 		Args:  cobra.ExactArgs(1),
@@ -39,11 +39,15 @@ func destroyHandler(command *cobra.Command, name string, options engine.Options)
 	if err != nil {
 		return err
 	}
-	lock, err := lockfile.Read(found.Root)
+	return destroyFiles(command, found.Root, parsed.Name(), resource.Paths(parsed), options)
+}
+
+func destroyFiles(command *cobra.Command, root, name string, paths []string, options engine.Options) error {
+	lock, err := lockfile.Read(root)
 	if err != nil {
 		return err
 	}
-	removal, err := resource.PlanRemoval(found.Root, parsed, lock)
+	removal, err := resource.PlanRemoval(root, name, paths, lock)
 	if err != nil {
 		return err
 	}
@@ -55,14 +59,14 @@ func destroyHandler(command *cobra.Command, name string, options engine.Options)
 	if !options.Force && !confirm(command, len(removal.Files)) {
 		return errors.New("cancelled, nothing was deleted")
 	}
-	if err := removal.Apply(found.Root); err != nil {
+	if err := removal.Apply(root); err != nil {
 		return err
 	}
 	lock.Forget(removal.Files)
-	if err := lock.Save(found.Root); err != nil {
+	if err := lock.Save(root); err != nil {
 		return err
 	}
-	return regenerate(command, found.Root)
+	return regenerate(command, root)
 }
 
 func printRemoval(command *cobra.Command, removal resource.Removal) {

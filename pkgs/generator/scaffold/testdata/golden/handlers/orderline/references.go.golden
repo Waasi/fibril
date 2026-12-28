@@ -1,0 +1,40 @@
+package orderline
+
+import (
+	"context"
+
+	"demo/pkgs/models/companies"
+	"demo/pkgs/models/orderlines"
+	"demo/pkgs/models/watchers"
+	"demo/types"
+	views "demo/views/orderline"
+	"github.com/waasi/fibril/pkgs/data/forms"
+)
+
+func findOptions(ctx context.Context, deps types.Deps) (options views.Options, err error) {
+	if options.Companies, err = forms.Options(ctx, deps.Models.Companies(), "name", companyLabel); err != nil {
+		return options, err
+	}
+	if options.Watchers, err = forms.Options(ctx, deps.Models.Watchers(), "id", watcherLabel); err != nil {
+		return options, err
+	}
+	return options, nil
+}
+
+func findNames(ctx context.Context, deps types.Deps, documents ...orderlines.OrderLine) (names views.Names, err error) {
+	if names.Companies, err = forms.Names(ctx, deps.Models.Companies(), companyLabel, forms.References(documents, "companyId", "parts.companyId")); err != nil {
+		return names, err
+	}
+	if names.Watchers, err = forms.Names(ctx, deps.Models.Watchers(), watcherLabel, forms.References(documents, "watcherIds")); err != nil {
+		return names, err
+	}
+	return names, nil
+}
+
+func companyLabel(document companies.Company) string {
+	return document.Name
+}
+
+func watcherLabel(document watchers.Watcher) string {
+	return document.ID.String()
+}

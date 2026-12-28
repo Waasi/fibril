@@ -1,0 +1,19 @@
+package migrations
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/migrate"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+)
+
+var [%.Migration.Variable%] = migrate.Migration[mongo.Database]{
+	Version: [%.Migration.Version%],
+	Name:    "[%.Migration.Name%]",
+	Up: func(ctx context.Context, database mongo.Database) error {
+		return nil
+	},
+	Down: func(ctx context.Context, database mongo.Database) error {
+		return nil
+	},
+}

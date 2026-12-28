@@ -5,19 +5,40 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
+[%- if .Mongo%]
+	"github.com/waasi/fibril/pkgs/data/mongo"
+[%- end%]
 
 	"[%.Module%]/handlers"
 	"[%.Module%]/middlewares"
+[%- if .Mongo%]
+	stores "[%.Module%]/pkgs/mongo"
+[%- else%]
 	"[%.Module%]/pkgs/heartbeat"
+[%- end%]
 	"[%.Module%]/pkgs/utils"
 	"[%.Module%]/routers"
 	"[%.Module%]/types"
 )
 
 func main() {
+[%- if .Mongo%]
+	database, err := mongo.Open()
+	if err != nil {
+		log.Fatal(err)
+	}
+	deps := types.Deps{Pinger: database, Models: stores.New(database)}
+[%- else%]
 	deps := types.Deps{Pinger: heartbeat.New()}
+[%- end%]
 	app := fiber.New(fiber.Config{ErrorHandler: conventions.ErrorHandler})
+[%- if .Mongo%]
+	shared := middlewares.New(deps)
+	app.Use(shared.CrossOrigin.Protect)
+	routers.New(handlers.New(deps), shared).Register(app)
+[%- else%]
 	routers.New(handlers.New(deps), middlewares.New(deps)).Register(app)
+[%- end%]
 	if err := conventions.Serve(app, utils.EnvOr("ADDRESS", ":3000")); err != nil {
 		log.Fatal(err)
 	}

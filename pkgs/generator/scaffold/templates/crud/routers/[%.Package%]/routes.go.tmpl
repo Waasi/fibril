@@ -1,0 +1,19 @@
+package [%.Package%]
+
+import "github.com/gofiber/fiber/v3"
+
+func (router [%.Type%]Router) Register(app fiber.Router) {
+	app.Get("[%.Path%]", router.handlers.[%.Type%].[%.List.Field%])
+[%- if .HTML%]
+	app.Get("[%.Path%]/new", router.handlers.[%.Type%].[%.New.Field%])
+[%- end%]
+	app.Post("[%.Path%]", router.handlers.[%.Type%].[%.Create.Field%])
+	app.Get("[%.Path%]/:id", router.handlers.[%.Type%].[%.Show.Field%])
+[%- if .HTML%]
+	app.Get("[%.Path%]/:id/edit", router.handlers.[%.Type%].[%.Edit.Field%])
+	app.Post("[%.Path%]/:id", router.handlers.[%.Type%].[%.Update.Field%])
+	app.Post("[%.Path%]/:id/delete", router.handlers.[%.Type%].[%.Delete.Field%])
+[%- end%]
+	app.Put("[%.Path%]/:id", router.handlers.[%.Type%].[%.Update.Field%])
+	app.Delete("[%.Path%]/:id", router.handlers.[%.Type%].[%.Delete.Field%])
+}

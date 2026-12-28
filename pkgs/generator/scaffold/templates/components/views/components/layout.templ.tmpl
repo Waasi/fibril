@@ -1,0 +1,79 @@
+package components
+
+templ Layout(title, notice string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="light dark"/>
+			<title>{ title } · [%.Name%]</title>
+			@styles()
+		</head>
+		<body>
+			<header class="site">[%.Name%]</header>
+			<main>
+				@Flash(notice)
+				{ children... }
+			</main>
+			@script()
+		</body>
+	</html>
+}
+
+templ Flash(notice string) {
+	if notice != "" {
+		<p class="flash" role="status">{ notice }</p>
+	}
+}
+
+templ EmptyState(title, message string) {
+	<div class="empty">
+		<h2>{ title }</h2>
+		<p>{ message }</p>
+	</div>
+}
+
+templ Pagination(paging Paging) {
+	<nav class="pagination" aria-label="Pages">
+		<p>{ paging.summary() }</p>
+		<div>
+			if paging.Number > 1 {
+				<a rel="prev" href={ paging.link(paging.Number - 1) }>Previous</a>
+			}
+			if paging.HasMore {
+				<a rel="next" href={ paging.link(paging.Number + 1) }>Next</a>
+			}
+		</div>
+	</nav>
+}
+
+templ DeleteButton(path, name string) {
+	<form method="post" action={ path } data-confirm={ "Delete this " + name + "? This can't be undone." }>
+		<button type="submit" class="button danger">Delete</button>
+	</form>
+}
+
+templ script() {
+	<script>
+		document.addEventListener("click", (event) => {
+			const button = event.target.closest("[data-add], [data-remove]");
+			if (!button) return;
+			if (button.hasAttribute("data-remove")) {
+				const list = button.closest("[data-list]");
+				button.closest("[data-row]").remove();
+				list.querySelector(":scope > [data-add]").focus();
+				return;
+			}
+			const list = button.closest("[data-list]");
+			const rows = list.querySelector(":scope > [data-rows]");
+			const content = list.querySelector(":scope > template").innerHTML;
+			rows.insertAdjacentHTML("beforeend", content.replaceAll(list.dataset.placeholder, "[" + list.dataset.next++ + "]"));
+			rows.lastElementChild.querySelector("input:not([type=hidden]), select, textarea")?.focus();
+		});
+		document.addEventListener("submit", (event) => {
+			const question = event.target.dataset.confirm;
+			if (question && !confirm(question)) event.preventDefault();
+		});
+	</script>
+}

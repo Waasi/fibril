@@ -1,0 +1,22 @@
+package components
+
+import (
+	"github.com/a-h/templ"
+	"github.com/waasi/fibril/pkgs/data/forms"
+)
+
+func controlAttributes(state forms.State, input Input, id string) templ.Attributes {
+	attributes := templ.Attributes{"name": input.Name, "required": input.Required && id != ""}
+	if id != "" {
+		attributes["id"] = id
+	} else {
+		attributes["aria-label"] = input.Label
+	}
+	if described := input.describedBy(state); described != "" {
+		attributes["aria-describedby"] = described
+	}
+	if state.Error(input.Name) != "" {
+		attributes["aria-invalid"] = "true"
+	}
+	return attributes
+}

@@ -1,0 +1,21 @@
+package mongo
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/mongo"
+
+	"[%.Module%]/pkgs/models/[%.Package%]"
+)
+
+type [%.Name%]Store struct {
+	mongo.Store[[%.Package%].[%.Name%], *[%.Package%].[%.Name%]]
+}
+
+func New[%.Name%]Store(database mongo.Database) [%.Name%]Store {
+	return [%.Name%]Store{mongo.NewStore[[%.Package%].[%.Name%]](database, "[%.Collection%]")}
+}
+
+func (store [%.Name%]Store) CreateIndexes(ctx context.Context) error {
+	return store.EnsureIndexes(ctx[%range .Indexes%], "[%.%]"[%end%])
+}

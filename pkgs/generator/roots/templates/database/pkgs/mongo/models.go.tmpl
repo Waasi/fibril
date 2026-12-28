@@ -1,0 +1,51 @@
+package mongo
+
+import (
+	"context"
+[%- if .Models%]
+	"errors"
+[%- end%]
+
+[%- if .UsesStore%]
+
+	"github.com/waasi/fibril/pkgs/data"
+[%- else%]
+[% end%]
+	"github.com/waasi/fibril/pkgs/data/mongo"
+[% range .Models%]
+	"[%$.Module%]/pkgs/models/[%.Package%]"
+[%- end%]
+)
+
+type Models struct {
+[%- range .Models%]
+	[%.Package%] [%.Type%]Store
+[%- end%]
+}
+
+func New([%if .Models%]database[%else%]_[%end%] mongo.Database) Models {
+	return Models{
+[%- range .Models%]
+		[%.Package%]: New[%.Type%]Store(database),
+[%- end%]
+	}
+}
+
+func CreateIndexes([%if .Models%]ctx[%else%]_[%end%] context.Context, [%if .Models%]database[%else%]_[%end%] mongo.Database) error {
+[%- if .Models%]
+	models := New(database)
+	return errors.Join(
+[%- range .Models%]
+		models.[%.Package%].CreateIndexes(ctx),
+[%- end%]
+	)
+[%- else%]
+	return nil
+[%- end%]
+}
+[%- range .Models%]
+
+func (models Models) [%.Plural%]() [%.Interface%] {
+	return models.[%.Package%]
+}
+[%- end%]

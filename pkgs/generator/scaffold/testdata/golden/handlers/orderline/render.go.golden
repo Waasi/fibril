@@ -1,0 +1,30 @@
+package orderline
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"demo/pkgs/models/orderlines"
+	"demo/types"
+	views "demo/views/orderline"
+)
+
+func renderForm(ctx fiber.Ctx, deps types.Deps, document orderlines.OrderLine, state forms.State) error {
+	options, err := findOptions(ctx.Context(), deps)
+	if err != nil {
+		return err
+	}
+	content := views.FormData{Document: document, State: state, Options: options}
+	return conventions.Render(ctx,
+		conventions.HTML(views.FormHTML(content)),
+		conventions.JSON(views.FormJSON(content)),
+	)
+}
+
+func renderMissing(ctx fiber.Ctx) error {
+	return conventions.Render(ctx.Status(fiber.StatusNotFound),
+		conventions.HTML(views.MissingHTML()),
+		conventions.JSON(views.MissingJSON()),
+	)
+}

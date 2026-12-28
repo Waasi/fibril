@@ -2,6 +2,13 @@ package models
 
 type Format string
 
+type Database string
+
+type Migration struct {
+	Version int64
+	Name    string
+}
+
 type Resource struct {
 	name string
 }
@@ -38,7 +45,8 @@ type Report struct {
 }
 
 type Config struct {
-	Formats []Format `json:"formats"`
+	Formats  []Format `json:"formats"`
+	Database Database `json:"db,omitempty"`
 }
 
 type conventionalAction struct {

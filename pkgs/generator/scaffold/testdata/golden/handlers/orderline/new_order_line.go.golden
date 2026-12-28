@@ -1,0 +1,15 @@
+package orderline
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"demo/pkgs/models/orderlines"
+	"demo/types"
+)
+
+func newOrderLine(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		return renderForm(ctx, deps, orderlines.OrderLine{}, forms.State{})
+	}
+}

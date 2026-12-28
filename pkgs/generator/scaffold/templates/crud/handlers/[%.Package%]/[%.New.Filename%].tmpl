@@ -1,0 +1,15 @@
+package [%.Package%]
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/types"
+)
+
+func [%.New.Function%](deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		return renderForm(ctx, deps, [%.Document%]{}, forms.State{})
+	}
+}

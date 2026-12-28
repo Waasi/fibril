@@ -8,4 +8,7 @@ type Pinger interface {
 
 type Deps struct {
 	Pinger Pinger
+[%- if .Mongo%]
+	Models Models
+[%- end%]
 }

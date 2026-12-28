@@ -1,0 +1,25 @@
+package [%.Package%]
+[% if .Uses "time."%]
+import (
+	"time"
+
+	"github.com/waasi/fibril/pkgs/data"
+)
+[%- else%]
+import "github.com/waasi/fibril/pkgs/data"
+[%- end%]
+
+type [%.Name%] struct {
+	data.Record `bson:",inline"`
+[%- range .Fields%]
+	[%.Name%] [%.Type%] [%.Tag%]
+[%- end%]
+}
+[%- range .Subdocuments%]
+
+type [%.Name%] struct {
+[%- range .Fields%]
+	[%.Name%] [%.Type%] [%.Tag%]
+[%- end%]
+}
+[%- end%]

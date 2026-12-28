@@ -1,0 +1,72 @@
+package components
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/waasi/fibril/pkgs/data/forms"
+)
+
+func YesOrNo() []forms.Option {
+	return []forms.Option{{Value: "true", Label: "Yes"}, {Value: "false", Label: "No"}}
+}
+
+func (input Input) hint() string {
+	switch {
+	case input.Hint != "":
+		return input.Hint
+	case input.Kind == DateTime:
+		return "In UTC"
+	case input.Kind == JSON:
+		return "As JSON"
+	}
+	return ""
+}
+
+func (input Input) describedBy(state forms.State) string {
+	var ids []string
+	if input.hint() != "" {
+		ids = append(ids, input.Name+"-hint")
+	}
+	if state.Error(input.Name) != "" {
+		ids = append(ids, input.Name+"-error")
+	}
+	return strings.Join(ids, " ")
+}
+
+func (input Input) optionsWith(chosen string) []forms.Option {
+	isListed := slices.ContainsFunc(input.Options, func(option forms.Option) bool { return option.Value == chosen })
+	if chosen == "" || isListed {
+		return input.Options
+	}
+	return append(slices.Clone(input.Options), forms.Option{Value: chosen, Label: chosen})
+}
+
+func rowName(list string, index int) string {
+	return list + "[" + strconv.Itoa(index) + "]"
+}
+
+func placeholder(list string) string {
+	return fmt.Sprintf("[*%d]", strings.Count(list, "[*"))
+}
+
+func problemsTitle(count int) string {
+	if count == 1 {
+		return "Not saved: 1 problem to fix"
+	}
+	return fmt.Sprintf("Not saved: %d problems to fix", count)
+}
+
+func (paging Paging) summary() string {
+	if paging.Shown == 0 {
+		return fmt.Sprintf("Nothing on this page, %d in total", paging.Total)
+	}
+	first := (paging.Number-1)*paging.Size + 1
+	return fmt.Sprintf("%d to %d of %d", first, first+paging.Shown-1, paging.Total)
+}
+
+func (paging Paging) link(number int) string {
+	return fmt.Sprintf("%s?page=%d", paging.Path, number)
+}

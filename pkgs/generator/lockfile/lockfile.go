@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	pathpkg "path"
 	"path/filepath"
-	"strings"
 
 	"github.com/waasi/fibril/pkgs/models"
 )
@@ -60,8 +60,12 @@ func (lock Lock) Forget(paths []string) {
 }
 
 func isResourceFile(path string) bool {
-	folder, _, _ := strings.Cut(path, "/")
-	return strings.Count(path, "/") == 2 && (folder == "handlers" || folder == "routers" || folder == "views")
+	for _, pattern := range resourcePatterns {
+		if matched, err := pathpkg.Match(pattern, path); err == nil && matched {
+			return true
+		}
+	}
+	return false
 }
 
 func checksum(content []byte) string {

@@ -1,0 +1,33 @@
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+
+	"github.com/waasi/fibril/pkgs/data/migrate"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+
+	"[%.Module%]/pkgs/db/migrations"
+	stores "[%.Module%]/pkgs/mongo"
+)
+
+func main() {
+	log.SetFlags(0)
+	if err := run(context.Background(), os.Args[1:]); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func run(ctx context.Context, arguments []string) error {
+	database, err := mongo.Connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = database.Close(ctx) }()
+	runner, err := migrate.NewRunner(database, mongo.NewHistory(database), os.Stdout, migrations.All())
+	if err != nil {
+		return err
+	}
+	return runner.AfterUp(stores.CreateIndexes).Execute(ctx, arguments)
+}

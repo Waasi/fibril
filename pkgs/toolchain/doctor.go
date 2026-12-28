@@ -18,7 +18,21 @@ func Diagnose(ctx context.Context, requirements Requirements) []Check {
 	if requirements.Root != "" {
 		checks = append(checks, checkFiber(requirements.Tools))
 	}
+	if requirements.Database != nil {
+		checks = append(checks, checkDatabase(ctx, requirements.Database))
+	}
 	return checks
+}
+
+func checkDatabase(ctx context.Context, connect func(context.Context) error) Check {
+	err := connect(ctx)
+	switch {
+	case err == nil:
+		return Check{Name: "mongodb", Detail: "answers"}
+	case Has("docker"):
+		return Check{Name: "mongodb", Detail: err.Error() + ", start it with docker compose up -d --wait"}
+	}
+	return Check{Name: "mongodb", Detail: err.Error(), Fix: dockerInstall}
 }
 
 func checkGo(ctx context.Context, requirements Requirements) Check {

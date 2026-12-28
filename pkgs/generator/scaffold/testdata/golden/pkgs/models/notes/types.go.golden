@@ -1,0 +1,7 @@
+package notes
+
+import "github.com/waasi/fibril/pkgs/data"
+
+type Note struct {
+	data.Record `bson:",inline"`
+}

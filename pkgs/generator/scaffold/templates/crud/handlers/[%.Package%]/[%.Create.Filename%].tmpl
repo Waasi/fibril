@@ -1,0 +1,41 @@
+package [%.Package%]
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/types"
+[%- if .JSON%]
+	views "[%.Module%]/views/[%.Package%]"
+[%- end%]
+)
+
+func [%.Create.Function%](deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		document, state, err := forms.Parse(ctx.Get(fiber.HeaderContentType), ctx.Body(), [%.Document%]{})
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, err.Error())
+		}
+		if !state.IsValid() {
+			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
+		}
+		created, err := deps.Models.[%.Model.Plural%]().Create(ctx.Context(), document)
+		if problems, ok := data.FieldErrorsOf(err); ok {
+			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(problems))
+		}
+		if err != nil {
+			return err
+		}
+		return conventions.Render(ctx.Status(fiber.StatusCreated),
+[%- if .HTML%]
+			conventions.Redirect("[%.Path%]/"+created.ID.String(), "[%.Title%] created."),
+[%- end%]
+[%- if .JSON%]
+			conventions.JSON(views.ShowJSON(views.ShowData{Document: created})),
+[%- end%]
+		)
+	}
+}

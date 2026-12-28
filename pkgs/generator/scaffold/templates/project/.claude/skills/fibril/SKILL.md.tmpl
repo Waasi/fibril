@@ -10,7 +10,13 @@ Generate code with fibril instead of creating or copying handler, view and route
 - To add a handler, run `fibril g handler <resource> <action>...` with `--dry-run` first, then without. Example: `fibril g handler orders index show`.
 - To add an action to an existing resource, run the same command, then add the route line it prints to `routers/<resource>/routes.go`.
 - To remove a resource, run `fibril d handler <resource> --dry-run`, then with `--force`.
+[%- if .Mongo%]
+- To add a model with its own [%if .HTML%]pages[%else%]endpoints[%end%], run `fibril g resource <name> <field>:<type>...`. It takes the same fields as `fibril g model`. Generate the models it refers to first, so its forms can list them.
+- To add only a model, run `fibril g model <name> <field>:<type>...`, such as `fibril g model invoice title:string! total:int company:ref 'notes:text?' 'lines:[]{product:ref,qty:int!}'`. End a field with `!` if it's required and `?` if it's optional. Put fields that contain `?`, `[]` or `{}` in single quotes.
+- To change stored data, run `fibril g migration <name>`, fill in `Up` and `Down`, then run `fibril db:migrate`. Remove `Down` if the change can't be undone.
+- Check migrations with `fibril db:status`. Undo the last one with `fibril db:rollback`.
+[%- end%]
 - Check routes with `fibril routes --json`.
 - If a tool is missing, run `fibril doctor`.
 
-Never edit `types.go` and `new.go` directly under `handlers/`, `middlewares/` or `routers/`: they are generated.
+Never edit `types.go` and `new.go` directly under `handlers/`, `middlewares/` or `routers/`[%if .Mongo%], or `types/models.go`, `pkgs/mongo/models.go` and `pkgs/db/migrations/all.go`[%end%]: they are generated.

@@ -1,0 +1,47 @@
+package orderline
+
+import (
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"demo/pkgs/models/orderlines"
+)
+
+type IndexData struct {
+	Page   data.Page[orderlines.OrderLine]
+	Names  Names
+	Notice string
+}
+
+type ShowData struct {
+	Document orderlines.OrderLine
+	Names    Names
+	Notice   string
+}
+
+type FormData struct {
+	Document orderlines.OrderLine
+	State    forms.State
+	Options  Options
+}
+
+type Names struct {
+	Companies map[data.ID]string
+	Watchers  map[data.ID]string
+}
+
+type Options struct {
+	Companies []forms.Option `json:"companies"`
+	Watchers  []forms.Option `json:"watchers"`
+}
+
+type FormResponse struct {
+	Document orderlines.OrderLine `json:"document"`
+	Errors   data.FieldErrors     `json:"errors"`
+	Options  Options              `json:"options"`
+}
+
+type MissingResponse struct {
+	Status  int    `json:"status"`
+	Message string `json:"message"`
+}

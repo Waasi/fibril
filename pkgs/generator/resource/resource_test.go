@@ -154,7 +154,7 @@ func TestRemovalReportsEditedFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	removal, err := PlanRemoval(root, request.Resource, lock)
+	removal, err := PlanRemoval(root, request.Resource.Name(), Paths(request.Resource), lock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestRemovalReportsEditedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireText(t, root, "handlers/order/survives.go", "package order")
-	if _, err := PlanRemoval(root, request.Resource, lock); !errors.Is(err, ErrNotFound) {
+	if _, err := PlanRemoval(root, request.Resource.Name(), Paths(request.Resource), lock); !errors.Is(err, ErrNotFound) {
 		t.Errorf("second removal: %v", err)
 	}
 }

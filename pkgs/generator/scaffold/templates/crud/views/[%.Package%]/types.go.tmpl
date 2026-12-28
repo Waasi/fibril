@@ -1,0 +1,65 @@
+package [%.Package%]
+
+import (
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+)
+
+type IndexData struct {
+	Page data.Page[[%.Document%]]
+[%- if .HTML%]
+[%- if .References%]
+	Names Names
+[%- end%]
+	Notice string
+[%- end%]
+}
+
+type ShowData struct {
+	Document [%.Document%]
+[%- if .HTML%]
+[%- if .References%]
+	Names Names
+[%- end%]
+	Notice string
+[%- end%]
+}
+
+type FormData struct {
+	Document [%.Document%]
+	State forms.State
+[%- if and .HTML .References%]
+	Options Options
+[%- end%]
+}
+[%- if and .HTML .References%]
+
+type Names struct {
+[%- range .References%]
+	[%.Plural%] map[data.ID]string
+[%- end%]
+}
+
+type Options struct {
+[%- range .References%]
+	[%.Plural%] []forms.Option `json:"[%.Key%]"`
+[%- end%]
+}
+[%- end%]
+[%- if .JSON%]
+
+type FormResponse struct {
+	Document [%.Document%] `json:"document"`
+	Errors data.FieldErrors `json:"errors"`
+[%- if and .HTML .References%]
+	Options Options `json:"options"`
+[%- end%]
+}
+
+type MissingResponse struct {
+	Status  int    `json:"status"`
+	Message string `json:"message"`
+}
+[%- end%]

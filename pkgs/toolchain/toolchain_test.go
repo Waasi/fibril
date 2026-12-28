@@ -1,6 +1,8 @@
 package toolchain
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -21,6 +23,17 @@ func TestDoctorNamesMissingToolsAndFixes(t *testing.T) {
 		if !strings.Contains(check.Fix, wanted[check.Name]) || check.Fix == "" {
 			t.Errorf("%s: fix is %q", check.Name, check.Fix)
 		}
+	}
+}
+
+func TestDoctorChecksTheDatabase(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if check := checkDatabase(t.Context(), func(context.Context) error { return nil }); check.Fix != "" || check.Detail != "answers" {
+		t.Errorf("up: %+v", check)
+	}
+	check := checkDatabase(t.Context(), func(context.Context) error { return errors.New("unreachable") })
+	if check.Fix == "" || !strings.Contains(check.Detail, "unreachable") {
+		t.Errorf("down: %+v", check)
 	}
 }
 

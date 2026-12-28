@@ -3,6 +3,8 @@ package models
 import (
 	"fmt"
 	"strings"
+
+	"github.com/waasi/fibril/pkgs/utils/inflect"
 )
 
 func ParseResource(name string) (Resource, error) {
@@ -30,7 +32,7 @@ func (resource Resource) Type() string {
 }
 
 func (resource Resource) Collection() string {
-	return plural(resource.name)
+	return inflect.Plural(resource.name)
 }
 
 func (resource Resource) spellings() []string {

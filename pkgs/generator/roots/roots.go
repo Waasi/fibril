@@ -15,7 +15,7 @@ import (
 	"github.com/waasi/fibril/pkgs/models"
 )
 
-func Files(root, module string) ([]models.File, error) {
+func Files(root, module string, database models.Database) ([]models.File, error) {
 	var files []models.File
 	for _, kind := range kinds {
 		members, err := findMembers(root, kind)
@@ -28,17 +28,25 @@ func Files(root, module string) ([]models.File, error) {
 		}
 		files = append(files, rendered...)
 	}
-	return files, nil
+	if database == models.NoDatabase {
+		return files, nil
+	}
+	rendered, err := databaseFiles(root, module)
+	return append(files, rendered...), err
 }
 
 func (kind kind) render(values values) ([]models.File, error) {
-	subtree, err := fs.Sub(templates, "templates/"+kind.folder)
+	return renderGenerated("templates/"+kind.folder, kind.folder, values)
+}
+
+func renderGenerated(source, folder string, values any) ([]models.File, error) {
+	subtree, err := fs.Sub(templates, source)
 	if err != nil {
 		return nil, err
 	}
 	files, err := engine.Render(subtree, values)
 	for index := range files {
-		files[index].Path = path.Join(kind.folder, files[index].Path)
+		files[index].Path = path.Join(folder, files[index].Path)
 		files[index].Content = append([]byte(generatedHeader), files[index].Content...)
 		files[index].Update = true
 	}
@@ -90,6 +98,13 @@ func findType(path, wanted string) (string, error) {
 		}
 	}
 	return "", nil
+}
+
+func DatabasePaths(database models.Database) []string {
+	if database == models.NoDatabase {
+		return nil
+	}
+	return []string{"pkgs/db/migrations/all.go", "pkgs/mongo/models.go", "types/models.go"}
 }
 
 func Paths(folders ...string) []string {

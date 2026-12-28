@@ -1,0 +1,13 @@
+package orderline
+
+import "github.com/gofiber/fiber/v3"
+
+type OrderLineHandler struct {
+	ListOrderLines  fiber.Handler
+	GetOrderLine    fiber.Handler
+	NewOrderLine    fiber.Handler
+	CreateOrderLine fiber.Handler
+	EditOrderLine   fiber.Handler
+	UpdateOrderLine fiber.Handler
+	DeleteOrderLine fiber.Handler
+}

@@ -1,0 +1,15 @@
+package orderline
+
+import "github.com/gofiber/fiber/v3"
+
+func (router OrderLineRouter) Register(app fiber.Router) {
+	app.Get("/order_lines", router.handlers.OrderLine.ListOrderLines)
+	app.Get("/order_lines/new", router.handlers.OrderLine.NewOrderLine)
+	app.Post("/order_lines", router.handlers.OrderLine.CreateOrderLine)
+	app.Get("/order_lines/:id", router.handlers.OrderLine.GetOrderLine)
+	app.Get("/order_lines/:id/edit", router.handlers.OrderLine.EditOrderLine)
+	app.Post("/order_lines/:id", router.handlers.OrderLine.UpdateOrderLine)
+	app.Post("/order_lines/:id/delete", router.handlers.OrderLine.DeleteOrderLine)
+	app.Put("/order_lines/:id", router.handlers.OrderLine.UpdateOrderLine)
+	app.Delete("/order_lines/:id", router.handlers.OrderLine.DeleteOrderLine)
+}

@@ -1,0 +1,148 @@
+package components
+
+import (
+	"strconv"
+
+	"github.com/waasi/fibril/pkgs/data/forms"
+)
+
+templ ErrorSummary(state forms.State) {
+	if !state.IsValid() {
+		<div class="problems" role="alert">
+			<h2>{ problemsTitle(len(state.Problems())) }</h2>
+			<ul>
+				for _, problem := range state.Problems() {
+					<li>
+						if problem.Field == "" {
+							{ problem.Message }
+						} else {
+							<a href={ "#" + problem.Field }>{ problem.Message }</a>
+						}
+					</li>
+				}
+			</ul>
+		</div>
+	}
+}
+
+templ Field(state forms.State, input Input) {
+	<div class={ "field", templ.KV("check", input.Kind == Checkbox) }>
+		if input.Kind == Checkbox {
+			<input type="hidden" name={ input.Name } value="false"/>
+			@control(state, input, state.Value(input.Name), input.Name)
+			@fieldLabel(input)
+		} else {
+			@fieldLabel(input)
+			@control(state, input, state.Value(input.Name), input.Name)
+		}
+		@fieldNotes(state, input)
+	</div>
+}
+
+templ ListField(state forms.State, input Input, item string) {
+	<fieldset class="field list" id={ input.Name } data-list data-placeholder={ placeholder(input.Name) } data-next="0">
+		<legend>
+			{ input.Label }
+			@requirement(input.Required)
+		</legend>
+		<input type="hidden" name={ input.Name } value=""/>
+		<div data-rows>
+			for _, value := range state.Values(input.Name) {
+				@listRow(state, input, value, item)
+			}
+		</div>
+		<template>
+			@listRow(state, input, "", item)
+		</template>
+		<button type="button" class="button" data-add>Add { item }</button>
+		@fieldNotes(state, input)
+	</fieldset>
+}
+
+templ Rows(state forms.State, input Input, item string, row func(path string) templ.Component) {
+	<fieldset class="field list" id={ input.Name } data-list data-placeholder={ placeholder(input.Name) } data-next={ strconv.Itoa(state.Count(input.Name)) }>
+		<legend>
+			{ input.Label }
+			@requirement(input.Required)
+		</legend>
+		<input type="hidden" name={ input.Name } value=""/>
+		<div data-rows>
+			for index := range state.Count(input.Name) {
+				@groupRow(item, row(rowName(input.Name, index)))
+			}
+		</div>
+		<template>
+			@groupRow(item, row(input.Name + placeholder(input.Name)))
+		</template>
+		<button type="button" class="button" data-add>Add { item }</button>
+		@fieldNotes(state, input)
+	</fieldset>
+}
+
+templ Group(label string) {
+	<fieldset class="group">
+		<legend>{ label }</legend>
+		{ children... }
+	</fieldset>
+}
+
+templ groupRow(item string, content templ.Component) {
+	<div class="row group" data-row role="group" aria-label={ item }>
+		@content
+		<button type="button" class="button" data-remove>Remove { item }</button>
+	</div>
+}
+
+templ listRow(state forms.State, input Input, value, item string) {
+	<div class="row" data-row>
+		@control(state, input, value, "")
+		<button type="button" class="button" data-remove aria-label={ "Remove " + item }>Remove</button>
+	</div>
+}
+
+templ fieldLabel(input Input) {
+	<label for={ input.Name }>
+		{ input.Label }
+		@requirement(input.Required)
+	</label>
+}
+
+templ requirement(isRequired bool) {
+	if isRequired {
+		{ " " }
+		<span class="muted">(required)</span>
+	}
+}
+
+templ fieldNotes(state forms.State, input Input) {
+	if input.hint() != "" {
+		<p class="muted" id={ input.Name + "-hint" }>{ input.hint() }</p>
+	}
+	if message := state.Error(input.Name); message != "" {
+		<p class="error" id={ input.Name + "-error" }>{ "Error: " + message }</p>
+	}
+}
+
+templ control(state forms.State, input Input, value, id string) {
+	switch input.Kind {
+		case LongText, JSON:
+			<textarea rows="4" spellcheck={ strconv.FormatBool(input.Kind == LongText) } { controlAttributes(state, input, id)... }>{ value }</textarea>
+		case Select:
+			<select { controlAttributes(state, input, id)... }>
+				<option value="">None</option>
+				for _, option := range input.optionsWith(value) {
+					<option value={ option.Value } selected?={ option.Value == value }>{ option.Label }</option>
+				}
+			</select>
+		case Checkbox:
+			<input type="checkbox" value="true" checked?={ value == "true" } { controlAttributes(state, input, id)... }/>
+		case Whole:
+			<input type="number" step="1" value={ value } { controlAttributes(state, input, id)... }/>
+		case Number:
+			<input type="number" step="any" value={ value } { controlAttributes(state, input, id)... }/>
+		case DateTime:
+			<input type="datetime-local" step="any" value={ value } { controlAttributes(state, input, id)... }/>
+		default:
+			<input type="text" value={ value } { controlAttributes(state, input, id)... }/>
+	}
+}

@@ -11,7 +11,7 @@ import (
 )
 
 func (project Project) Files() ([]models.File, error) {
-	files, err := render("templates/project", projectValues{
+	values := projectValues{
 		formatValues:    formatValues{project.Formats},
 		Name:            project.Name,
 		Module:          project.Module,
@@ -21,8 +21,30 @@ func (project Project) Files() ([]models.File, error) {
 		FiberVersion:    FiberVersion,
 		FiberCLIVersion: FiberCLIVersion,
 		TemplVersion:    TemplVersion,
-	})
-	return withFormats(files, project.Formats), err
+		MongoVersion:    MongoVersion,
+		Mongo:           project.Database == models.Mongo,
+		DatabaseName:    databaseName(project.Name),
+	}
+	files, err := render("templates/project", values)
+	if err != nil || !values.Mongo {
+		return withFormats(files, project.Formats), err
+	}
+	files = slices.DeleteFunc(files, func(file models.File) bool { return strings.HasPrefix(file.Path, "pkgs/heartbeat/") })
+	added, err := render("templates/mongo", values)
+	files = withFormats(append(files, added...), project.Formats)
+	if err != nil || !values.HTML() {
+		return files, err
+	}
+	components, err := render("templates/components", values)
+	return append(files, components...), err
+}
+
+func (model Model) Files() ([]models.File, error) {
+	return render("templates/model", model)
+}
+
+func (migration Migration) Files() ([]models.File, error) {
+	return render("templates/migration", migration)
 }
 
 func (resource Resource) SharedFiles() ([]models.File, error) {
@@ -84,6 +106,14 @@ func render(folder string, values any) ([]models.File, error) {
 		return nil, err
 	}
 	return engine.Render(subtree, values)
+}
+
+func databaseName(project string) string {
+	name := strings.Trim(unsafeInDatabaseName.ReplaceAllString(project, "_"), "_")
+	if name == "" {
+		return "app"
+	}
+	return name[:min(len(name), maximumDatabaseName)]
 }
 
 func withFormats(files []models.File, formats []models.Format) []models.File {

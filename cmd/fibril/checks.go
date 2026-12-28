@@ -1,12 +1,14 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
 
 	"github.com/spf13/cobra"
 
+	"github.com/waasi/fibril/pkgs/data/mongo"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/toolchain"
@@ -47,12 +49,27 @@ func findRequirements() (toolchain.Requirements, error) {
 	if errors.Is(err, project.ErrNoProject) {
 		return toolchain.Requirements{}, nil
 	}
-	return toolchain.Requirements{
+	if err != nil {
+		return toolchain.Requirements{}, err
+	}
+	requirements := toolchain.Requirements{
 		Root:      found.Root,
 		GoVersion: found.GoVersion,
 		Templ:     slices.Contains(found.Config.Formats, models.HTML),
 		Tools:     found.Tools,
-	}, err
+	}
+	if found.Config.Database == models.Mongo {
+		requirements.Database = reachDatabase
+	}
+	return requirements, nil
+}
+
+func reachDatabase(ctx context.Context) error {
+	database, err := mongo.Connect(ctx)
+	if err != nil {
+		return err
+	}
+	return database.Close(ctx)
 }
 
 func printChecks(command *cobra.Command, checks []toolchain.Check) error {

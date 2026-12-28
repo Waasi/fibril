@@ -1,0 +1,31 @@
+package [%.Package%]
+
+import (
+	"errors"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+
+	"[%.Module%]/types"
+)
+
+func [%.Delete.Function%](deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		err := deps.Models.[%.Model.Plural%]().DeleteByID(ctx.Context(), data.ID(ctx.Params("id")))
+		if errors.Is(err, data.ErrNotFound) {
+			return renderMissing(ctx)
+		}
+		if err != nil {
+			return err
+		}
+		return conventions.Render(ctx,
+[%- if .HTML%]
+			conventions.Redirect("[%.Path%]", "[%.Title%] deleted."),
+[%- end%]
+[%- if .JSON%]
+			conventions.NoContent(),
+[%- end%]
+		)
+	}
+}

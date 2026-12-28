@@ -4,7 +4,12 @@ import views "[%.Module%]/views/home"
 
 var (
 	commands = []views.Item{
+[%- if .Mongo%]
+		{Name: "fibril g resource invoice title:string! total:int", Purpose: "Adds a model with [%if .HTML%]pages[%else%]endpoints[%end%] to list, show, create, edit and delete it"},
+		{Name: "fibril db:migrate", Purpose: "Applies migrations and creates indexes"},
+[%- else%]
 		{Name: "fibril g handler orders index show", Purpose: "Adds a resource with its handler, views and routes"},
+[%- end%]
 		{Name: "fibril routes", Purpose: "Lists every route and the handler behind it"},
 		{Name: "fibril lint", Purpose: "Checks the code and the project structure"},
 	}

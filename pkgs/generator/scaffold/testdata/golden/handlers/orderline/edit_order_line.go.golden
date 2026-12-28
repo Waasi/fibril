@@ -1,0 +1,24 @@
+package orderline
+
+import (
+	"errors"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"demo/types"
+)
+
+func editOrderLine(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		document, err := deps.Models.OrderLines().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
+		if errors.Is(err, data.ErrNotFound) {
+			return renderMissing(ctx)
+		}
+		if err != nil {
+			return err
+		}
+		return renderForm(ctx, deps, document, forms.Fill(document))
+	}
+}

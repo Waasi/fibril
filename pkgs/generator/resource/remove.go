@@ -13,22 +13,29 @@ import (
 	"github.com/waasi/fibril/pkgs/models"
 )
 
-func PlanRemoval(root string, resource models.Resource, lock lockfile.Lock) (Removal, error) {
-	var removal Removal
+func Paths(resource models.Resource) []string {
+	var paths []string
 	for _, parent := range resourceFolders {
-		folder := path.Join(parent, resource.Package())
-		files, err := listFiles(root, folder)
+		paths = append(paths, path.Join(parent, resource.Package()))
+	}
+	return paths
+}
+
+func PlanRemoval(root, name string, paths []string, lock lockfile.Lock) (Removal, error) {
+	var removal Removal
+	for _, wanted := range paths {
+		files, err := listFiles(root, wanted)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return Removal{}, err
 		}
-		removal.Folders = append(removal.Folders, folder)
+		removal.Paths = append(removal.Paths, wanted)
 		removal.Files = append(removal.Files, files...)
 	}
-	if len(removal.Folders) == 0 {
-		return Removal{}, fmt.Errorf("%w: %s", ErrNotFound, resource.Name())
+	if len(removal.Paths) == 0 {
+		return Removal{}, fmt.Errorf("%w: %s", ErrNotFound, name)
 	}
 	for _, file := range removal.Files {
 		content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
@@ -43,8 +50,8 @@ func PlanRemoval(root string, resource models.Resource, lock lockfile.Lock) (Rem
 }
 
 func (removal Removal) Apply(root string) error {
-	for _, folder := range removal.Folders {
-		if err := os.RemoveAll(filepath.Join(root, filepath.FromSlash(folder))); err != nil {
+	for _, target := range removal.Paths {
+		if err := os.RemoveAll(filepath.Join(root, filepath.FromSlash(target))); err != nil {
 			return err
 		}
 	}

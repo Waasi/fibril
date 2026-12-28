@@ -18,6 +18,9 @@ require (
 	github.com/gofiber/cli [%.FiberCLIVersion%]
 	github.com/gofiber/fiber/v3 [%.FiberVersion%]
 	github.com/waasi/fibril [%.FibrilVersion%]
+[%- if .Mongo%]
+	go.mongodb.org/mongo-driver/v2 [%.MongoVersion%]
+[%- end%]
 )
 [%- if .FibrilSource%]
 

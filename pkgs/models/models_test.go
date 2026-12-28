@@ -37,7 +37,7 @@ func TestResourceNames(t *testing.T) {
 }
 
 func TestInvalidResources(t *testing.T) {
-	for _, name := range []string{"", "9lives", "../user", "a b", "type", "string", "types", "handlers", "new", "go_to", "user_"} {
+	for _, name := range []string{"", "9lives", "../user", "a b", "type", "string", "types", "handlers", "components", "new", "go_to", "user_"} {
 		if _, err := ParseResource(name); !errors.Is(err, ErrInvalidName) {
 			t.Errorf("%q: got %v", name, err)
 		}

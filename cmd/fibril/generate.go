@@ -39,7 +39,7 @@ func newGenerateCommand(shared *engine.Options) *cobra.Command {
 	handler.Flags().StringVar(&options.route, "route", "", "route of a single action, such as \"GET /users/search\"")
 	handler.Flags().BoolVar(&options.skipViews, "skip-views", false, "don't create views")
 	handler.Flags().BoolVar(&options.skipRoutes, "skip-routes", false, "don't create a router")
-	group.AddCommand(handler)
+	group.AddCommand(handler, newGenerateModelCommand(shared), newGenerateResourceCommand(shared), newGenerateMigrationCommand(shared))
 	return group
 }
 
@@ -56,28 +56,31 @@ func generateHandler(command *cobra.Command, name string, actions []string, opti
 	if err != nil {
 		return err
 	}
-	lock, err := lockfile.Read(found.Root)
+	report, err := writeGenerated(command, found.Root, plan.Files, *options.Options)
 	if err != nil {
 		return err
-	}
-	pristine := pristineUpdates(found.Root, plan.Files, lock)
-	report, err := engine.Write(found.Root, plan.Files, *options.Options)
-	if err != nil {
-		return err
-	}
-	if !options.DryRun {
-		lock.Record(plan.Files, append(append(pristine, report.Created...), report.Overwritten...))
-		if err := lock.Save(found.Root); err != nil {
-			return err
-		}
-		if err := regenerate(command, found.Root); err != nil {
-			return err
-		}
 	}
 	report.Updated = append(report.Updated, changedRoots(plan.Files, report.Created)...)
 	printReport(command, report, options.DryRun)
 	printRouteLines(command, plan)
 	return nil
+}
+
+func writeGenerated(command *cobra.Command, root string, files []models.File, options engine.Options) (models.Report, error) {
+	lock, err := lockfile.Read(root)
+	if err != nil {
+		return models.Report{}, err
+	}
+	pristine := pristineUpdates(root, files, lock)
+	report, err := engine.Write(root, files, options)
+	if err != nil || options.DryRun {
+		return report, err
+	}
+	lock.Record(files, append(append(pristine, report.Created...), report.Overwritten...))
+	if err := lock.Save(root); err != nil {
+		return report, err
+	}
+	return report, regenerate(command, root)
 }
 
 func describeRequest(found project.Project, name string, actionNames []string, options handlerOptions) (resource.Request, error) {
@@ -133,7 +136,7 @@ func changedRoots(files []models.File, created []string) []string {
 	var folders []string
 	for _, file := range files {
 		parent := filepath.ToSlash(filepath.Dir(filepath.Dir(file.Path)))
-		if isCreated[file.Path] && parent != "views" && filepath.Base(file.Path) == "types.go" {
+		if isCreated[file.Path] && (parent == "handlers" || parent == "routers") && filepath.Base(file.Path) == "types.go" {
 			folders = append(folders, parent)
 		}
 	}

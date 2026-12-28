@@ -19,7 +19,7 @@ type Plan struct {
 }
 
 type Removal struct {
-	Folders []string
-	Files   []string
-	Edited  []string
+	Paths  []string
+	Files  []string
+	Edited []string
 }

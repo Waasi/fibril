@@ -1,0 +1,32 @@
+package [%.Package%]
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+
+	"[%.Module%]/types"
+	views "[%.Module%]/views/[%.Package%]"
+)
+
+func [%.List.Function%](deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		query := data.Query{}.SortByDescending("createdAt").Page(fiber.Query(ctx, "page", 1))
+		page, err := deps.Models.[%.Model.Plural%]().Find(ctx.Context(), query)
+		if err != nil {
+			return err
+		}
+[%- if and .HTML .References%]
+		names, err := findNames(ctx.Context(), deps, page.Items...)
+		if err != nil {
+			return err
+		}
+[%- end%]
+		content := views.IndexData{Page: page[%if .HTML%][%if .References%], Names: names[%end%], Notice: conventions.Notice(ctx)[%end%]}
+		return conventions.Render(ctx,
+[%- range .Formats%]
+			conventions.[%.Suffix%](views.Index[%.Suffix%](content)),
+[%- end%]
+		)
+	}
+}

@@ -23,9 +23,10 @@ import (
 
 type newOptions struct {
 	*engine.Options
-	module  string
-	formats []string
-	source  string
+	module   string
+	formats  []string
+	database string
+	source   string
 }
 
 func newNewCommand(shared *engine.Options) *cobra.Command {
@@ -33,7 +34,7 @@ func newNewCommand(shared *engine.Options) *cobra.Command {
 	command := &cobra.Command{
 		Use:     "new <name>",
 		Short:   "Create a ready-to-run Fiber project",
-		Example: "  fibril new demo\n  fibril new api --module github.com/acme/api --formats json",
+		Example: "  fibril new demo\n  fibril new api --module github.com/acme/api --formats json\n  fibril new shop --db mongo",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			return createProject(command, args[0], options)
@@ -41,6 +42,7 @@ func newNewCommand(shared *engine.Options) *cobra.Command {
 	}
 	command.Flags().StringVar(&options.module, "module", "", "Go module path (default: the project name)")
 	command.Flags().StringSliceVar(&options.formats, "formats", []string{"html", "json"}, "view formats: html, json, xml")
+	command.Flags().StringVar(&options.database, "db", "none", "database: mongo or none")
 	command.Flags().StringVar(&options.source, "fibril-source", "", "use a local fibril checkout instead of a released version")
 	return command
 }
@@ -57,7 +59,7 @@ func createProject(command *cobra.Command, folder string, options newOptions) er
 	if err != nil {
 		return err
 	}
-	config, err := project.ConfigFile(models.Config{Formats: blueprint.Formats})
+	config, err := project.ConfigFile(models.Config{Formats: blueprint.Formats, Database: blueprint.Database})
 	if err != nil {
 		return err
 	}
@@ -67,17 +69,26 @@ func createProject(command *cobra.Command, folder string, options newOptions) er
 		return err
 	}
 	if !options.DryRun {
-		if err := finishProject(command, folder, blueprint.Module, files, report); err != nil {
+		if err := finishProject(command, folder, blueprint, files, report); err != nil {
 			return err
 		}
 	}
 	report.Created = append(report.Created, roots.Paths("handlers", "middlewares", "routers")...)
+	report.Created = append(report.Created, roots.DatabasePaths(blueprint.Database)...)
 	report.Created = append(report.Created, lockfile.Filename)
 	printReport(command, report, options.DryRun)
 	if !options.DryRun {
-		printLine(command, "\nNext steps:\n  cd "+folder+"\n  fibril server")
+		printLine(command, "\nNext steps:\n  "+strings.Join(nextSteps(folder, blueprint.Database), "\n  "))
 	}
 	return nil
+}
+
+func nextSteps(folder string, database models.Database) []string {
+	steps := []string{"cd " + folder}
+	if database == models.Mongo {
+		steps = append(steps, "docker compose up -d --wait", "fibril db:migrate")
+	}
+	return append(steps, "fibril server")
 }
 
 func describeProject(folder string, options newOptions) (scaffold.Project, error) {
@@ -93,7 +104,11 @@ func describeProject(folder string, options newOptions) (scaffold.Project, error
 	if err != nil {
 		return scaffold.Project{}, err
 	}
-	described := scaffold.Project{Name: name, Module: path, Formats: formats, FibrilVersion: currentVersion()}
+	database, err := models.ParseDatabase(options.database)
+	if err != nil {
+		return scaffold.Project{}, err
+	}
+	described := scaffold.Project{Name: name, Module: path, Formats: formats, Database: database, FibrilVersion: currentVersion()}
 	if options.source != "" {
 		described.FibrilVersion = "v0.0.0"
 		described.FibrilSource, err = filepath.Abs(options.source)
@@ -119,11 +134,11 @@ func requireEmpty(folder string, force bool) error {
 	return nil
 }
 
-func finishProject(command *cobra.Command, folder, modulePath string, files []models.File, report models.Report) error {
+func finishProject(command *cobra.Command, folder string, blueprint scaffold.Project, files []models.File, report models.Report) error {
 	if err := recordFiles(folder, files, report); err != nil {
 		return err
 	}
-	rootFiles, err := roots.Files(folder, modulePath)
+	rootFiles, err := roots.Files(folder, blueprint.Module, blueprint.Database)
 	if err != nil {
 		return err
 	}

@@ -34,6 +34,14 @@ func Find(start string) (Project, error) {
 	}
 }
 
+func FindWithDatabase(start string) (Project, error) {
+	found, err := Find(start)
+	if err == nil && found.Config.Database == models.NoDatabase {
+		return Project{}, ErrNoDatabase
+	}
+	return found, err
+}
+
 func ConfigFile(config models.Config) (models.File, error) {
 	content, err := json.MarshalIndent(config, "", "  ")
 	return models.File{Path: ConfigFilename, Content: append(content, '\n')}, err
@@ -53,6 +61,9 @@ func load(root string, content []byte) (Project, error) {
 		return Project{}, fmt.Errorf("read %s: %w", ConfigFilename, err)
 	}
 	project.Config.Formats = formats
+	if project.Config.Database, err = models.ParseDatabase(string(project.Config.Database)); err != nil {
+		return Project{}, fmt.Errorf("read %s: %w", ConfigFilename, err)
+	}
 	return project, project.loadModule()
 }
 

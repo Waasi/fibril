@@ -3,6 +3,11 @@
 ## Getting started
 
 ```sh
+[%- if .Mongo%]
+cp -n .env.example .env
+docker compose up -d --wait
+fibril db:migrate
+[%- end%]
 fibril server
 ```
 
@@ -14,6 +19,22 @@ fibril server
 
 - `fibril g handler <resource> <action>...`: adds a resource, or actions to an existing one
 - `fibril d handler <resource>`: removes a resource
+[%- if .Mongo%]
+- `fibril g resource <name> <field>...`: adds a model with [%if .HTML%]pages[%else%]endpoints[%end%] to list, show, create, edit and delete it
+- `fibril g model <name> <field>...`: adds only the model, its store and its indexes
+- `fibril d resource <name>`, `fibril d model <name>`: remove them, but not their data
+- `fibril g migration <name>`: adds a migration to `pkgs/db/migrations/`
+- `fibril db:migrate`: applies pending migrations and creates missing indexes
+- `fibril db:rollback [n]`: undoes the last migration, or the last n
+- `fibril db:status`: lists applied and pending migrations
+[%- end%]
 - `fibril routes`: lists every route
 - `make generate`: regenerates the root files[%if .HTML%] and the templ views[%end%]
 - `make lint`: runs golangci-lint and fibrillint
+[%- if .Mongo%]
+- `make verify`: runs the tests against throwaway databases, which it creates and removes. MongoDB must be running.
+
+## Database
+
+The app connects with `MONGO_URI` and `MONGO_DB`. `.env` fills in the ones that aren't set. It isn't committed; `.env.example` is.
+[%- end%]

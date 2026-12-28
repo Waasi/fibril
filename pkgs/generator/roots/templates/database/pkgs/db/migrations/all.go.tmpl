@@ -1,0 +1,14 @@
+package migrations
+
+import (
+	"github.com/waasi/fibril/pkgs/data/migrate"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+)
+
+func All() []migrate.Migration[mongo.Database] {
+	return []migrate.Migration[mongo.Database]{
+[%- range .Migrations%]
+		[%.Variable%],
+[%- end%]
+	}
+}

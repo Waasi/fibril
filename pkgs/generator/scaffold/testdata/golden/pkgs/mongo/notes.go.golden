@@ -1,0 +1,21 @@
+package mongo
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/mongo"
+
+	"demo/pkgs/models/notes"
+)
+
+type NoteStore struct {
+	mongo.Store[notes.Note, *notes.Note]
+}
+
+func NewNoteStore(database mongo.Database) NoteStore {
+	return NoteStore{mongo.NewStore[notes.Note](database, "notes")}
+}
+
+func (store NoteStore) CreateIndexes(ctx context.Context) error {
+	return store.EnsureIndexes(ctx)
+}

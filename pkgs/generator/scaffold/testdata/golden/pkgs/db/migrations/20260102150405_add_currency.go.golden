@@ -1,0 +1,19 @@
+package migrations
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/migrate"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+)
+
+var migration20260102150405 = migrate.Migration[mongo.Database]{
+	Version: 20260102150405,
+	Name:    "add_currency",
+	Up: func(ctx context.Context, database mongo.Database) error {
+		return nil
+	},
+	Down: func(ctx context.Context, database mongo.Database) error {
+		return nil
+	},
+}

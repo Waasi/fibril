@@ -1,0 +1,10 @@
+package orderline
+
+import (
+	"demo/handlers"
+	"demo/middlewares"
+)
+
+func New(handlers handlers.Handlers, middlewares middlewares.Middlewares) OrderLineRouter {
+	return OrderLineRouter{handlers: handlers, middlewares: middlewares}
+}

@@ -9,6 +9,7 @@ var (
 	allFormats = []Format{HTML, JSON, XML}
 
 	reservedResources = map[string]bool{
+		"components":  true,
 		"conventions": true,
 		"deps":        true,
 		"fiber":       true,

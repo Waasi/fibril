@@ -1,0 +1,34 @@
+package [%.Package%]
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/types"
+	views "[%.Module%]/views/[%.Package%]"
+)
+
+func renderForm(ctx fiber.Ctx, [%if and .HTML .References%]deps[%else%]_[%end%] types.Deps, document [%.Document%], state forms.State) error {
+[%- if and .HTML .References%]
+	options, err := findOptions(ctx.Context(), deps)
+	if err != nil {
+		return err
+	}
+[%- end%]
+	content := views.FormData{Document: document, State: state[%if and .HTML .References%], Options: options[%end%]}
+	return conventions.Render(ctx,
+[%- range .Formats%]
+		conventions.[%.Suffix%](views.Form[%.Suffix%](content)),
+[%- end%]
+	)
+}
+
+func renderMissing(ctx fiber.Ctx) error {
+	return conventions.Render(ctx.Status(fiber.StatusNotFound),
+[%- range .Formats%]
+		conventions.[%.Suffix%](views.Missing[%.Suffix%]()),
+[%- end%]
+	)
+}

@@ -1,0 +1,9 @@
+package [%.Package%]
+
+import "github.com/gofiber/fiber/v3"
+
+type [%.Type%]Handler struct {
+[%- range .Actions%]
+	[%.Field%] fiber.Handler
+[%- end%]
+}

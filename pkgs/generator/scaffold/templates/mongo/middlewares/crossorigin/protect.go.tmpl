@@ -1,0 +1,12 @@
+package crossorigin
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"[%.Module%]/types"
+)
+
+func protect(_ types.Deps) fiber.Handler {
+	return conventions.SameOrigin()
+}

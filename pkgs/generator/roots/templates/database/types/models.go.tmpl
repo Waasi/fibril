@@ -1,0 +1,18 @@
+package types
+[%- if .Models%]
+
+import (
+[%- if .UsesStore%]
+	"github.com/waasi/fibril/pkgs/data"
+[%- end%]
+[% range .Models%]
+	"[%$.Module%]/pkgs/models/[%.Package%]"
+[%- end%]
+)
+[%- end%]
+
+type Models interface {
+[%- range .Models%]
+	[%.Plural%]() [%.Interface%]
+[%- end%]
+}

@@ -1,6 +1,9 @@
 package toolchain
 
-import "io"
+import (
+	"context"
+	"io"
+)
 
 type Runner struct {
 	Dir         string
@@ -15,6 +18,7 @@ type Requirements struct {
 	GoVersion string
 	Templ     bool
 	Tools     []string
+	Database  func(ctx context.Context) error
 }
 
 type Check struct {

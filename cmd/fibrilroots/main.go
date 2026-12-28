@@ -21,7 +21,7 @@ func regenerate() error {
 	if err != nil {
 		return err
 	}
-	files, err := roots.Files(found.Root, found.Module)
+	files, err := roots.Files(found.Root, found.Module, found.Config.Database)
 	if err != nil {
 		return err
 	}

@@ -1,0 +1,23 @@
+package components
+
+import "github.com/waasi/fibril/pkgs/data/forms"
+
+type Kind int
+
+type Input struct {
+	Name     string
+	Label    string
+	Kind     Kind
+	Required bool
+	Hint     string
+	Options  []forms.Option
+}
+
+type Paging struct {
+	Path    string
+	Number  int
+	Size    int
+	Shown   int
+	Total   int64
+	HasMore bool
+}

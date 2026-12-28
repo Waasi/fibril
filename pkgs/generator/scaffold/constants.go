@@ -5,4 +5,9 @@ const (
 	FiberCLIVersion = "v0.16.2"
 	TemplVersion    = "v0.3.1118"
 	GoVersion       = "1.27.5"
+	MongoVersion    = "v2.11.0"
+
+	maximumDatabaseName = 50
+	maximumColumns      = 5
+	selectKind          = "Select"
 )

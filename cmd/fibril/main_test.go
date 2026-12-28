@@ -46,7 +46,7 @@ func TestHelpListsEveryCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"new", "generate", "destroy", "server", "routes", "lint", "doctor", "version", "--dry-run", "--force"} {
+	for _, name := range []string{"new", "generate", "destroy", "server", "routes", "lint", "doctor", "version", "db:migrate", "db:rollback", "db:status", "--dry-run", "--force"} {
 		if !strings.Contains(output, name) {
 			t.Errorf("help misses %s", name)
 		}
@@ -58,6 +58,55 @@ func TestProjectCommandsExplainMissingProject(t *testing.T) {
 	for _, args := range [][]string{{"g", "handler", "user", "show"}, {"d", "handler", "user"}, {"s"}, {"routes"}, {"lint"}} {
 		if _, err := execute(t, "", args...); err == nil || !strings.Contains(err.Error(), "fibril new") {
 			t.Errorf("%v: got %v", args, err)
+		}
+	}
+}
+
+func TestGenerateAndDestroyListTheirKinds(t *testing.T) {
+	for command, kinds := range map[string][]string{"generate": {"handler", "resource", "model", "migration"}, "destroy": {"handler", "resource", "model"}} {
+		output, err := execute(t, "", command, "--help")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, kind := range kinds {
+			if !strings.Contains(output, "\n  "+kind) {
+				t.Errorf("%s misses %s", command, kind)
+			}
+		}
+	}
+}
+
+func TestDatabaseCommandsExplainMissingDatabase(t *testing.T) {
+	seedProject(t)
+	for _, args := range [][]string{
+		{"g", "resource", "invoice", "title"}, {"g", "model", "invoice", "title"}, {"g", "migration", "backfill"},
+		{"d", "resource", "invoice"}, {"d", "model", "invoice"}, {"db:migrate"}, {"db:rollback"}, {"db:status"},
+	} {
+		if _, err := execute(t, "", args...); err == nil || !strings.Contains(err.Error(), "--db mongo") {
+			t.Errorf("%v: got %v", args, err)
+		}
+	}
+}
+
+func TestSkipModelNeedsAModel(t *testing.T) {
+	root := seedProject(t)
+	if err := os.WriteFile(filepath.Join(root, "fibril.json"), []byte(`{"formats": ["json"], "db": "mongo"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := execute(t, "", "g", "resource", "ghost", "--skip-model"); err == nil || !strings.Contains(err.Error(), "no Ghost model") {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestResourcesCanReferToThemselves(t *testing.T) {
+	root := seedProject(t)
+	if err := os.WriteFile(filepath.Join(root, "fibril.json"), []byte(`{"formats": ["json"], "db": "mongo"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for field, isMissing := range map[string]bool{"category:ref?": false, "owner:ref?": true} {
+		output, err := execute(t, "", "g", "resource", "category", "name:string!", field, "--dry-run")
+		if err != nil || strings.Contains(output, "asks for an ID") != isMissing {
+			t.Errorf("%s: %v\n%s", field, err, output)
 		}
 	}
 }

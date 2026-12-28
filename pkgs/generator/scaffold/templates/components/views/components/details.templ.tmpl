@@ -1,0 +1,47 @@
+package components
+
+import "github.com/waasi/fibril/pkgs/data/forms"
+
+templ Details() {
+	<dl class="details">
+		{ children... }
+	</dl>
+}
+
+templ Detail(label string, value any) {
+	<div>
+		<dt>{ label }</dt>
+		<dd>
+			@Value(value)
+		</dd>
+	</div>
+}
+
+templ Section(label string) {
+	<section>
+		<h2>{ label }</h2>
+		{ children... }
+	</section>
+}
+
+templ Nothing() {
+	<p class="muted">None</p>
+}
+
+templ Value(value any) {
+	if forms.IsList(value) {
+		if texts := forms.Texts(value); len(texts) == 0 {
+			{ forms.Text(nil) }
+		} else {
+			<ul>
+				for _, text := range texts {
+					<li>{ text }</li>
+				}
+			</ul>
+		}
+	} else if text := forms.Text(value); forms.IsJSON(value) && text != forms.Text(nil) {
+		<pre><code>{ text }</code></pre>
+	} else {
+		{ text }
+	}
+}

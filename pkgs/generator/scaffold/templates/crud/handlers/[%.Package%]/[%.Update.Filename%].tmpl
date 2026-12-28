@@ -1,0 +1,52 @@
+package [%.Package%]
+
+import (
+	"errors"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/types"
+[%- if .JSON%]
+	views "[%.Module%]/views/[%.Package%]"
+[%- end%]
+)
+
+func [%.Update.Function%](deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		current, err := deps.Models.[%.Model.Plural%]().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
+		if errors.Is(err, data.ErrNotFound) {
+			return renderMissing(ctx)
+		}
+		if err != nil {
+			return err
+		}
+		document, state, err := forms.Parse(ctx.Get(fiber.HeaderContentType), ctx.Body(), current)
+		if err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, err.Error())
+		}
+		if !state.IsValid() {
+			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
+		}
+		updated, err := deps.Models.[%.Model.Plural%]().UpdateByID(ctx.Context(), current.ID, document)
+		if problems, ok := data.FieldErrorsOf(err); ok {
+			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(problems))
+		}
+		if errors.Is(err, data.ErrNotFound) {
+			return renderMissing(ctx)
+		}
+		if err != nil {
+			return err
+		}
+		return conventions.Render(ctx,
+[%- if .HTML%]
+			conventions.Redirect("[%.Path%]/"+updated.ID.String(), "[%.Title%] saved."),
+[%- end%]
+[%- if .JSON%]
+			conventions.JSON(views.ShowJSON(views.ShowData{Document: updated})),
+[%- end%]
+		)
+	}
+}

@@ -1,0 +1,15 @@
+package orderline
+
+import "demo/types"
+
+func New(deps types.Deps) OrderLineHandler {
+	return OrderLineHandler{
+		ListOrderLines:  listOrderLines(deps),
+		GetOrderLine:    getOrderLine(deps),
+		NewOrderLine:    newOrderLine(deps),
+		CreateOrderLine: createOrderLine(deps),
+		EditOrderLine:   editOrderLine(deps),
+		UpdateOrderLine: updateOrderLine(deps),
+		DeleteOrderLine: deleteOrderLine(deps),
+	}
+}

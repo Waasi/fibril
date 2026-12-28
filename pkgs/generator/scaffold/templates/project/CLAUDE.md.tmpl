@@ -2,22 +2,47 @@
 
 - Generate handlers, views and routes with `fibril g handler`, not by hand.
 - Run `make lint` after changes and fix every error.
+[%- if .Mongo%]
+- Generate resources with `fibril g resource`, models with `fibril g model` and migrations with `fibril g migration`, not by hand.
+- Run `make verify` before saying work is done. It needs MongoDB: `docker compose up -d --wait`.
+[%- end%]
 
 ## Layout
 
 - `cmd/server/`: builds `Deps`, then `Handlers` and `Middlewares`, then `Routers`, and serves. The only place that wires concrete types.
 - `types/`: the `Deps` struct and the interfaces it holds
+[%- if .Mongo%]
+- `cmd/migrate/`: applies, undoes and lists migrations for the `fibril db:` commands
+- `pkgs/models/<models>/`: plain structs, with no database imports
+- `pkgs/mongo/`: one store per model, with its queries and indexes
+- `pkgs/db/migrations/`: one file per migration
+[%- end%]
 - `handlers/<resource>/`: `<Resource>Handler`, one `fiber.Handler` field and one file per action
 - `middlewares/<name>/`: `<Name>Middleware`, in the same shape
 - `routers/<resource>/`: `<Resource>Router`. Routes are in `routes.go`.
 - `views/<resource>/`: view data and one file per format. Views take data and return output; they never see Fiber or `Deps`.
+[%- if and .Mongo .HTML%]
+- `views/components/`: the layout, form fields, pagination and messages that every resource uses. Change the look here.
+[%- end%]
 - `pkgs/`: implementations of the interfaces in `types/`, plus `pkgs/models` and `pkgs/utils`
 
-`types.go` and `new.go` directly under `handlers/`, `middlewares/` and `routers/` are generated from the subfolders. Never edit them; run `make generate`.
+`types.go` and `new.go` directly under `handlers/`, `middlewares/` and `routers/` are generated from the subfolders. Never edit them; run `make generate`.[%if .Mongo%] The same goes for `types/models.go`, `pkgs/mongo/models.go` and `pkgs/db/migrations/all.go`.[%end%]
 
 ## Dependency injection
 
 Constructors take `types.Deps` and return a value, never a pointer. To add a dependency, declare its interface in `types/types.go`, add it to `Deps`, implement it in `pkgs/<name>/` and set it in `cmd/server/main.go`.
+[%- if .Mongo%]
+
+## Models
+
+Handlers read and write through `deps.Models`, such as `deps.Models.Invoices().Find(ctx, data.Where(data.Equal("title", "March")).Page(2))`. Never import `pkgs/mongo` or the MongoDB driver in a handler.
+
+To add a query of your own, declare `type Store interface` in `pkgs/models/<models>/`, embedding `data.Store[<Model>]` and listing the method. Implement the method on `<Model>Store` in `pkgs/mongo/<models>.go`, then run `make generate`: `deps.Models` then returns your interface.
+
+Forms go through `forms.Parse`, which keeps the stored value of every field that wasn't submitted, and returns the values and errors to show again. `middlewares/crossorigin` rejects changes sent from other sites, so forms need no token.
+
+Index new queries in `CreateIndexes` in the same file. `fibril db:migrate` creates them.
+[%- end%]
 
 ## View formats
 

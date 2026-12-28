@@ -10,3 +10,5 @@ var kinds = []kind{
 	{folder: "middlewares", suffix: "Middleware"},
 	{folder: "routers", suffix: "Router"},
 }
+
+var preferredLabels = []string{"Name", "Title", "Label", "Email", "Code"}

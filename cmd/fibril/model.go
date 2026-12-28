@@ -1,0 +1,91 @@
+package main
+
+import (
+	"path"
+	"slices"
+
+	"github.com/spf13/cobra"
+
+	"github.com/waasi/fibril/pkgs/generator/engine"
+	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/generator/roots"
+	"github.com/waasi/fibril/pkgs/generator/scaffold"
+	"github.com/waasi/fibril/pkgs/generator/schema"
+)
+
+const fieldHelp = `Fields look like name:type. Without a type, a field is a string.
+
+Types: string, text, int, int32, int64, float, decimal, bool, time, id, map, any,
+ref (another model), []type (a list), {...} (a subdocument), []{...} (a list of subdocuments).
+End a field with ! if it's required, or ? if it's optional.
+Put fields that contain ?, [] or {} in single quotes, or the shell changes them.`
+
+func newGenerateModelCommand(shared *engine.Options) *cobra.Command {
+	var collection string
+	command := &cobra.Command{
+		Use:     "model <name> <field>...",
+		Short:   "Generate a model, its store and its indexes",
+		Long:    "Generate a model, its store and its indexes.\n\n" + fieldHelp,
+		Example: "  fibril g model invoice title:string! total:int company:ref 'notes:text?'\n  fibril g model order 'lines:[]{product:ref,qty:int!}' 'address:{street,city}?'",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			return generateModel(command, args[0], collection, args[1:], *shared)
+		},
+	}
+	command.Flags().StringVar(&collection, "collection", "", "collection name (default: the plural, such as invoiceItems)")
+	return command
+}
+
+func newDestroyModelCommand(options *engine.Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   "model <name>",
+		Short: "Remove a model and its store, but not its data",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			found, err := project.FindWithDatabase(".")
+			if err != nil {
+				return err
+			}
+			model, err := schema.NewModel(args[0], "", nil)
+			if err != nil {
+				return err
+			}
+			return destroyFiles(command, found.Root, model.Name, modelPaths(model), *options)
+		},
+	}
+}
+
+func generateModel(command *cobra.Command, name, collection string, fields []string, options engine.Options) error {
+	found, err := project.FindWithDatabase(".")
+	if err != nil {
+		return err
+	}
+	model, err := schema.NewModel(name, collection, fields)
+	if err != nil {
+		return err
+	}
+	files, err := scaffold.Model{Model: model, Module: found.Module}.Files()
+	if err != nil {
+		return err
+	}
+	report, err := writeGenerated(command, found.Root, files, options)
+	if err != nil {
+		return err
+	}
+	if len(report.Created) > 0 {
+		report.Updated = append(report.Updated, slices.DeleteFunc(roots.DatabasePaths(found.Config.Database), isMigrationList)...)
+	}
+	printReport(command, report, options.DryRun)
+	if len(report.Skipped) > 0 {
+		printLine(command, "\nThe model already exists. Edit it, or pass --force to replace it.")
+	}
+	return nil
+}
+
+func modelPaths(model schema.Model) []string {
+	return []string{path.Join("pkgs", "models", model.Package), path.Join("pkgs", "mongo", model.Package+".go")}
+}
+
+func isMigrationList(name string) bool {
+	return path.Dir(name) == "pkgs/db/migrations"
+}

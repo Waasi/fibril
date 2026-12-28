@@ -1,0 +1,21 @@
+package mongo
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/mongo"
+
+	"demo/pkgs/models/invoiceitems"
+)
+
+type InvoiceItemStore struct {
+	mongo.Store[invoiceitems.InvoiceItem, *invoiceitems.InvoiceItem]
+}
+
+func NewInvoiceItemStore(database mongo.Database) InvoiceItemStore {
+	return InvoiceItemStore{mongo.NewStore[invoiceitems.InvoiceItem](database, "invoiceItems")}
+}
+
+func (store InvoiceItemStore) CreateIndexes(ctx context.Context) error {
+	return store.EnsureIndexes(ctx, "companyId", "parentId", "watcherIds", "lines.productId", "comments.authorId")
+}

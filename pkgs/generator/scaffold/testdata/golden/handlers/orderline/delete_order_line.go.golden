@@ -1,0 +1,27 @@
+package orderline
+
+import (
+	"errors"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+
+	"demo/types"
+)
+
+func deleteOrderLine(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		err := deps.Models.OrderLines().DeleteByID(ctx.Context(), data.ID(ctx.Params("id")))
+		if errors.Is(err, data.ErrNotFound) {
+			return renderMissing(ctx)
+		}
+		if err != nil {
+			return err
+		}
+		return conventions.Render(ctx,
+			conventions.Redirect("/order_lines", "Order line deleted."),
+			conventions.NoContent(),
+		)
+	}
+}

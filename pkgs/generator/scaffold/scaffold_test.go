@@ -14,7 +14,7 @@ func TestVersionsMatchGoMod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{"github.com/gofiber/fiber/v3 " + FiberVersion, "github.com/gofiber/cli " + FiberCLIVersion, "github.com/a-h/templ " + TemplVersion, "go " + GoVersion} {
+	for _, line := range []string{"github.com/gofiber/fiber/v3 " + FiberVersion, "github.com/gofiber/cli " + FiberCLIVersion, "github.com/a-h/templ " + TemplVersion, "go.mongodb.org/mongo-driver/v2 " + MongoVersion, "go " + GoVersion} {
 		if !strings.Contains(string(content), line+"\n") && !strings.Contains(string(content), line+" //") {
 			t.Errorf("go.mod does not have %q: update the constants", line)
 		}
@@ -32,6 +32,9 @@ func TestProjectOnlyHasChosenFormats(t *testing.T) {
 		}
 		if strings.Contains(string(file.Content), "a-h/templ") {
 			t.Errorf("%s mentions templ", file.Path)
+		}
+		if content := strings.ToLower(string(file.Content)); strings.Contains(content, "mongo") || strings.Contains(content, "models()") {
+			t.Errorf("%s mentions a database", file.Path)
 		}
 	}
 }
@@ -72,5 +75,24 @@ func TestWelcomePageQuotesTheProjectName(t *testing.T) {
 	_, err := Project{Name: `my "best" app`, Module: "api", Formats: []models.Format{models.JSON}, FibrilVersion: "v0.1.0"}.Files()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMongoProjectsNameTheirDatabase(t *testing.T) {
+	for name, want := range map[string]string{"shop": "shop", "my.shop v2": "my_shop_v2", "...": "app", strings.Repeat("a", 90): strings.Repeat("a", 50)} {
+		files, err := Project{Name: name, Module: "shop", Formats: []models.Format{models.JSON}, Database: models.Mongo, FibrilVersion: "v0.1.0"}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		contents := map[string]string{}
+		for _, file := range files {
+			contents[file.Path] = string(file.Content)
+		}
+		if !strings.Contains(contents[".env.example"], "\nMONGO_DB="+want+"\n") || contents[".env"] != contents[".env.example"] {
+			t.Errorf("%s: %s", name, contents[".env.example"])
+		}
+		if !strings.Contains(contents[".gitignore"], "\n.env\n") || contents["pkgs/heartbeat/new.go"] != "" {
+			t.Errorf("%s: .env is not ignored, or the heartbeat is still there", name)
+		}
 	}
 }

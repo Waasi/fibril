@@ -1,0 +1,11 @@
+package orderline
+
+import (
+	"demo/handlers"
+	"demo/middlewares"
+)
+
+type OrderLineRouter struct {
+	handlers    handlers.Handlers
+	middlewares middlewares.Middlewares
+}

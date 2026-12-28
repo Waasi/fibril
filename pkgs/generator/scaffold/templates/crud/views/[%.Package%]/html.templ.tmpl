@@ -1,0 +1,174 @@
+[%- define "details"%]
+[%- if .Details%]
+	@components.Details() {
+[%- range .Details%]
+		@components.Detail("[%.Label%]", [%.Value%])
+[%- end%]
+	}
+[%- end%]
+[%- range .Sections%]
+	@components.Section("[%.Label%]") {
+[%- if .Field.List%]
+		for _, item := range [%.Value%] {
+			<div class="card">
+				@[%.Function%]Details(content, item)
+			</div>
+		}
+		if len([%.Value%]) == 0 {
+			@components.Nothing()
+		}
+[%- else if .Field.IsPointer%]
+		if [%.Value%] != nil {
+			@[%.Function%]Details(content, *[%.Value%])
+		} else {
+			@components.Nothing()
+		}
+[%- else%]
+		@[%.Function%]Details(content, [%.Value%])
+[%- end%]
+	}
+[%- end%]
+[%- end%]
+[%- define "inputs"%]
+[%- range .Inputs%]
+[%- if and .Field.Group .Field.List%]
+	@components.Rows(content.State, [%.Input%], "[%.Item%]", func(path string) templ.Component { return [%.Function%]Fields(content, path) })
+[%- else if .Field.Group%]
+	@components.Group("[%.Label%]") {
+		@[%.Function%]Fields(content, [%.Path%])
+	}
+[%- else if .Field.List%]
+	@components.ListField(content.State, [%.Input%], "[%.Item%]")
+[%- else%]
+	@components.Field(content.State, [%.Input%])
+[%- end%]
+[%- end%]
+[%- end -%]
+package [%.Package%]
+
+import (
+[%- if .UsesForms%]
+	"github.com/waasi/fibril/pkgs/data/forms"
+[% end%]
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/views/components"
+)
+
+templ IndexHTML(content IndexData) {
+	@components.Layout("[%.PluralTitle%]", content.Notice) {
+		<div class="title">
+			<h1>[%.PluralTitle%]</h1>
+			<a class="button primary" href="[%.Path%]/new">New [%.Item%]</a>
+		</div>
+		if content.Page.Total == 0 {
+			@components.EmptyState("No [%.PluralItem%] yet", "Create the first one to see it here.")
+		} else {
+			<div class="table">
+				<table>
+					<thead>
+						<tr>
+[%- range .Columns%]
+							<th scope="col">[%.Label%]</th>
+[%- end%]
+						</tr>
+					</thead>
+					<tbody>
+						for _, item := range content.Page.Items {
+							<tr>
+[%- range $index, $column := .Columns%]
+								<td>
+[%- if $index%]
+									@components.Value([%$column.Value%])
+[%- else%]
+									<a href={ "[%$.Path%]/" + item.ID.String() }>
+										@components.Value([%$column.Value%])
+									</a>
+[%- end%]
+								</td>
+[%- end%]
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			@components.Pagination(components.Paging{
+				Path:    "[%.Path%]",
+				Number:  content.Page.Page,
+				Size:    content.Page.PageSize,
+				Shown:   len(content.Page.Items),
+				Total:   content.Page.Total,
+				HasMore: content.Page.HasMore,
+			})
+		}
+	}
+}
+
+templ ShowHTML(content ShowData) {
+	@components.Layout("[%.Title%]", content.Notice) {
+		<div class="title">
+			<h1>[%.Title%]</h1>
+			<div class="actions">
+				<a class="button primary" href={ "[%.Path%]/" + content.Document.ID.String() + "/edit" }>Edit</a>
+				@components.DeleteButton("[%.Path%]/"+content.Document.ID.String()+"/delete", "[%.Item%]")
+			</div>
+		</div>
+		@documentDetails(content, content.Document)
+		<p class="actions"><a href="[%.Path%]">All [%.PluralItem%]</a></p>
+	}
+}
+
+templ FormHTML(content FormData) {
+	if content.Document.ID.IsZero() {
+		@formPage(content, "New [%.Item%]", "[%.Path%]", "Create [%.Item%]", "[%.Path%]")
+	} else {
+		@formPage(content, "Edit [%.Item%]", "[%.Path%]/"+content.Document.ID.String(), "Save [%.Item%]", "[%.Path%]/"+content.Document.ID.String())
+	}
+}
+
+templ MissingHTML() {
+	@components.Layout("[%.Title%] not found", "") {
+		<h1>[%.Title%] not found</h1>
+		<p>It may have been deleted, or the address is wrong.</p>
+		<p class="actions"><a href="[%.Path%]">All [%.PluralItem%]</a></p>
+	}
+}
+
+templ formPage(content FormData, title, action, submit, cancel string) {
+	@components.Layout(title, "") {
+		<div class="title">
+			<h1>{ title }</h1>
+		</div>
+		@components.ErrorSummary(content.State)
+		<form method="post" action={ action }>
+			@documentFields(content)
+			<div class="actions">
+				<button type="submit" class="button primary">{ submit }</button>
+				<a href={ cancel }>Cancel</a>
+			</div>
+		</form>
+	}
+}
+
+templ documentDetails(content ShowData, document [%.Document%]) {
+[%- template "details" .Fields%]
+	@components.Section("Record") {
+		@components.Details() {
+			@components.Detail("Created", document.CreatedAt)
+			@components.Detail("Updated", document.UpdatedAt)
+		}
+	}
+}
+
+templ documentFields(content FormData) {
+[%- template "inputs" .Fields%]
+}
+[%- range .Groups%]
+
+templ [%.Function%]Details(content ShowData, document [%$.Model.Package%].[%.Name%]) {
+[%- template "details" .Fields%]
+}
+
+templ [%.Function%]Fields(content FormData, path string) {
+[%- template "inputs" .Fields%]
+}
+[%- end%]

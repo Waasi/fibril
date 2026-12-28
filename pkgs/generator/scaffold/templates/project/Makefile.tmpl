@@ -1,4 +1,4 @@
-.PHONY: generate lint
+.PHONY: generate lint[%if .Mongo%] verify[%end%]
 
 generate:
 	go generate ./...
@@ -9,3 +9,8 @@ lint:
 [%- end%]
 	golangci-lint run ./...
 	go tool fibrillint ./...
+[%- if .Mongo%]
+
+verify:
+	FIBRIL_TEST_MONGO_REQUIRED=1 go test -count=1 ./...
+[%- end%]
