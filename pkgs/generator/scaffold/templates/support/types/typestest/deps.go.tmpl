@@ -1,0 +1,29 @@
+package typestest
+
+import (
+[%- if .Pinger%]
+	"context"
+[% end%]
+	"[%.Module%]/types"
+)
+[%- if .Pinger%]
+
+type Pinger struct {
+	Err error
+}
+
+func (pinger Pinger) Ping(_ context.Context) error {
+	return pinger.Err
+}
+[%- end%]
+
+func NewDeps() types.Deps {
+	return types.Deps{
+[%- if .Pinger%]
+		Pinger: Pinger{},
+[%- end%]
+[%- if .Mongo%]
+		Models: NewModels(),
+[%- end%]
+	}
+}

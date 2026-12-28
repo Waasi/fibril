@@ -38,7 +38,7 @@ func (crud Crud) ReplaceablePaths() ([]string, error) {
 
 func (crud Crud) needsHandlerFile(name string) bool {
 	switch name {
-	case crud.New.Filename(), crud.Edit.Filename():
+	case crud.New.Filename(), crud.Edit.Filename(), crud.New.TestFilename(), crud.Edit.TestFilename():
 		return crud.HTML()
 	case "references.go":
 		return crud.HTML() && len(crud.References) > 0
@@ -94,14 +94,7 @@ func (crud Crud) JSON() bool {
 }
 
 func (crud Crud) MediaTypes() string {
-	var names []string
-	if crud.HTML() {
-		names = append(names, "fiber.MIMETextHTML")
-	}
-	if crud.JSON() {
-		names = append(names, "fiber.MIMEApplicationJSON")
-	}
-	return strings.Join(names, ", ")
+	return formatValues{crud.Formats}.MediaTypes()
 }
 
 func (crud Crud) UsesForms() bool {

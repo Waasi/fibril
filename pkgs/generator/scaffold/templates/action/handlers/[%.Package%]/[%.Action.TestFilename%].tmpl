@@ -1,0 +1,23 @@
+package [%.Package%]_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+func Test[%.Action.Field%](t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+[%- if .Formats%]
+[%- $route := .Action.Route%]
+[%- range .Formats%]
+	app.Send("[%$route.Method%]", "[%$route.Example%]", conventionstest.[%.Suffix%]).Expect(200)
+[%- end%]
+	app.Send("[%$route.Method%]", "[%$route.Example%]", "image/png").Expect(406)
+[%- else%]
+	app.Send("[%.Action.Route.Method%]", "[%.Action.Route.Example%]", "").Expect(204)
+[%- end%]
+}

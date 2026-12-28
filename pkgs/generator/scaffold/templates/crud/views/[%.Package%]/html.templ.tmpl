@@ -55,7 +55,7 @@ import (
 )
 
 templ IndexHTML(content IndexData) {
-	@components.Layout("[%.PluralTitle%]", content.Notice) {
+	@components.Page("[%.PluralTitle%]") {
 		<div class="title">
 			<h1>[%.PluralTitle%]</h1>
 			<a class="button primary" href="[%.Path%]/new">New [%.Item%]</a>
@@ -104,7 +104,7 @@ templ IndexHTML(content IndexData) {
 }
 
 templ ShowHTML(content ShowData) {
-	@components.Layout("[%.Title%]", content.Notice) {
+	@components.Page("[%.Title%]") {
 		<div class="title">
 			<h1>[%.Title%]</h1>
 			<div class="actions">
@@ -125,16 +125,8 @@ templ FormHTML(content FormData) {
 	}
 }
 
-templ MissingHTML() {
-	@components.Layout("[%.Title%] not found", "") {
-		<h1>[%.Title%] not found</h1>
-		<p>It may have been deleted, or the address is wrong.</p>
-		<p class="actions"><a href="[%.Path%]">All [%.PluralItem%]</a></p>
-	}
-}
-
 templ formPage(content FormData, title, action, submit, cancel string) {
-	@components.Layout(title, "") {
+	@components.Page(title) {
 		<div class="title">
 			<h1>{ title }</h1>
 		</div>

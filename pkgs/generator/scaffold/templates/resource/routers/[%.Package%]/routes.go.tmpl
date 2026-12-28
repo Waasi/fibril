@@ -1,8 +1,16 @@
 package [%.Package%]
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"github.com/gofiber/fiber/v3"
+[%- if .MediaTypes%]
+	"github.com/waasi/fibril/pkgs/conventions"
+[%- end%]
+)
 
 func (router [%.Type%]Router) Register(app fiber.Router) {
+[%- if .MediaTypes%]
+	app.Use("[%.Path%]", conventions.Negotiate([%.MediaTypes%]))
+[%- end%]
 [%- range .Actions%]
 	[%.RouteLine%]
 [%- end%]

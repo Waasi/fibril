@@ -25,10 +25,8 @@ func renderForm(ctx fiber.Ctx, [%if and .HTML .References%]deps[%else%]_[%end%] 
 	)
 }
 
-func renderMissing(ctx fiber.Ctx) error {
-	return conventions.Render(ctx.Status(fiber.StatusNotFound),
-[%- range .Formats%]
-		conventions.[%.Suffix%](views.Missing[%.Suffix%]()),
-[%- end%]
-	)
+func renderInvalid(ctx fiber.Ctx, deps types.Deps) func([%.Document%], forms.State) error {
+	return func(document [%.Document%], state forms.State) error {
+		return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
+	}
 }

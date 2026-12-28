@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io/fs"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -24,6 +26,7 @@ Put fields that contain ?, [] or {} in single quotes, or the shell changes them.
 
 func newGenerateModelCommand(shared *engine.Options) *cobra.Command {
 	var collection string
+	var skipTests bool
 	command := &cobra.Command{
 		Use:     "model <name> <field>...",
 		Short:   "Generate a model, its store and its indexes",
@@ -31,9 +34,10 @@ func newGenerateModelCommand(shared *engine.Options) *cobra.Command {
 		Example: "  fibril g model invoice title:string! total:int company:ref 'notes:text?'\n  fibril g model order 'lines:[]{product:ref,qty:int!}' 'address:{street,city}?'",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
-			return generateModel(command, args[0], collection, args[1:], *shared)
+			return generateModel(command, args[0], collection, args[1:], skipTests, *shared)
 		},
 	}
+	command.Flags().BoolVar(&skipTests, "skip-tests", false, skipTestsHelp)
 	command.Flags().StringVar(&collection, "collection", "", "collection name (default: the plural, such as invoiceItems)")
 	return command
 }
@@ -52,7 +56,10 @@ func newDestroyModelCommand(options *engine.Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			paths := modelPaths(model)
+			paths, err := modelPaths(found.Root, model)
+			if err != nil {
+				return err
+			}
 			if err := warnAboutUsers(command, found, model, paths); err != nil {
 				return err
 			}
@@ -61,9 +68,12 @@ func newDestroyModelCommand(options *engine.Options) *cobra.Command {
 	}
 }
 
-func generateModel(command *cobra.Command, name, collection string, fields []string, options engine.Options) error {
+func generateModel(command *cobra.Command, name, collection string, fields []string, skipTests bool, options engine.Options) error {
 	found, err := project.FindWithDatabase(".")
 	if err != nil {
+		return err
+	}
+	if err := found.CheckVersion(currentVersion()); err != nil {
 		return err
 	}
 	model, err := schema.NewModel(name, collection, fields)
@@ -73,6 +83,9 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 	files, err := scaffold.Model{Model: model, Module: found.Module}.Files()
 	if err != nil {
 		return err
+	}
+	if skipTests {
+		files = scaffold.WithoutTests(files)
 	}
 	report, err := writeGenerated(command, found.Root, files, options)
 	if err != nil {
@@ -101,7 +114,11 @@ func warnAboutChangedModel(command *cobra.Command, found project.Project, model 
 	if !slices.Contains(report.Overwritten, path.Join("pkgs", "models", model.Package, "types.go")) {
 		return nil
 	}
-	users, err := roots.ModelUsers(found.Root, found.Module, model.Package, append(modelPaths(model), ignored...))
+	paths, err := modelPaths(found.Root, model)
+	if err != nil {
+		return err
+	}
+	users, err := roots.ModelUsers(found.Root, found.Module, model.Package, append(paths, ignored...))
 	if err != nil || len(users) == 0 {
 		return err
 	}
@@ -109,8 +126,10 @@ func warnAboutChangedModel(command *cobra.Command, found project.Project, model 
 	return nil
 }
 
-func modelPaths(model schema.Model) []string {
-	return []string{path.Join("pkgs", "models", model.Package), path.Join("pkgs", "mongo", model.Package+".go")}
+func modelPaths(root string, model schema.Model) ([]string, error) {
+	paths := []string{path.Join("pkgs", "models", model.Package), path.Join("pkgs", "mongo", model.Package+".go"), path.Join("pkgs", "mongo", model.Package+"_test.go")}
+	finders, err := fs.Glob(os.DirFS(root), path.Join("pkgs", "mongo", model.Package+"_*_test.go"))
+	return append(paths, finders...), err
 }
 
 func isMigrationList(name string) bool {

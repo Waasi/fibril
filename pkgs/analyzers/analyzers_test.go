@@ -13,6 +13,7 @@ import (
 	"github.com/waasi/fibril/pkgs/analyzers/pureviews"
 	"github.com/waasi/fibril/pkgs/analyzers/routed"
 	"github.com/waasi/fibril/pkgs/analyzers/routershape"
+	"github.com/waasi/fibril/pkgs/analyzers/tested"
 	"github.com/waasi/fibril/pkgs/analyzers/values"
 	"github.com/waasi/fibril/pkgs/analyzers/viewformats"
 )
@@ -115,6 +116,19 @@ func TestAnalyzers(t *testing.T) {
 		{"pureviews allows the layout", pureviews.Analyzer, nil},
 		{"pureviews flags impure imports and Deps", pureviews.Analyzer, map[string]string{
 			"views/order/order.go": "package order\n\nimport (\n\t\"github.com/gofiber/fiber/v3\" // want `Views must not import Fiber`\n\n\t\"demo/pkgs/store\" // want `Views must not import implementations`\n\t\"demo/types\"\n)\n\nfunc Show(ctx fiber.Ctx, store store.Store, deps types.Deps) {} // want `Views must not use types.Deps`\n",
+		}},
+		{"tested allows handlers with tests", tested.Analyzer, map[string]string{
+			"handlers/user/types.go":     "package user\n\n" + fiberImport + "type UserHandler struct {\n\tGetUser fiber.Handler\n\tArchive fiber.Handler\n}\n",
+			"handlers/user/user_test.go": "package user_test\n\nimport \"testing\"\n\nfunc TestGetUser(t *testing.T) {}\n\nfunc TestArchiveAsJSON(t *testing.T) {}\n",
+		}},
+		{"tested flags a package without tests", tested.Analyzer, map[string]string{
+			"handlers/invoiceitem/types.go": "package invoiceitem // want `InvoiceItemHandler has no test for ListInvoiceItems, Archive. Run fibril g handler invoice_item list_invoice_items archive to generate a starting test, or add TestListInvoiceItems yourself with conventionstest`\n\n" + fiberImport + "type InvoiceItemHandler struct {\n\tListInvoiceItems fiber.Handler\n\tArchive fiber.Handler\n}\n",
+			"handlers/user/user_test.go":    "package user\n\nimport \"testing\"\n\nfunc TestGetUser(t *testing.T) {}\n",
+		}},
+		{"tested flags an action without a test", tested.Analyzer, map[string]string{
+			"handlers/order/types.go":      "package order // want `OrderHandler has no test for Archive. Run fibril g handler order archive`\n\n" + fiberImport + "type OrderHandler struct {\n\tGetOrder fiber.Handler\n\tArchive fiber.Handler\n}\n",
+			"handlers/order/order_test.go": "package order_test\n\nimport \"testing\"\n\nfunc TestGetOrder(t *testing.T) {}\n\nfunc TestArchived(t *testing.T) {}\n\nfunc helpArchive() {}\n",
+			"handlers/user/user_test.go":   "package user\n\nimport \"testing\"\n\nfunc TestGetUser(t *testing.T) {}\n",
 		}},
 		{"viewformats allows the layout", viewformats.Analyzer, nil},
 		{"viewformats flags formats without a view", viewformats.Analyzer, map[string]string{

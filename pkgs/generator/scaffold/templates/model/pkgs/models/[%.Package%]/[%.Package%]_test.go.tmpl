@@ -1,0 +1,63 @@
+package [%.Package%]_test
+[%- $required := .Required%]
+[%- $invalid := .Invalid%]
+
+import (
+[%- if .UsesInChanges "strings." $invalid%]
+	"strings"
+[%- end%]
+	"testing"
+[%- if .UsesInChanges "time." $required%]
+	"time"
+[%- end%]
+
+[%- if or $required $invalid%]
+
+	"github.com/waasi/fibril/pkgs/data"
+[%- else%]
+[% end%]
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"[%.Module%]/pkgs/models/[%.Package%]"
+	"[%.Module%]/pkgs/models/[%.Package%]/[%.Package%]test"
+)
+
+func Test[%.Name%]AcceptsValidFields(t *testing.T) {
+	datatest.Seed(t, datatest.NewStore[[%.Package%].[%.Name%]](), [%.Package%]test.New())
+}
+[%- if $required%]
+
+func Test[%.Name%]RequiresFields(t *testing.T) {
+	for field, empty := range map[string]func(document *[%.Package%].[%.Name%]){
+[%- range $required%]
+		"[%.Field%]": func(document *[%$.Package%].[%$.Name%]) { [%.Statement%] },
+[%- end%]
+	} {
+		expectProblem(t, field, empty)
+	}
+}
+[%- end%]
+[%- if $invalid%]
+
+func Test[%.Name%]RejectsInvalidValues(t *testing.T) {
+	for field, spoil := range map[string]func(document *[%.Package%].[%.Name%]){
+[%- range $invalid%]
+		"[%.Field%]": func(document *[%$.Package%].[%$.Name%]) { [%.Statement%] },
+[%- end%]
+	} {
+		expectProblem(t, field, spoil)
+	}
+}
+[%- end%]
+[%- if or $required $invalid%]
+
+func expectProblem(t *testing.T, field string, change func(document *[%.Package%].[%.Name%])) {
+	t.Helper()
+	document := [%.Package%]test.New()
+	change(&document)
+	_, err := datatest.NewStore[[%.Package%].[%.Name%]]().Create(t.Context(), document)
+	if errors, _ := data.FieldErrorsOf(err); errors[field] == "" {
+		t.Errorf("%s: got %v", field, err)
+	}
+}
+[%- end%]

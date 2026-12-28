@@ -1,0 +1,9 @@
+package notestest
+
+import (
+	"demo/pkgs/models/notes"
+)
+
+func New() notes.Note {
+	return notes.Note{}
+}

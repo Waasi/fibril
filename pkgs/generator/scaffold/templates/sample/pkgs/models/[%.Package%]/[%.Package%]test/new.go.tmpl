@@ -1,0 +1,19 @@
+package [%.Package%]test
+
+import (
+[%- if .Uses "time."%]
+	"time"
+[% end%]
+[%- if .Uses "data.ID"%]
+	"github.com/waasi/fibril/pkgs/data"
+[%- end%]
+[%- if .Uses "data.Decimal"%]
+	"github.com/waasi/fibril/pkgs/data/datatest"
+[%- end%]
+
+	"[%.Module%]/pkgs/models/[%.Package%]"
+)
+
+func New() [%.Package%].[%.Name%] {
+	return [%.Sample%]
+}

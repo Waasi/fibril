@@ -1,7 +1,10 @@
 package health
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+)
 
 func (router HealthRouter) Register(app fiber.Router) {
-	app.Get("/health", router.middlewares.Logging.LogRequest, router.handlers.Health.GetHealth)
+	app.Get("/health", conventions.Negotiate([%.MediaTypes%]), router.middlewares.Logging.LogRequest, router.handlers.Health.GetHealth)
 }

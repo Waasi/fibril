@@ -1,0 +1,33 @@
+[%- $field := .FirstField -%]
+package [%.Package%]_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
+	views "[%.Module%]/views/[%.Package%]"
+)
+
+func TestIndexHTML(t *testing.T) {
+	content := views.IndexData{Page: data.NewPage([][%.Document%]{[%.Model.Package%]test.New()}, 1, data.Query{})}
+	conventionstest.Page(t, views.IndexHTML(content)).Shows([%.ListedTexts%], "1 to 1 of 1")
+	conventionstest.Page(t, views.IndexHTML(views.IndexData{})).Shows("No [%.PluralItem%] yet")
+}
+
+func TestShowHTML(t *testing.T) {
+	conventionstest.Page(t, views.ShowHTML(views.ShowData{Document: [%.Model.Package%]test.New()})).Shows([%.ShownTexts%])
+	conventionstest.Page(t, views.ShowHTML(views.ShowData{})).Shows("[%.Title%]")
+}
+
+func TestFormHTML(t *testing.T) {
+	document := [%.Model.Package%]test.New()
+	state := forms.Fill(document).WithErrors(data.FieldErrors{"[%with $field%][%.Name%][%end%]": "Check this value."})
+	conventionstest.Page(t, views.FormHTML(views.FormData{Document: document, State: state})).
+		Shows("New [%.Item%]", "Check this value.").
+		Keeps(state.Form())
+}

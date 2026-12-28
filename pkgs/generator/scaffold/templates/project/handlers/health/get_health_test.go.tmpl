@@ -1,0 +1,28 @@
+package health_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+func TestGetHealth(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Get("/health", conventionstest.[%.Suffix%]).Expect(200).Shows("ok")
+[%- end%]
+	app.Get("/health", "image/png").Expect(406)
+}
+
+func TestGetHealthReportsAProblem(t *testing.T) {
+	deps := typestest.NewDeps()
+	deps.Pinger = typestest.Pinger{Err: errors.New("unreachable")}
+	app := conventionstest.New(t, routers.NewApp(deps))
+[%- range .Formats%]
+	app.Get("/health", conventionstest.[%.Suffix%]).Expect(503).Shows("unavailable")
+[%- end%]
+}

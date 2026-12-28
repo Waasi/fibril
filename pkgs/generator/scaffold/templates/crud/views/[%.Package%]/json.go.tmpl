@@ -1,8 +1,6 @@
 package [%.Package%]
 
 import (
-	"net/http"
-
 	"github.com/waasi/fibril/pkgs/data"
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
@@ -18,8 +16,4 @@ func ShowJSON(content ShowData) [%.Document%] {
 
 func FormJSON(content FormData) FormResponse {
 	return FormResponse{Document: content.Document, Errors: content.State.Errors()[%if and .HTML .References%], Options: content.Options[%end%]}
-}
-
-func MissingJSON() MissingResponse {
-	return MissingResponse{Status: http.StatusNotFound, Message: "[%.Title%] not found"}
 }

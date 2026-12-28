@@ -26,6 +26,7 @@ type newOptions struct {
 	module   string
 	formats  []string
 	database string
+	compose  bool
 	source   string
 }
 
@@ -43,6 +44,7 @@ func newNewCommand(shared *engine.Options) *cobra.Command {
 	command.Flags().StringVar(&options.module, "module", "", "Go module path (default: the project name)")
 	command.Flags().StringSliceVar(&options.formats, "formats", []string{"html", "json"}, "view formats: html, json, xml")
 	command.Flags().StringVar(&options.database, "db", "none", "database: mongo or none")
+	command.Flags().BoolVar(&options.compose, "compose", false, "with --db mongo, add a compose.yaml that runs MongoDB in Docker")
 	command.Flags().StringVar(&options.source, "fibril-source", "", "use a local fibril checkout instead of a released version")
 	return command
 }
@@ -78,15 +80,18 @@ func createProject(command *cobra.Command, folder string, options newOptions) er
 	report.Created = append(report.Created, lockfile.Filename)
 	printReport(command, report, options.DryRun)
 	if !options.DryRun {
-		printLine(command, "\nNext steps:\n  "+strings.Join(nextSteps(folder, blueprint.Database), "\n  "))
+		printLine(command, "\nNext steps:\n  "+strings.Join(nextSteps(folder, blueprint), "\n  "))
 	}
 	return nil
 }
 
-func nextSteps(folder string, database models.Database) []string {
+func nextSteps(folder string, blueprint scaffold.Project) []string {
 	steps := []string{"cd " + folder}
-	if database == models.Mongo {
+	switch {
+	case blueprint.Compose:
 		steps = append(steps, "docker compose up -d --wait", "fibril db:migrate")
+	case blueprint.Database == models.Mongo:
+		steps = append(steps, "set MONGO_URI in .env to your MongoDB, local or hosted", "fibril db:migrate")
 	}
 	return append(steps, "fibril server")
 }
@@ -108,7 +113,10 @@ func describeProject(folder string, options newOptions) (scaffold.Project, error
 	if err != nil {
 		return scaffold.Project{}, err
 	}
-	described := scaffold.Project{Name: name, Module: path, Formats: formats, Database: database, FibrilVersion: currentVersion()}
+	if options.compose && database != models.Mongo {
+		return scaffold.Project{}, errors.New("--compose adds a file that runs MongoDB: pass --db mongo too")
+	}
+	described := scaffold.Project{Name: name, Module: path, Formats: formats, Database: database, Compose: options.compose, FibrilVersion: currentVersion()}
 	if options.source != "" {
 		described.FibrilVersion = "v0.0.0"
 		described.FibrilSource, err = filepath.Abs(options.source)

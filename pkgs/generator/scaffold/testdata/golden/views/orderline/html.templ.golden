@@ -8,7 +8,7 @@ import (
 )
 
 templ IndexHTML(content IndexData) {
-	@components.Layout("Order lines", content.Notice) {
+	@components.Page("Order lines") {
 		<div class="title">
 			<h1>Order lines</h1>
 			<a class="button primary" href="/order_lines/new">New order line</a>
@@ -65,7 +65,7 @@ templ IndexHTML(content IndexData) {
 }
 
 templ ShowHTML(content ShowData) {
-	@components.Layout("Order line", content.Notice) {
+	@components.Page("Order line") {
 		<div class="title">
 			<h1>Order line</h1>
 			<div class="actions">
@@ -86,16 +86,8 @@ templ FormHTML(content FormData) {
 	}
 }
 
-templ MissingHTML() {
-	@components.Layout("Order line not found", "") {
-		<h1>Order line not found</h1>
-		<p>It may have been deleted, or the address is wrong.</p>
-		<p class="actions"><a href="/order_lines">All order lines</a></p>
-	}
-}
-
 templ formPage(content FormData, title, action, submit, cancel string) {
-	@components.Layout(title, "") {
+	@components.Page(title) {
 		<div class="title">
 			<h1>{ title }</h1>
 		</div>

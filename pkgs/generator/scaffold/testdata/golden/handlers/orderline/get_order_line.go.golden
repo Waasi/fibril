@@ -1,8 +1,6 @@
 package orderline
 
 import (
-	"errors"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data"
@@ -14,9 +12,6 @@ import (
 func getOrderLine(deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
 		document, err := deps.Models.OrderLines().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
-		if errors.Is(err, data.ErrNotFound) {
-			return renderMissing(ctx)
-		}
 		if err != nil {
 			return err
 		}
@@ -24,7 +19,7 @@ func getOrderLine(deps types.Deps) fiber.Handler {
 		if err != nil {
 			return err
 		}
-		content := views.ShowData{Document: document, Names: names, Notice: conventions.Notice(ctx)}
+		content := views.ShowData{Document: document, Names: names}
 		return conventions.Render(ctx,
 			conventions.HTML(views.ShowHTML(content)),
 			conventions.JSON(views.ShowJSON(content)),

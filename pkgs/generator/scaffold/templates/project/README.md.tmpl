@@ -1,11 +1,16 @@
 # [%.Name%]
 
 ## Getting started
+[%- if .Mongo%]
+
+Copy `.env.example` to `.env` if you don't have one. [%if .Compose%]`compose.yaml` runs the MongoDB it points to. To use another one, set `MONGO_URI` to its address.[%else%]Set `MONGO_URI` in it to any MongoDB, on this machine or hosted, such as Atlas.[%end%] Then run:
+[%- end%]
 
 ```sh
 [%- if .Mongo%]
-cp -n .env.example .env
+[%- if .Compose%]
 docker compose up -d --wait
+[%- end%]
 fibril db:migrate
 [%- end%]
 fibril server
@@ -31,8 +36,8 @@ fibril server
 - `fibril routes`: lists every route
 - `make generate`: regenerates the root files[%if .HTML%] and the templ views[%end%]
 - `make lint`: runs golangci-lint and fibrillint
+- `make verify`: runs the tests[%if .Mongo%]. Those in `pkgs/mongo/` use throwaway databases, which they create in the MongoDB at `MONGO_URI` and remove.[%end%]
 [%- if .Mongo%]
-- `make verify`: runs the tests against throwaway databases, which it creates and removes. MongoDB must be running.
 
 ## Database
 

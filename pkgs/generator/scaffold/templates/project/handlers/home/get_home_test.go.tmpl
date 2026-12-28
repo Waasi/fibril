@@ -1,0 +1,18 @@
+package home_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+func TestGetHome(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Get("/", conventionstest.[%.Suffix%]).Expect(200).Shows("fibril d handler home")
+[%- end%]
+	app.Get("/", "image/png").Expect(406)
+}

@@ -13,4 +13,4 @@ var kinds = []kind{
 
 var preferredLabels = []string{"Name", "Title", "Label", "Email", "Code"}
 
-var generatedLists = []string{"types/models.go", "pkgs/mongo/models.go"}
+var generatedLists = []string{"types/models.go", "pkgs/mongo/models.go", "types/typestest/models.go"}

@@ -3,13 +3,16 @@ package main
 import (
 	"bytes"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/waasi/fibril/pkgs/generator/roots"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/generator/schema"
+	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/utils/inflect"
 )
 
@@ -163,7 +166,8 @@ func TestGeneratedModelsAreFoundUnderTheSameNames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		found, err := roots.ParseModel(model.Package, model.Name, files[0].Content)
+		declaration := slices.IndexFunc(files, func(file models.File) bool { return path.Base(file.Path) == "types.go" })
+		found, err := roots.ParseModel(model.Package, model.Name, files[declaration].Content)
 		if err != nil || found.Plural() != model.Plural || inflect.Joined(inflect.Plural(found.Type)) != model.Package {
 			t.Errorf("%s: generated %+v, found %+v, %v", name, model, found, err)
 		}
@@ -227,8 +231,34 @@ func TestResourcesWithPagesNeedTemplAndTheComponents(t *testing.T) {
 	}
 	writeSeed(t, root, "views/components/layout.templ", "package components\n")
 	output, err = execute(t, "", "g", "resource", "order", "title", "--dry-run")
+	if err != nil || strings.Count(output, "views/components") != 1 || !strings.Contains(output, "create  views/components/page.templ\n") {
+		t.Errorf("components of an older project: %v\n%s", err, output)
+	}
+	writeSeed(t, root, "views/components/own.templ", "package components\n\ntempl Page(title string) {\n}\n")
+	output, err = execute(t, "", "g", "resource", "order", "title", "--dry-run")
 	if err != nil || strings.Contains(output, "views/components") {
 		t.Errorf("the components were written again: %v\n%s", err, output)
+	}
+}
+
+func TestOlderProjectsGetTheSharedAppOnce(t *testing.T) {
+	root := seedDatabaseProject(t)
+	writeSeed(t, root, "cmd/server/main.go", "package main\n\nfunc main() {}\n")
+	output, err := execute(t, "", "g", "resource", "order", "title", "--dry-run")
+	for _, want := range []string{"create  routers/app.go\n", "create  types/typestest/deps.go\n", "create  views/errorpages/json.go\n", "  app := routers.NewApp(deps)"} {
+		if err != nil || !strings.Contains(output, want) {
+			t.Errorf("missing %q: %v\n%s", want, err, output)
+		}
+	}
+	output, err = execute(t, "", "g", "resource", "order", "title", "--skip-tests", "--dry-run")
+	if err != nil || strings.Contains(output, "_test.go") || strings.Contains(output, "typestest/deps.go") || !strings.Contains(output, "routers/app.go") {
+		t.Errorf("--skip-tests: %v\n%s", err, output)
+	}
+	writeSeed(t, root, "routers/app.go", "package routers\n")
+	writeSeed(t, root, "types/typestest/deps.go", "package typestest\n")
+	output, err = execute(t, "", "g", "resource", "order", "title", "--dry-run")
+	if err != nil || strings.Contains(output, "app.go") || strings.Contains(output, "deps.go") || strings.Contains(output, "errorpages") {
+		t.Errorf("the shared files were written again: %v\n%s", err, output)
 	}
 }
 
@@ -237,6 +267,22 @@ func TestComponentsCannotBeDestroyedInProjectsWithModels(t *testing.T) {
 	writeSeed(t, root, "views/components/layout.templ", "package components\n")
 	if _, err := execute(t, "", "d", "handler", "components", "--force"); err == nil || !strings.Contains(err.Error(), "reserved") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestNextStepsFollowTheDatabase(t *testing.T) {
+	for want, blueprint := range map[string]scaffold.Project{
+		"cd shop|fibril server": {},
+		"cd shop|set MONGO_URI in .env to your MongoDB, local or hosted|fibril db:migrate|fibril server": {Database: models.Mongo},
+		"cd shop|docker compose up -d --wait|fibril db:migrate|fibril server":                            {Database: models.Mongo, Compose: true},
+	} {
+		if got := strings.Join(nextSteps("shop", blueprint), "|"); got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+	t.Chdir(t.TempDir())
+	if _, err := execute(t, "", "new", "shop", "--compose", "--dry-run"); err == nil || !strings.Contains(err.Error(), "--db mongo") {
+		t.Errorf("--compose without a database: %v", err)
 	}
 }
 

@@ -28,6 +28,7 @@ type resourceOptions struct {
 	*engine.Options
 	collection string
 	skipModel  bool
+	skipTests  bool
 }
 
 func newGenerateResourceCommand(shared *engine.Options) *cobra.Command {
@@ -44,6 +45,7 @@ func newGenerateResourceCommand(shared *engine.Options) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&options.collection, "collection", "", "collection name (default: the plural, such as invoiceItems)")
+	command.Flags().BoolVar(&options.skipTests, "skip-tests", false, skipTestsHelp)
 	command.Flags().BoolVar(&options.skipModel, "skip-model", false, "keep the model that exists: pass the fields to show on its pages")
 	return command
 }
@@ -69,7 +71,11 @@ func newDestroyResourceCommand(options *engine.Options) *cobra.Command {
 			if err := checkWholeResource(found.Root, model, crud); err != nil {
 				return err
 			}
-			paths := append(resource.Paths(crud.Resource), modelPaths(model)...)
+			modelFiles, err := modelPaths(found.Root, model)
+			if err != nil {
+				return err
+			}
+			paths := append(resource.Paths(crud.Resource), modelFiles...)
 			if err := warnAboutUsers(command, found, model, paths); err != nil {
 				return err
 			}
@@ -81,6 +87,9 @@ func newDestroyResourceCommand(options *engine.Options) *cobra.Command {
 func generateResource(command *cobra.Command, name string, fields []string, options resourceOptions) error {
 	found, err := project.FindWithDatabase(".")
 	if err != nil {
+		return err
+	}
+	if err := found.CheckVersion(currentVersion()); err != nil {
 		return err
 	}
 	formats := slices.DeleteFunc(slices.Clone(found.Config.Formats), func(format models.Format) bool { return format == models.XML })
@@ -122,6 +131,9 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	}
 	printReport(command, report, options.DryRun)
 	if err := printForceWarnings(command, found, model, crud, report, leftovers.Kept); err != nil {
+		return err
+	}
+	if err := printAppHint(command, found.Root, report); err != nil {
 		return err
 	}
 	for _, reference := range missing {
@@ -177,7 +189,8 @@ func printForceWarnings(command *cobra.Command, found project.Project, model sch
 }
 
 func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud, options resourceOptions) ([]models.File, error) {
-	modelFiles, err := scaffold.Model{Model: model, Module: found.Module}.Files()
+	described := scaffold.Model{Model: model, Module: found.Module}
+	modelFiles, err := described.Files()
 	if err != nil {
 		return nil, err
 	}
@@ -191,13 +204,22 @@ func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud
 		if _, err := os.Stat(filepath.Join(found.Root, "pkgs", "models", model.Package)); err != nil {
 			return nil, fmt.Errorf("there is no %s model to keep: leave out --skip-model to generate it", model.Name)
 		}
+		if !isFolder(found.Root, "pkgs", "models", model.Package, model.Package+"test") {
+			if modelFiles, err = described.SampleFiles(); err != nil {
+				return nil, err
+			}
+			files = append(modelFiles, pages...)
+		}
 	}
-	if crud.HTML() && !isFolder(found.Root, "views", "components") {
-		components, err := scaffold.Project{Name: filepath.Base(found.Root)}.ComponentFiles()
+	if crud.HTML() {
+		components, err := missingComponents(found)
 		if err != nil {
 			return nil, err
 		}
 		files = append(files, components...)
+	}
+	if files, err = withSupport(found, files, options.skipTests); err != nil {
+		return nil, err
 	}
 	if options.Force {
 		return files, nil
@@ -249,8 +271,8 @@ func knownModels(found project.Project, model schema.Model, skipModel bool) ([]r
 	if err != nil {
 		return nil, err
 	}
-	folder := "pkgs/models/" + model.Package
-	index := slices.IndexFunc(files, func(file models.File) bool { return path.Dir(file.Path) == folder })
+	declaration := path.Join("pkgs", "models", model.Package, "types.go")
+	index := slices.IndexFunc(files, func(file models.File) bool { return file.Path == declaration })
 	generated, err := roots.ParseModel(model.Package, model.Name, files[index].Content)
 	if err != nil {
 		return nil, err

@@ -1,0 +1,37 @@
+package mongo_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/data/mongo/mongotest"
+
+	"demo/pkgs/models/invoiceitems/invoiceitemstest"
+	stores "demo/pkgs/mongo"
+)
+
+func TestInvoiceItemStoreSavesAndDeletes(t *testing.T) {
+	store := stores.NewInvoiceItemStore(mongotest.Database(t))
+	created := datatest.Seed(t, store, invoiceitemstest.New())[0]
+	found, err := store.FindByID(t.Context(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	datatest.Same(t, found, created)
+	if err := store.DeleteByID(t.Context(), created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.FindByID(t.Context(), created.ID); !errors.Is(err, data.ErrNotFound) {
+		t.Errorf("after deleting it: %v", err)
+	}
+}
+
+func TestInvoiceItemStoreIndexesReferences(t *testing.T) {
+	store := stores.NewInvoiceItemStore(mongotest.Database(t))
+	if err := store.CreateIndexes(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mongotest.ExpectIndexes(t, store.Collection(), "companyId", "parentId", "watcherIds", "lines.productId", "comments.authorId")
+}

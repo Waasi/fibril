@@ -9,21 +9,15 @@ import (
 
 type IndexData struct {
 	Page data.Page[[%.Document%]]
-[%- if .HTML%]
-[%- if .References%]
+[%- if and .HTML .References%]
 	Names Names
-[%- end%]
-	Notice string
 [%- end%]
 }
 
 type ShowData struct {
 	Document [%.Document%]
-[%- if .HTML%]
-[%- if .References%]
+[%- if and .HTML .References%]
 	Names Names
-[%- end%]
-	Notice string
 [%- end%]
 }
 
@@ -56,10 +50,5 @@ type FormResponse struct {
 [%- if and .HTML .References%]
 	Options Options `json:"options"`
 [%- end%]
-}
-
-type MissingResponse struct {
-	Status  int    `json:"status"`
-	Message string `json:"message"`
 }
 [%- end%]

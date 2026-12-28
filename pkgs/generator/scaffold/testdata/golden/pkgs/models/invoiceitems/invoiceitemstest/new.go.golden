@@ -1,0 +1,53 @@
+package invoiceitemstest
+
+import (
+	"time"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/invoiceitems"
+)
+
+func New() invoiceitems.InvoiceItem {
+	return invoiceitems.InvoiceItem{
+		Title:      "Sample title",
+		Body:       new("Sample body"),
+		Quantity:   int(3),
+		Small:      int32(3),
+		Big:        int64(3),
+		Rate:       2.5,
+		Price:      datatest.Decimal("12.50"),
+		Discount:   new(datatest.Decimal("12.50")),
+		Active:     true,
+		IssuedAt:   time.Date(2024, time.February, 29, 12, 30, 0, 0, time.UTC),
+		DueAt:      new(time.Date(2024, time.February, 29, 12, 30, 0, 0, time.UTC)),
+		Token:      data.ID("65a000000000000000000001"),
+		Extra:      map[string]any{"sample": "Sample extra"},
+		Payload:    "Sample payload",
+		CompanyID:  data.ID("65a000000000000000000001"),
+		ParentID:   new(data.ID("65a000000000000000000001")),
+		Tags:       []string{"Sample tags"},
+		Scores:     []int{int(3)},
+		WatcherIDs: []data.ID{data.ID("65a000000000000000000001")},
+		Address: invoiceitems.InvoiceItemAddress{
+			Street: "Sample street",
+			Zip:    new("Sample zip"),
+			Geo: invoiceitems.InvoiceItemAddressGeo{
+				Lat: 2.5,
+				Lng: 2.5,
+			},
+		},
+		Billing: &invoiceitems.InvoiceItemBilling{
+			Name: "Sample name",
+		},
+		Lines: []invoiceitems.InvoiceItemLine{{
+			ProductID: data.ID("65a000000000000000000001"),
+			Qty:       int(3),
+		}},
+		Comments: []invoiceitems.InvoiceItemComment{{
+			AuthorID: data.ID("65a000000000000000000001"),
+			At:       time.Date(2024, time.February, 29, 12, 30, 0, 0, time.UTC),
+		}},
+	}
+}

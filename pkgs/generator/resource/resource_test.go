@@ -63,7 +63,7 @@ func TestNewResource(t *testing.T) {
 		"handlers/user/new.go", "handlers/user/types.go",
 		"routers/user/new.go", "routers/user/routes.go", "routers/user/types.go",
 		"views/user/html.templ", "views/user/types.go", "views/user/xml.go",
-		"handlers/user/list_users.go", "handlers/user/get_user.go",
+		"handlers/user/list_users.go", "handlers/user/list_users_test.go", "handlers/user/get_user.go", "handlers/user/get_user_test.go",
 	}
 	if !slices.Equal(report.Created, want) || len(plan.RouteLines) != 0 {
 		t.Errorf("created %v, routes %v", report.Created, plan.RouteLines)
@@ -83,8 +83,11 @@ func TestExistingResourceKeepsHandWrittenCode(t *testing.T) {
 	if !slices.Equal(plan.RouteLines, []string{`app.Post("/users/:id/archive", router.handlers.User.Archive)`}) {
 		t.Errorf("routes %v", plan.RouteLines)
 	}
-	if !slices.Equal(report.Skipped, []string{"handlers/user/get_user.go"}) || slices.Contains(report.Updated, "routers/user/routes.go") {
+	if !slices.Equal(report.Skipped, []string{"handlers/user/get_user.go", "handlers/user/get_user_test.go"}) || slices.Contains(report.Updated, "routers/user/routes.go") {
 		t.Errorf("report %+v", report)
+	}
+	if !slices.Equal(plan.Unlisted, []string{"fiber.MIMEApplicationXML, fiber.MIMETextXML"}) {
+		t.Errorf("formats to add %v", plan.Unlisted)
 	}
 	requireText(t, root, "handlers/user/new.go", "prepare()", "GetUser: getUser(deps),", "archive(deps),")
 	requireText(t, root, "handlers/user/types.go", "GetUser fiber.Handler", "Archive fiber.Handler")
@@ -125,7 +128,7 @@ func TestSkippingViewsAndRoutes(t *testing.T) {
 	request := newRequest(t, root, nil, "get_user")
 	request.SkipRoutes = true
 	plan, report := apply(t, request)
-	if !slices.Equal(report.Created, []string{"handlers/user/new.go", "handlers/user/types.go", "handlers/user/get_user.go"}) {
+	if !slices.Equal(report.Created, []string{"handlers/user/new.go", "handlers/user/types.go", "handlers/user/get_user.go", "handlers/user/get_user_test.go"}) {
 		t.Errorf("created %v", report.Created)
 	}
 	if len(plan.RouteLines) != 1 {

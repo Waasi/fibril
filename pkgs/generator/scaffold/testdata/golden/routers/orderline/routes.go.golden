@@ -1,8 +1,12 @@
 package orderline
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+)
 
 func (router OrderLineRouter) Register(app fiber.Router) {
+	app.Use("/order_lines", conventions.Negotiate(fiber.MIMETextHTML, fiber.MIMEApplicationJSON))
 	app.Get("/order_lines", router.handlers.OrderLine.ListOrderLines)
 	app.Get("/order_lines/new", router.handlers.OrderLine.NewOrderLine)
 	app.Post("/order_lines", router.handlers.OrderLine.CreateOrderLine)

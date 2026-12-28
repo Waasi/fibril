@@ -22,7 +22,7 @@ func [%.List.Function%](deps types.Deps) fiber.Handler {
 			return err
 		}
 [%- end%]
-		content := views.IndexData{Page: page[%if .HTML%][%if .References%], Names: names[%end%], Notice: conventions.Notice(ctx)[%end%]}
+		content := views.IndexData{Page: page[%if and .HTML .References%], Names: names[%end%]}
 		return conventions.Render(ctx,
 [%- range .Formats%]
 			conventions.[%.Suffix%](views.Index[%.Suffix%](content)),

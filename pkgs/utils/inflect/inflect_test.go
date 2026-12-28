@@ -74,3 +74,13 @@ func TestLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestMentionsMatchesWholeWords(t *testing.T) {
+	for name, want := range map[string]bool{
+		"TestGetUser": true, "TestGetUserAsJSON": true, "TestGetUser_missing": true, "TestGetUsers": false, "TestGetUsersThenGetUser": true, "TestShow": false, "": false,
+	} {
+		if got := Mentions(name, "GetUser"); got != want {
+			t.Errorf("%s: got %t", name, got)
+		}
+	}
+}

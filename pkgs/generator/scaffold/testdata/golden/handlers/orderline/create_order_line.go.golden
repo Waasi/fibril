@@ -3,7 +3,6 @@ package orderline
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
-	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/forms"
 
 	"demo/pkgs/models/orderlines"
@@ -13,26 +12,17 @@ import (
 
 func createOrderLine(deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
-		if err := conventions.CheckAccept(ctx, fiber.MIMETextHTML, fiber.MIMEApplicationJSON); err != nil {
-			return err
-		}
-		document, state, err := forms.Parse(ctx.Get(fiber.HeaderContentType), ctx.Body(), orderlines.OrderLine{})
-		if err != nil {
-			return fiber.NewError(fiber.StatusBadRequest, err.Error())
-		}
-		if !state.IsValid() {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
-		}
-		created, err := deps.Models.OrderLines().Create(ctx.Context(), document)
-		if invalid, ok := data.FieldErrorsOf(err); ok {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(invalid))
-		}
-		if err != nil {
-			return err
-		}
-		return conventions.Render(ctx.Status(fiber.StatusCreated),
-			conventions.Redirect("/order_lines/"+created.ID.String(), "Order line created."),
-			conventions.JSON(views.ShowJSON(views.ShowData{Document: created})),
-		)
+		return forms.Submit(ctx.Context(), forms.Submission[orderlines.OrderLine]{
+			ContentType: ctx.Get(fiber.HeaderContentType),
+			Body:        ctx.Body(),
+			Save:        deps.Models.OrderLines().Create,
+			Invalid:     renderInvalid(ctx, deps),
+			Saved: func(created orderlines.OrderLine) error {
+				return conventions.Render(ctx.Status(fiber.StatusCreated),
+					conventions.Redirect("/order_lines/"+created.ID.String(), "Order line created."),
+					conventions.JSON(views.ShowJSON(views.ShowData{Document: created})),
+				)
+			},
+		})
 	}
 }

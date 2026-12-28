@@ -1,0 +1,61 @@
+package invoiceitems_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/invoiceitems"
+	"demo/pkgs/models/invoiceitems/invoiceitemstest"
+)
+
+func TestInvoiceItemAcceptsValidFields(t *testing.T) {
+	datatest.Seed(t, datatest.NewStore[invoiceitems.InvoiceItem](), invoiceitemstest.New())
+}
+
+func TestInvoiceItemRequiresFields(t *testing.T) {
+	for field, empty := range map[string]func(document *invoiceitems.InvoiceItem){
+		"title":          func(document *invoiceitems.InvoiceItem) { document.Title = "" },
+		"quantity":       func(document *invoiceitems.InvoiceItem) { document.Quantity = 0 },
+		"price":          func(document *invoiceitems.InvoiceItem) { document.Price = data.Decimal{} },
+		"issuedAt":       func(document *invoiceitems.InvoiceItem) { document.IssuedAt = time.Time{} },
+		"companyId":      func(document *invoiceitems.InvoiceItem) { document.CompanyID = "" },
+		"scores":         func(document *invoiceitems.InvoiceItem) { document.Scores = nil },
+		"address.street": func(document *invoiceitems.InvoiceItem) { document.Address.Street = "" },
+		"billing.name":   func(document *invoiceitems.InvoiceItem) { document.Billing.Name = "" },
+		"lines":          func(document *invoiceitems.InvoiceItem) { document.Lines = nil },
+		"lines[0].qty":   func(document *invoiceitems.InvoiceItem) { document.Lines[0].Qty = 0 },
+	} {
+		expectProblem(t, field, empty)
+	}
+}
+
+func TestInvoiceItemRejectsInvalidValues(t *testing.T) {
+	for field, spoil := range map[string]func(document *invoiceitems.InvoiceItem){
+		"price": func(document *invoiceitems.InvoiceItem) { document.Price = datatest.Decimal(strings.Repeat("9", 40)) },
+		"discount": func(document *invoiceitems.InvoiceItem) {
+			document.Discount = new(datatest.Decimal(strings.Repeat("9", 40)))
+		},
+		"token":                func(document *invoiceitems.InvoiceItem) { document.Token = data.ID("nope") },
+		"companyId":            func(document *invoiceitems.InvoiceItem) { document.CompanyID = data.ID("nope") },
+		"parentId":             func(document *invoiceitems.InvoiceItem) { document.ParentID = new(data.ID("nope")) },
+		"watcherIds[0]":        func(document *invoiceitems.InvoiceItem) { document.WatcherIDs = []data.ID{data.ID("nope")} },
+		"lines[0].productId":   func(document *invoiceitems.InvoiceItem) { document.Lines[0].ProductID = data.ID("nope") },
+		"comments[0].authorId": func(document *invoiceitems.InvoiceItem) { document.Comments[0].AuthorID = data.ID("nope") },
+	} {
+		expectProblem(t, field, spoil)
+	}
+}
+
+func expectProblem(t *testing.T, field string, change func(document *invoiceitems.InvoiceItem)) {
+	t.Helper()
+	document := invoiceitemstest.New()
+	change(&document)
+	_, err := datatest.NewStore[invoiceitems.InvoiceItem]().Create(t.Context(), document)
+	if errors, _ := data.FieldErrorsOf(err); errors[field] == "" {
+		t.Errorf("%s: got %v", field, err)
+	}
+}

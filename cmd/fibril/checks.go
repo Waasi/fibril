@@ -60,6 +60,7 @@ func findRequirements() (toolchain.Requirements, error) {
 	}
 	if found.Config.Database == models.Mongo {
 		requirements.Database = reachDatabase
+		requirements.Compose = isFile(found.Root, "compose.yaml")
 	}
 	return requirements, nil
 }

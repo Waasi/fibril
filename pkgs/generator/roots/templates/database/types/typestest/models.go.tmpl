@@ -1,0 +1,48 @@
+package typestest
+[%- if .Models%]
+
+import (
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+[% range .Models%]
+	"[%$.Module%]/pkgs/models/[%.Package%]"
+[%- end%]
+)
+[%- end%]
+
+type Models struct {
+[%- range .Models%]
+	[%.Package%] [%if .HasInterface%][%.FakeStore%][%else%]data.Store[[%.Package%].[%.Type%]][%end%]
+[%- end%]
+}
+[%- range .Models%]
+[%- if .HasInterface%]
+
+type [%.FakeStore%] struct {
+	data.Store[[%.Package%].[%.Type%]]
+	[%.FakeStore%]Queries
+}
+
+type [%.FakeStore%]Queries struct {
+	[%.Package%].Store
+}
+[%- end%]
+[%- end%]
+
+func NewModels() Models {
+	return Models{
+[%- range .Models%]
+[%- if .HasInterface%]
+		[%.Package%]: [%.FakeStore%]{Store: datatest.NewStore[[%.Package%].[%.Type%]]()},
+[%- else%]
+		[%.Package%]: datatest.NewStore[[%.Package%].[%.Type%]](),
+[%- end%]
+[%- end%]
+	}
+}
+[%- range .Models%]
+
+func (models Models) [%.Plural%]() [%.Interface%] {
+	return models.[%.Package%]
+}
+[%- end%]

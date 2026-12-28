@@ -1,8 +1,6 @@
 package orderline
 
 import (
-	"net/http"
-
 	"github.com/waasi/fibril/pkgs/data"
 
 	"demo/pkgs/models/orderlines"
@@ -18,8 +16,4 @@ func ShowJSON(content ShowData) orderlines.OrderLine {
 
 func FormJSON(content FormData) FormResponse {
 	return FormResponse{Document: content.Document, Errors: content.State.Errors(), Options: content.Options}
-}
-
-func MissingJSON() MissingResponse {
-	return MissingResponse{Status: http.StatusNotFound, Message: "Order line not found"}
 }

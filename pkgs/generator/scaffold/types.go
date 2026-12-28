@@ -10,8 +10,19 @@ type Project struct {
 	Module        string
 	Formats       []models.Format
 	Database      models.Database
+	Compose       bool
 	FibrilVersion string
 	FibrilSource  string
+}
+
+type Support struct {
+	Name        string
+	Module      string
+	Formats     []models.Format
+	Mongo       bool
+	CrossOrigin bool
+	Components  bool
+	Pinger      bool
 }
 
 type Resource struct {
@@ -80,6 +91,16 @@ type crudField struct {
 	isOptional bool
 }
 
+type change struct {
+	Field     string
+	Statement string
+}
+
+type changedField struct {
+	Name  string
+	Label string
+}
+
 type formatValues struct {
 	Formats []models.Format
 }
@@ -96,6 +117,7 @@ type projectValues struct {
 	TemplVersion    string
 	MongoVersion    string
 	Mongo           bool
+	Compose         bool
 	DatabaseName    string
 }
 
@@ -105,6 +127,7 @@ type resourceValues struct {
 	Name    string
 	Package string
 	Type    string
+	Path    string
 	Actions []Action
 }
 

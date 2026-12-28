@@ -23,14 +23,27 @@ func (project Project) Files() ([]models.File, error) {
 		TemplVersion:    TemplVersion,
 		MongoVersion:    MongoVersion,
 		Mongo:           project.Database == models.Mongo,
+		Compose:         project.Compose,
 		DatabaseName:    databaseName(project.Name),
 	}
 	files, err := render("templates/project", values)
-	if err != nil || !values.Mongo {
-		return withFormats(files, project.Formats), err
+	if err != nil {
+		return nil, err
+	}
+	support := Support{Name: project.Name, Module: project.Module, Formats: project.Formats, Mongo: values.Mongo, CrossOrigin: values.Mongo, Components: values.Mongo && values.HTML(), Pinger: true}
+	shared, err := support.Files()
+	if err != nil {
+		return nil, err
+	}
+	files = append(files, shared...)
+	if !values.Mongo {
+		return withFormats(files, project.Formats), nil
 	}
 	files = slices.DeleteFunc(files, func(file models.File) bool { return strings.HasPrefix(file.Path, "pkgs/heartbeat/") })
 	added, err := render("templates/mongo", values)
+	if !values.Compose {
+		added = slices.DeleteFunc(added, func(file models.File) bool { return file.Path == "compose.yaml" })
+	}
 	files = withFormats(append(files, added...), project.Formats)
 	if err != nil || !values.HTML() {
 		return files, err
@@ -43,8 +56,30 @@ func (project Project) ComponentFiles() ([]models.File, error) {
 	return render("templates/components", project)
 }
 
+func (support Support) Files() ([]models.File, error) {
+	files, err := render("templates/support", support)
+	return withFormats(files, support.Formats), err
+}
+
+func (support Support) HTML() bool {
+	return formatValues{support.Formats}.HTML()
+}
+
+func (support Support) JSON() bool {
+	return formatValues{support.Formats}.JSON()
+}
+
+func (support Support) XML() bool {
+	return formatValues{support.Formats}.XML()
+}
+
 func (model Model) Files() ([]models.File, error) {
-	return render("templates/model", model)
+	files, err := render("templates/model", model)
+	if err != nil {
+		return nil, err
+	}
+	sample, err := model.SampleFiles()
+	return append(files, sample...), err
 }
 
 func (migration Migration) Files() ([]models.File, error) {
@@ -75,6 +110,7 @@ func (resource Resource) values() resourceValues {
 		Name:         resource.Resource.Name(),
 		Package:      resource.Resource.Package(),
 		Type:         resource.Resource.Type(),
+		Path:         "/" + resource.Resource.Collection(),
 		Actions:      resource.Actions,
 	}
 }
@@ -98,6 +134,18 @@ func (values formatValues) HTML() bool {
 
 func (values formatValues) JSON() bool {
 	return slices.Contains(values.Formats, models.JSON)
+}
+
+func MediaTypes(format models.Format) string {
+	return mediaTypes[format]
+}
+
+func (values formatValues) MediaTypes() string {
+	var names []string
+	for _, format := range values.Formats {
+		names = append(names, mediaTypes[format])
+	}
+	return strings.Join(names, ", ")
 }
 
 func (values formatValues) XML() bool {
@@ -134,6 +182,6 @@ func isWanted(filename string, formats []models.Format) bool {
 		return len(formats) > 0
 	}
 	return slices.ContainsFunc(formats, func(format models.Format) bool {
-		return format.ViewFilename() == filename
+		return format.ViewFilename() == filename || string(format)+"_test.go" == filename
 	})
 }

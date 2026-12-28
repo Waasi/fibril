@@ -1,0 +1,24 @@
+package orderline_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"demo/pkgs/models/orderlines/orderlinestest"
+	"demo/routers"
+	"demo/types/typestest"
+)
+
+func TestEditOrderLine(t *testing.T) {
+	deps := typestest.NewDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	saved := datatest.Seed(t, deps.Models.OrderLines(), orderlinestest.New())[0]
+	path := "/order_lines/" + saved.ID.String() + "/edit"
+	app.Get(path, conventionstest.HTML).Expect(200).Shows("Save order line").Keeps(forms.Fill(saved).Form())
+	app.Get(path, conventionstest.JSON).Expect(200).Shows(saved.ID.String())
+	app.Get(path, "image/png").Expect(406)
+	app.Get("/order_lines/nope/edit", conventionstest.HTML).Expect(404)
+}

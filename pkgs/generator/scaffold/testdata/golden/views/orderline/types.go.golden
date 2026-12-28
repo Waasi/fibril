@@ -8,15 +8,13 @@ import (
 )
 
 type IndexData struct {
-	Page   data.Page[orderlines.OrderLine]
-	Names  Names
-	Notice string
+	Page  data.Page[orderlines.OrderLine]
+	Names Names
 }
 
 type ShowData struct {
 	Document orderlines.OrderLine
 	Names    Names
-	Notice   string
 }
 
 type FormData struct {
@@ -39,9 +37,4 @@ type FormResponse struct {
 	Document orderlines.OrderLine `json:"document"`
 	Errors   data.FieldErrors     `json:"errors"`
 	Options  Options              `json:"options"`
-}
-
-type MissingResponse struct {
-	Status  int    `json:"status"`
-	Message string `json:"message"`
 }

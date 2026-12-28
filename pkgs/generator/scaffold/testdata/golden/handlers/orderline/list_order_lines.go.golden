@@ -20,7 +20,7 @@ func listOrderLines(deps types.Deps) fiber.Handler {
 		if err != nil {
 			return err
 		}
-		content := views.IndexData{Page: page, Names: names, Notice: conventions.Notice(ctx)}
+		content := views.IndexData{Page: page, Names: names}
 		return conventions.Render(ctx,
 			conventions.HTML(views.IndexHTML(content)),
 			conventions.JSON(views.IndexJSON(content)),

@@ -3,7 +3,6 @@ package [%.Package%]
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
-	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/forms"
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
@@ -15,30 +14,21 @@ import (
 
 func [%.Create.Function%](deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
-		if err := conventions.CheckAccept(ctx, [%.MediaTypes%]); err != nil {
-			return err
-		}
-		document, state, err := forms.Parse(ctx.Get(fiber.HeaderContentType), ctx.Body(), [%.Document%]{})
-		if err != nil {
-			return fiber.NewError(fiber.StatusBadRequest, err.Error())
-		}
-		if !state.IsValid() {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
-		}
-		created, err := deps.Models.[%.Model.Plural%]().Create(ctx.Context(), document)
-		if invalid, ok := data.FieldErrorsOf(err); ok {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(invalid))
-		}
-		if err != nil {
-			return err
-		}
-		return conventions.Render(ctx.Status(fiber.StatusCreated),
+		return forms.Submit(ctx.Context(), forms.Submission[[%.Document%]]{
+			ContentType: ctx.Get(fiber.HeaderContentType),
+			Body:        ctx.Body(),
+			Save:        deps.Models.[%.Model.Plural%]().Create,
+			Invalid:     renderInvalid(ctx, deps),
+			Saved: func(created [%.Document%]) error {
+				return conventions.Render(ctx.Status(fiber.StatusCreated),
 [%- if .HTML%]
-			conventions.Redirect("[%.Path%]/"+created.ID.String(), "[%.Title%] created."),
+					conventions.Redirect("[%.Path%]/"+created.ID.String(), "[%.Title%] created."),
 [%- end%]
 [%- if .JSON%]
-			conventions.JSON(views.ShowJSON(views.ShowData{Document: created})),
+					conventions.JSON(views.ShowJSON(views.ShowData{Document: created})),
 [%- end%]
-		)
+				)
+			},
+		})
 	}
 }

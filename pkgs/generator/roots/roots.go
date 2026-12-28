@@ -104,7 +104,7 @@ func DatabasePaths(database models.Database) []string {
 	if database == models.NoDatabase {
 		return nil
 	}
-	return []string{"pkgs/db/migrations/all.go", "pkgs/mongo/models.go", "types/models.go"}
+	return []string{"pkgs/db/migrations/all.go", "pkgs/mongo/models.go", "types/models.go", "types/typestest/models.go"}
 }
 
 func Paths(folders ...string) []string {

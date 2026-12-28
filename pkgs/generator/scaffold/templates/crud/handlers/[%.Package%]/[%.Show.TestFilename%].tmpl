@@ -1,0 +1,43 @@
+package [%.Package%]_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+[%- if .JSON%]
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+[%- end%]
+	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+func Test[%.Show.Field%](t *testing.T) {
+	deps := typestest.NewDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
+	path := "[%.Path%]/" + saved.ID.String()
+[%- if .HTML%]
+	app.Get(path, conventionstest.HTML).Expect(200).Shows([%.ShownTexts%])
+[%- end%]
+[%- if .JSON%]
+	var shown [%.Document%]
+	app.Get(path, conventionstest.JSON).Expect(200).Decode(&shown)
+	datatest.Same(t, shown, saved)
+[%- end%]
+	app.Get(path, "image/png").Expect(406)
+}
+
+func Test[%.Show.Field%]ThatDoesNotExist(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	for _, id := range []string{"65a0000000000000000000ff", "nope"} {
+[%- if .HTML%]
+		app.Get("[%.Path%]/"+id, conventionstest.HTML).Expect(404).Shows("not found")
+[%- end%]
+[%- if .JSON%]
+		app.Get("[%.Path%]/"+id, conventionstest.JSON).Expect(404).Shows(`"status":404`)
+[%- end%]
+	}
+}

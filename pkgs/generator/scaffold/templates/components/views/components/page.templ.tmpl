@@ -1,0 +1,24 @@
+package components
+
+import "github.com/waasi/fibril/pkgs/conventions/notices"
+
+templ Page(title string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="light dark"/>
+			<title>{ title } · [%.Name%]</title>
+			@styles()
+		</head>
+		<body>
+			<header class="site">[%.Name%]</header>
+			<main>
+				@Flash(notices.Of(ctx))
+				{ children... }
+			</main>
+			@script()
+		</body>
+	</html>
+}

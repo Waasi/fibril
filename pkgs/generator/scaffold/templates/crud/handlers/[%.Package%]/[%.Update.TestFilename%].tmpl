@@ -1,0 +1,53 @@
+[%- $required := .RequiredField -%]
+[%- $text := .TextField -%]
+package [%.Package%]_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+[%- if .HTML%]
+	"github.com/waasi/fibril/pkgs/data/forms"
+[%- end%]
+
+[%- if .JSON%]
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+[%- end%]
+	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+[%- if .HTML%]
+
+func Test[%.Update.Field%](t *testing.T) {
+	deps := typestest.NewDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
+	path := "[%.Path%]/" + saved.ID.String()
+	form := forms.Fill(saved).Form()
+[%- if $text%]
+	form.Set("[%$text.Name%]", "Changed")
+[%- end%]
+	app.Follow(app.SubmitForm(path, form).Expect(303)).Expect(200).Shows("[%.Title%] saved."[%if $text%], "Changed"[%end%])
+	app.SubmitForm("[%.Path%]/65a0000000000000000000ff", form).Expect(404)
+[%- if $required%]
+	form.Set("[%$required.Name%]", "")
+	app.SubmitForm(path, form).Expect(422).Shows("[%$required.Label%] is required").Keeps(form)
+[%- end%]
+}
+[%- end%]
+[%- if .JSON%]
+
+func Test[%.Update.Field%]AsJSON(t *testing.T) {
+	deps := typestest.NewDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
+	path := "[%.Path%]/" + saved.ID.String()
+	var updated [%.Document%]
+	app.SendJSON("PUT", path, saved).Expect(200).Decode(&updated)
+	updated.UpdatedAt = saved.UpdatedAt
+	datatest.Same(t, updated, saved)
+	app.SendJSON("PUT", "[%.Path%]/65a0000000000000000000ff", saved).Expect(404)
+}
+[%- end%]

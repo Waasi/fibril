@@ -36,7 +36,7 @@ func TestGeneratedModelsMatchTheGoldenFiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(files) != 2 {
+		if len(files) != 5 {
 			t.Errorf("%s: %d files", name, len(files))
 		}
 		compare(t, files)
@@ -77,7 +77,7 @@ func crudFor(t *testing.T, formats ...models.Format) []models.File {
 
 func TestGeneratedResourcesMatchTheGoldenFiles(t *testing.T) {
 	files := crudFor(t, models.HTML, models.JSON)
-	if len(files) != 17 {
+	if len(files) != 26 {
 		t.Errorf("%d files", len(files))
 	}
 	compare(t, files)
@@ -86,7 +86,7 @@ func TestGeneratedResourcesMatchTheGoldenFiles(t *testing.T) {
 func TestResourcesWithoutHTMLHaveNoPages(t *testing.T) {
 	for _, file := range crudFor(t, models.JSON) {
 		content := string(file.Content)
-		for _, unwanted := range []string{"templ", "Redirect", "new_", "edit_", "Names", "Options", "/new\"", "Notice"} {
+		for _, unwanted := range []string{"templ", "Redirect", "new_", "edit_", "Names", "Options", "/new\"", "Notice", "CheckAccept", "renderMissing"} {
 			if strings.Contains(content, unwanted) || strings.Contains(file.Path, unwanted) {
 				t.Errorf("%s mentions %s", file.Path, unwanted)
 			}

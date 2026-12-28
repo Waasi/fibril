@@ -1,26 +1,5 @@
 package components
 
-templ Layout(title, notice string) {
-	<!DOCTYPE html>
-	<html lang="en">
-		<head>
-			<meta charset="utf-8"/>
-			<meta name="viewport" content="width=device-width, initial-scale=1"/>
-			<meta name="color-scheme" content="light dark"/>
-			<title>{ title } · [%.Name%]</title>
-			@styles()
-		</head>
-		<body>
-			<header class="site">[%.Name%]</header>
-			<main>
-				@Flash(notice)
-				{ children... }
-			</main>
-			@script()
-		</body>
-	</html>
-}
-
 templ Flash(notice string) {
 	if notice != "" {
 		<p class="flash" role="status">{ notice }</p>

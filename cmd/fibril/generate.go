@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -21,6 +22,7 @@ type handlerOptions struct {
 	route      string
 	skipViews  bool
 	skipRoutes bool
+	skipTests  bool
 }
 
 func newGenerateCommand(shared *engine.Options) *cobra.Command {
@@ -39,6 +41,7 @@ func newGenerateCommand(shared *engine.Options) *cobra.Command {
 	handler.Flags().StringVar(&options.route, "route", "", "route of a single action, such as \"GET /users/search\"")
 	handler.Flags().BoolVar(&options.skipViews, "skip-views", false, "don't create views")
 	handler.Flags().BoolVar(&options.skipRoutes, "skip-routes", false, "don't create a router")
+	handler.Flags().BoolVar(&options.skipTests, "skip-tests", false, skipTestsHelp)
 	group.AddCommand(handler, newGenerateModelCommand(shared), newGenerateResourceCommand(shared), newGenerateMigrationCommand(shared))
 	return group
 }
@@ -46,6 +49,9 @@ func newGenerateCommand(shared *engine.Options) *cobra.Command {
 func generateHandler(command *cobra.Command, name string, actions []string, options handlerOptions) error {
 	found, err := project.Find(".")
 	if err != nil {
+		return err
+	}
+	if err := found.CheckVersion(currentVersion()); err != nil {
 		return err
 	}
 	request, err := describeRequest(found, name, actions, options)
@@ -56,14 +62,18 @@ func generateHandler(command *cobra.Command, name string, actions []string, opti
 	if err != nil {
 		return err
 	}
-	report, err := writeGenerated(command, found.Root, plan.Files, *options.Options)
+	files, err := withSupport(found, plan.Files, options.skipTests)
+	if err != nil {
+		return err
+	}
+	report, err := writeGenerated(command, found.Root, files, *options.Options)
 	if err != nil {
 		return err
 	}
 	report.Updated = append(report.Updated, changedRoots(plan.Files, report.Created)...)
 	printReport(command, report, options.DryRun)
 	printRouteLines(command, plan)
-	return nil
+	return printAppHint(command, found.Root, report)
 }
 
 func writeGenerated(command *cobra.Command, root string, files []models.File, options engine.Options) (models.Report, error) {
@@ -153,6 +163,9 @@ func regenerate(command *cobra.Command, root string) error {
 }
 
 func printRouteLines(command *cobra.Command, plan resource.Plan) {
+	if len(plan.Unlisted) > 0 {
+		printLine(command, "\nAdd to conventions.Negotiate in "+plan.RoutesFile+": "+strings.Join(plan.Unlisted, ", "))
+	}
 	if len(plan.RouteLines) == 0 {
 		return
 	}

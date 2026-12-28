@@ -1,0 +1,14 @@
+package notes_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/notes"
+	"demo/pkgs/models/notes/notestest"
+)
+
+func TestNoteAcceptsValidFields(t *testing.T) {
+	datatest.Seed(t, datatest.NewStore[notes.Note](), notestest.New())
+}

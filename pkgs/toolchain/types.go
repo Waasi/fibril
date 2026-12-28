@@ -19,6 +19,7 @@ type Requirements struct {
 	Templ     bool
 	Tools     []string
 	Database  func(ctx context.Context) error
+	Compose   bool
 }
 
 type Check struct {

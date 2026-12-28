@@ -1,13 +1,14 @@
 package [%.Package%]
 
 import (
-	"errors"
+	"context"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/forms"
 
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 	"[%.Module%]/types"
 [%- if .JSON%]
 	views "[%.Module%]/views/[%.Package%]"
@@ -16,40 +17,28 @@ import (
 
 func [%.Update.Function%](deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
-		if err := conventions.CheckAccept(ctx, [%.MediaTypes%]); err != nil {
-			return err
-		}
 		current, err := deps.Models.[%.Model.Plural%]().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
-		if errors.Is(err, data.ErrNotFound) {
-			return renderMissing(ctx)
-		}
 		if err != nil {
 			return err
 		}
-		document, state, err := forms.Parse(ctx.Get(fiber.HeaderContentType), ctx.Body(), current)
-		if err != nil {
-			return fiber.NewError(fiber.StatusBadRequest, err.Error())
-		}
-		if !state.IsValid() {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
-		}
-		updated, err := deps.Models.[%.Model.Plural%]().UpdateByID(ctx.Context(), current.ID, document)
-		if invalid, ok := data.FieldErrorsOf(err); ok {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(invalid))
-		}
-		if errors.Is(err, data.ErrNotFound) {
-			return renderMissing(ctx)
-		}
-		if err != nil {
-			return err
-		}
-		return conventions.Render(ctx,
+		return forms.Submit(ctx.Context(), forms.Submission[[%.Document%]]{
+			ContentType: ctx.Get(fiber.HeaderContentType),
+			Body:        ctx.Body(),
+			Document:    current,
+			Save: func(ctx context.Context, changed [%.Document%]) ([%.Document%], error) {
+				return deps.Models.[%.Model.Plural%]().UpdateByID(ctx, current.ID, changed)
+			},
+			Invalid: renderInvalid(ctx, deps),
+			Saved: func(updated [%.Document%]) error {
+				return conventions.Render(ctx,
 [%- if .HTML%]
-			conventions.Redirect("[%.Path%]/"+updated.ID.String(), "[%.Title%] saved."),
+					conventions.Redirect("[%.Path%]/"+updated.ID.String(), "[%.Title%] saved."),
 [%- end%]
 [%- if .JSON%]
-			conventions.JSON(views.ShowJSON(views.ShowData{Document: updated})),
+					conventions.JSON(views.ShowJSON(views.ShowData{Document: updated})),
 [%- end%]
-		)
+				)
+			},
+		})
 	}
 }

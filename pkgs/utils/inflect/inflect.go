@@ -203,3 +203,16 @@ func invert(source map[string]string) map[string]string {
 	}
 	return inverted
 }
+
+func Mentions(name, wanted string) bool {
+	for {
+		_, rest, found := strings.Cut(name, wanted)
+		if !found {
+			return false
+		}
+		if next := strings.IndexFunc(rest, unicode.IsLower); next != 0 {
+			return true
+		}
+		name = rest
+	}
+}

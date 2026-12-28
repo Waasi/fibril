@@ -23,11 +23,17 @@ type Model struct {
 	Label        string
 	LabelKey     string
 	HasInterface bool
+	Finders      []string
 }
 
 type declaration struct {
 	file     *ast.File
 	typeSpec *ast.TypeSpec
+}
+
+type finderValues struct {
+	Model
+	Finder string
 }
 
 type databaseValues struct {

@@ -22,9 +22,8 @@ func renderForm(ctx fiber.Ctx, deps types.Deps, document orderlines.OrderLine, s
 	)
 }
 
-func renderMissing(ctx fiber.Ctx) error {
-	return conventions.Render(ctx.Status(fiber.StatusNotFound),
-		conventions.HTML(views.MissingHTML()),
-		conventions.JSON(views.MissingJSON()),
-	)
+func renderInvalid(ctx fiber.Ctx, deps types.Deps) func(orderlines.OrderLine, forms.State) error {
+	return func(document orderlines.OrderLine, state forms.State) error {
+		return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
+	}
 }

@@ -1,0 +1,39 @@
+package mongo_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/data/mongo/mongotest"
+
+	"[%.Module%]/pkgs/models/[%.Package%]/[%.Package%]test"
+	stores "[%.Module%]/pkgs/mongo"
+)
+
+func Test[%.Name%]StoreSavesAndDeletes(t *testing.T) {
+	store := stores.New[%.Name%]Store(mongotest.Database(t))
+	created := datatest.Seed(t, store, [%.Package%]test.New())[0]
+	found, err := store.FindByID(t.Context(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	datatest.Same(t, found, created)
+	if err := store.DeleteByID(t.Context(), created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.FindByID(t.Context(), created.ID); !errors.Is(err, data.ErrNotFound) {
+		t.Errorf("after deleting it: %v", err)
+	}
+}
+[%- if .Indexes%]
+
+func Test[%.Name%]StoreIndexesReferences(t *testing.T) {
+	store := stores.New[%.Name%]Store(mongotest.Database(t))
+	if err := store.CreateIndexes(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mongotest.ExpectIndexes(t, store.Collection()[%range .Indexes%], "[%.%]"[%end%])
+}
+[%- end%]

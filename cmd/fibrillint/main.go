@@ -10,6 +10,7 @@ import (
 	"github.com/waasi/fibril/pkgs/analyzers/pureviews"
 	"github.com/waasi/fibril/pkgs/analyzers/routed"
 	"github.com/waasi/fibril/pkgs/analyzers/routershape"
+	"github.com/waasi/fibril/pkgs/analyzers/tested"
 	"github.com/waasi/fibril/pkgs/analyzers/values"
 	"github.com/waasi/fibril/pkgs/analyzers/viewformats"
 )
@@ -23,6 +24,7 @@ func main() {
 		pureviews.Analyzer,
 		routed.Analyzer,
 		routershape.Analyzer,
+		tested.Analyzer,
 		values.Analyzer,
 		viewformats.Analyzer,
 	)

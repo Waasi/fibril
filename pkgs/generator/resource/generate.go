@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -41,7 +42,25 @@ func (request Request) Plan() (Plan, error) {
 			plan.RouteLines = append(plan.RouteLines, action.RouteLine())
 		}
 	}
-	return plan, nil
+	plan.Unlisted, err = request.unlistedFormats(len(added) > 0)
+	return plan, err
+}
+
+func (request Request) unlistedFormats(hasAdded bool) ([]string, error) {
+	routes, err := os.ReadFile(filepath.Join(request.Root, request.path("routers", "routes.go")))
+	if errors.Is(err, fs.ErrNotExist) || !hasAdded {
+		return nil, nil
+	}
+	if err != nil || !bytes.Contains(routes, []byte("conventions.Negotiate(")) {
+		return nil, err
+	}
+	var unlisted []string
+	for _, format := range request.Formats {
+		if names := scaffold.MediaTypes(format); !bytes.Contains(routes, []byte(names)) {
+			unlisted = append(unlisted, names)
+		}
+	}
+	return unlisted, nil
 }
 
 func (request Request) scaffold(actions []models.Action) scaffold.Resource {

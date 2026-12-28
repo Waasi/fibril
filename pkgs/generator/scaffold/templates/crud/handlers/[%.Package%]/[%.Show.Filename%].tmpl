@@ -1,8 +1,6 @@
 package [%.Package%]
 
 import (
-	"errors"
-
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data"
@@ -14,9 +12,6 @@ import (
 func [%.Show.Function%](deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
 		document, err := deps.Models.[%.Model.Plural%]().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
-		if errors.Is(err, data.ErrNotFound) {
-			return renderMissing(ctx)
-		}
 		if err != nil {
 			return err
 		}
@@ -26,7 +21,7 @@ func [%.Show.Function%](deps types.Deps) fiber.Handler {
 			return err
 		}
 [%- end%]
-		content := views.ShowData{Document: document[%if .HTML%][%if .References%], Names: names[%end%], Notice: conventions.Notice(ctx)[%end%]}
+		content := views.ShowData{Document: document[%if and .HTML .References%], Names: names[%end%]}
 		return conventions.Render(ctx,
 [%- range .Formats%]
 			conventions.[%.Suffix%](views.Show[%.Suffix%](content)),

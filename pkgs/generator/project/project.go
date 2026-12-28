@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"golang.org/x/mod/modfile"
+	"golang.org/x/mod/semver"
 
 	"github.com/waasi/fibril/pkgs/models"
 )
@@ -47,6 +48,14 @@ func (project Project) ParseResource(name string) (models.Resource, error) {
 		return models.ParseResource(name)
 	}
 	return models.ParseModelResource(name)
+}
+
+func (project Project) CheckVersion(current string) error {
+	version := project.FibrilVersion
+	if version == "" || semver.Compare(version, oldestSupported) >= 0 || semver.Compare(version, current) >= 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: it has %s. Run go get %s@%s && go mod tidy, then run this again", ErrOldFibril, version, modulePath, semver.Canonical(current))
 }
 
 func ConfigFile(config models.Config) (models.File, error) {
@@ -90,8 +99,23 @@ func (project *Project) loadModule() error {
 	if file.Go != nil {
 		project.GoVersion = file.Go.Version
 	}
+	project.FibrilVersion = fibrilVersion(file)
 	for _, tool := range file.Tool {
 		project.Tools = append(project.Tools, tool.Path)
 	}
 	return nil
+}
+
+func fibrilVersion(file *modfile.File) string {
+	for _, replaced := range file.Replace {
+		if replaced.Old.Path == modulePath {
+			return ""
+		}
+	}
+	for _, required := range file.Require {
+		if required.Mod.Path == modulePath {
+			return required.Mod.Version
+		}
+	}
+	return ""
 }

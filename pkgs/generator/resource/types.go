@@ -16,6 +16,7 @@ type Plan struct {
 	Files      []models.File
 	RouteLines []string
 	RoutesFile string
+	Unlisted   []string
 }
 
 type Removal struct {

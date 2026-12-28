@@ -16,7 +16,8 @@ Generate code with fibril instead of creating or copying handler, view and route
 - To change stored data, run `fibril g migration <name>`, fill in `Up` and `Down`, then run `fibril db:migrate`. Remove `Down` if the change can't be undone.
 - Check migrations with `fibril db:status`. Undo the last one with `fibril db:rollback`.
 [%- end%]
+- These commands also write tests. Extend them for what you change. If `make lint` says an action has no test, run the command it prints.
 - Check routes with `fibril routes --json`.
 - If a tool is missing, run `fibril doctor`.
 
-Never edit `types.go` and `new.go` directly under `handlers/`, `middlewares/` or `routers/`[%if .Mongo%], or `types/models.go`, `pkgs/mongo/models.go` and `pkgs/db/migrations/all.go`[%end%]: they are generated.
+Never edit `types.go` and `new.go` directly under `handlers/`, `middlewares/` or `routers/`[%if .Mongo%], or `types/models.go`, `types/typestest/models.go`, `pkgs/mongo/models.go` and `pkgs/db/migrations/all.go`[%end%]: they are generated.

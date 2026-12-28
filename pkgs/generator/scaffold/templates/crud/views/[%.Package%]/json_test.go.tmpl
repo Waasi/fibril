@@ -1,0 +1,25 @@
+package [%.Package%]_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
+	views "[%.Module%]/views/[%.Package%]"
+)
+
+func TestJSON(t *testing.T) {
+	document := [%.Model.Package%]test.New()
+	page := data.NewPage([][%.Document%]{document}, 1, data.Query{})
+	datatest.Same(t, views.IndexJSON(views.IndexData{Page: page}), page)
+	datatest.Same(t, views.ShowJSON(views.ShowData{Document: document}), document)
+
+	errors := data.FieldErrors{"field": "Check this value."}
+	form := views.FormJSON(views.FormData{Document: document, State: forms.Fill(document).WithErrors(errors)})
+	datatest.Same(t, form.Document, document)
+	datatest.Same(t, form.Errors, errors)
+}

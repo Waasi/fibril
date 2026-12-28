@@ -1,0 +1,36 @@
+package [%.Package%]_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+func Test[%.List.Field%](t *testing.T) {
+	deps := typestest.NewDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+[%- if .HTML%]
+	app.Get("[%.Path%]", conventionstest.HTML).Expect(200).Shows("No [%.PluralItem%] yet")
+[%- end%]
+	datatest.Seed(t, deps.Models.[%.Model.Plural%](), slices.Repeat([][%.Document%]{[%.Model.Package%]test.New()}, data.DefaultPageSize+1)...)
+[%- if .HTML%]
+	app.Get("[%.Path%]", conventionstest.HTML).Expect(200).Shows([%.ListedTexts%], "1 to 25 of 26")
+	app.Get("[%.Path%]?page=2", conventionstest.HTML).Expect(200).Shows("26 to 26 of 26")
+[%- end%]
+[%- if .JSON%]
+	var page data.Page[[%.Document%]]
+	app.Get("[%.Path%]?page=2", conventionstest.JSON).Expect(200).Decode(&page)
+	if len(page.Items) != 1 || page.Total != 26 || page.HasMore {
+		t.Errorf("second page: %+v", page)
+	}
+[%- end%]
+	app.Get("[%.Path%]", "image/png").Expect(406)
+}

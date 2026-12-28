@@ -1,0 +1,5 @@
+package errorpages
+
+func ShowXML(data ShowData) ShowDocument {
+	return ShowDocument{Status: data.Status, Message: data.Message}
+}

@@ -1,0 +1,26 @@
+package [%.Package%]_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/data/forms"
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+func Test[%.Edit.Field%](t *testing.T) {
+	deps := typestest.NewDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
+	path := "[%.Path%]/" + saved.ID.String() + "/edit"
+	app.Get(path, conventionstest.HTML).Expect(200).Shows("Save [%.Item%]").Keeps(forms.Fill(saved).Form())
+[%- if .JSON%]
+	app.Get(path, conventionstest.JSON).Expect(200).Shows(saved.ID.String())
+[%- end%]
+	app.Get(path, "image/png").Expect(406)
+	app.Get("[%.Path%]/nope/edit", conventionstest.HTML).Expect(404)
+}

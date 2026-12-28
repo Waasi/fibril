@@ -1,6 +1,7 @@
 package scaffold
 
 import (
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -46,7 +47,7 @@ func TestProjectsDoNotDependOnWaasiStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		for _, name := range []string{"waasi-stack", "golint-rules", "make verify", "make setup", ".githooks", "FEATURES.md", "Restate the task", "When corrected"} {
+		for _, name := range []string{"waasi-stack", "golint-rules", "make setup", ".githooks", "FEATURES.md", "Restate the task", "When corrected"} {
 			if strings.Contains(string(file.Content), name) || strings.Contains(file.Path, name) {
 				t.Errorf("%s mentions %s", file.Path, name)
 			}
@@ -75,6 +76,28 @@ func TestWelcomePageQuotesTheProjectName(t *testing.T) {
 	_, err := Project{Name: `my "best" app`, Module: "api", Formats: []models.Format{models.JSON}, FibrilVersion: "v0.1.0"}.Files()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestOnlyComposeProjectsMentionDocker(t *testing.T) {
+	for _, hasCompose := range []bool{false, true} {
+		files, err := Project{Name: "shop", Module: "shop", Formats: []models.Format{models.HTML}, Database: models.Mongo, Compose: hasCompose, FibrilVersion: "v0.1.0"}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mentions := map[string]bool{}
+		for _, file := range files {
+			if file.Path == "compose.yaml" || strings.Contains(strings.ToLower(string(file.Content)), "docker") {
+				mentions[file.Path] = true
+			}
+		}
+		want := map[string]bool{}
+		if hasCompose {
+			want = map[string]bool{"compose.yaml": true, "README.md": true, "CLAUDE.md": true}
+		}
+		if !maps.Equal(mentions, want) {
+			t.Errorf("with compose %t: %v", hasCompose, mentions)
+		}
 	}
 }
 
