@@ -7,4 +7,4 @@ on:
 
 jobs:
   ci:
-    uses: waasi/waasi-stack/.github/workflows/go-ci.yml@v1
+    uses: waasi/waasi-stack/.github/workflows/go-ci.yml@ci-shared-rule
