@@ -13,9 +13,11 @@
 - `cmd/fibrillint/`: the linter that projects run
 - `cmd/fibrilroots/`: regenerates a project's root files, called by `go generate`
 - `pkgs/models/`: names, actions, routes and formats, with their naming rules
-- `pkgs/generator/`: `engine` renders and writes files, `scaffold` holds the templates, `resource` adds and removes resources, `roots` builds the root files, `lockfile` tracks edits, `project` finds and reads a project
+- `pkgs/generator/`: `engine` renders and writes files, `scaffold` holds the templates, `resource` adds and removes resources, `roots` builds the root files, `schema` parses model fields, `lockfile` tracks edits, `project` finds and reads a project
+- `pkgs/data/`: the runtime data layer that generated projects import. `mongo` is its MongoDB adapter, `migrate` runs migrations, `forms` reads and refills forms.
 - `pkgs/analyzers/`: one folder per lint rule, tested together in `analyzers_test.go`
 - `pkgs/conventions/`: the runtime package that generated projects import
+- `pkgs/utils/inflect/`: naming rules, such as plurals and labels
 - `pkgs/toolchain/`: runs external commands and backs `fibril doctor`
 - `verify/`: the end-to-end test
 - `tools/`: a separate `go.mod` for lint tools only this repo uses, so generated projects don't inherit them

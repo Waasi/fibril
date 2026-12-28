@@ -8,8 +8,8 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Create a project
 
-- **How to reach it**: `fibril new <name>`, with `--module`, `--formats` and `--fibril-source`
-- **What it does**: writes a Fiber project that passes lint and serves a welcome page at `/` and a health check at `/health`. Refuses a non-empty folder unless `--force` is passed.
+- **How to reach it**: `fibril new <name>`, with `--module`, `--formats`, `--db` and `--fibril-source`
+- **What it does**: writes a Fiber project that passes lint and serves a welcome page at `/` and a health check at `/health`. Refuses a non-empty folder unless `--force` is passed. `--db mongo` adds a data layer, a Docker Compose file and a health check that reports the database.
 
 ## Welcome page
 
@@ -20,6 +20,26 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 - **How to reach it**: `fibril g handler <resource> <action>...`, with `--formats`, `--route`, `--skip-views` and `--skip-routes`
 - **What it does**: creates the handler, views and router of a new resource. For an existing resource, adds the actions and prints the route lines to add.
+
+## Generate a resource
+
+- **How to reach it**: `fibril g resource <name> <field>...` in a `--db mongo` project, with `--collection` and `--skip-model`
+- **What it does**: adds a model with pages to list, show, create, edit and delete it. Inputs follow the field types, invalid forms come back with the entered values and an error per field, and every action also answers in JSON.
+
+## Generate a model
+
+- **How to reach it**: `fibril g model <name> <field>...` in a `--db mongo` project, with `--collection`
+- **What it does**: adds a plain struct, its MongoDB store and an index per reference, and makes it available as `deps.Models.<Models>()`
+
+## Migrations
+
+- **How to reach it**: `fibril g migration <name>`, `fibril db:migrate`, `fibril db:rollback [n]`, `fibril db:status`
+- **What it does**: creates, applies, undoes and lists versioned changes to the data. A failed migration is retried on the next run. `db:migrate` also creates missing indexes.
+
+## Destroy a resource or a model
+
+- **How to reach it**: `fibril d resource <name>`, `fibril d model <name>`
+- **What it does**: lists the files, asks, then deletes them. The data stays in the database.
 
 ## Destroy a handler
 
@@ -39,7 +59,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Project checks
 
 - **How to reach it**: `fibril lint`, `fibril doctor`
-- **What it does**: runs the project's `make lint` with its exit code, or names missing tools and their install commands
+- **What it does**: runs the project's `make lint` with its exit code, or names missing tools and their install commands. With a database, `doctor` also checks that MongoDB answers or Docker is installed.
 
 ## Project linter
 
@@ -49,4 +69,9 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Runtime conventions
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/conventions`
-- **What it does**: picks a response format from the `Accept` header, gives errors one shape, and shuts the server down after open requests finish
+- **What it does**: picks a response format from the `Accept` header, gives errors one shape, redirects with a one-time notice, rejects changes sent from other sites, and shuts the server down after open requests finish
+
+## Data library
+
+- **How to reach it**: import `github.com/waasi/fibril/pkgs/data`, and `data/mongo`, `data/migrate` or `data/forms` under it
+- **What it does**: gives every model one `Store` interface with a query builder, pages, validation messages and timestamps, whatever the database. `forms` reads and refills HTML forms.
