@@ -1,4 +1,9 @@
-# fibril
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/fibril-lockup-dark.svg">
+    <img src="assets/fibril-lockup.svg" alt="fibril" width="240">
+  </picture>
+</h1>
 
 A Rails-style command line for [Fiber](https://gofiber.io) v3 projects. It creates a project with a fixed structure, generates handlers, views and routes, and ships a linter that keeps the structure in place.
 

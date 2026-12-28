@@ -18,5 +18,6 @@
 - `pkgs/conventions/`: the runtime package that generated projects import
 - `pkgs/toolchain/`: runs external commands and backs `fibril doctor`
 - `verify/`: the end-to-end test
+- `assets/`: the logo files the README shows
 
 Templates end in `.tmpl` and use `[%` and `%]` as delimiters.
