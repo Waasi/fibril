@@ -30,6 +30,23 @@ func (parsed source) dependencies() (*ast.FieldList, error) {
 	return nil, fmt.Errorf("%w: there is no struct %s", ErrUnexpectedShape, container)
 }
 
+func (parsed source) provided(name string) (*ast.CompositeLit, ast.Expr, error) {
+	literal := parsed.literal()
+	if literal == nil {
+		return nil, nil, fmt.Errorf("%w: there is no %s{...}", ErrUnexpectedShape, container)
+	}
+	for _, element := range literal.Elts {
+		pair, isNamed := element.(*ast.KeyValueExpr)
+		if !isNamed {
+			return nil, nil, fmt.Errorf("%w: the values of %s{...} have no names", ErrUnexpectedShape, container)
+		}
+		if key, ok := pair.Key.(*ast.Ident); ok && key.Name == name {
+			return literal, pair.Value, nil
+		}
+	}
+	return literal, nil, nil
+}
+
 func (parsed source) literal() *ast.CompositeLit {
 	var found *ast.CompositeLit
 	ast.Inspect(parsed.file, func(node ast.Node) bool {

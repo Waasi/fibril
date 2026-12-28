@@ -48,23 +48,29 @@ func Declare(content []byte, dependency Dependency) ([]byte, error) {
 	return parsed.insert(fields.Closing, field, dependency.Import)
 }
 
+func Provided(content []byte, name string) (string, error) {
+	parsed, err := newSource(content)
+	if err != nil {
+		return "", err
+	}
+	_, value, err := parsed.provided(name)
+	if err != nil || value == nil {
+		return "", err
+	}
+	return string(content[parsed.offset(value.Pos()):parsed.offset(value.End())]), nil
+}
+
 func Provide(content []byte, name, value string, imports ...string) ([]byte, error) {
 	parsed, err := newSource(content)
 	if err != nil {
 		return nil, err
 	}
-	literal := parsed.literal()
-	if literal == nil {
-		return nil, fmt.Errorf("%w: there is no %s{...}", ErrUnexpectedShape, container)
+	literal, current, err := parsed.provided(name)
+	if err != nil {
+		return nil, err
 	}
-	for _, element := range literal.Elts {
-		pair, isNamed := element.(*ast.KeyValueExpr)
-		if !isNamed {
-			return nil, fmt.Errorf("%w: the values of %s{...} have no names", ErrUnexpectedShape, container)
-		}
-		if key, ok := pair.Key.(*ast.Ident); ok && key.Name == name {
-			return content, nil
-		}
+	if current != nil {
+		return content, nil
 	}
 	text := name + ": " + value
 	if count := len(literal.Elts); count > 0 {

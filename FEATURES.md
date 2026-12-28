@@ -34,7 +34,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Emails
 
 - **How to reach it**: `fibril g mailer <name>`, with `--adapter console|ses` and `--skip-tests`, `fibril d mailer <name>`, and `github.com/waasi/fibril/pkgs/mail` with `mail/console`, `mail/ses` and `mail/mailtest` under it
-- **What it does**: adds an email with plain text and, in projects with pages, HTML. The first one connects a `Mailer` to `Deps`, the server and the tests, or prints the lines to add if those files have another shape. `MAILER` picks the adapter; without it, emails are printed in the console and the server says so. A server with an unknown adapter or missing settings doesn't start.
+- **What it does**: adds an email with plain text and, in projects with pages, HTML. The first one connects a `Mailer` to `Deps`, the server and the tests, or prints the lines to add if those files have another shape. It writes nothing until `Deps` can hold the `Mailer`, and leaves a mailer that you set yourself alone. `MAILER` picks the adapter; without it, emails are printed in the console and the server says so. A server with an unknown adapter or missing settings doesn't start.
 
 ## Migrations
 

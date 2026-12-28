@@ -1,12 +1,14 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/models"
@@ -193,28 +195,18 @@ func TestMailersExplainWhatTheyCannotDo(t *testing.T) {
 		"nothing to do":       {nil, nil, "name the email"},
 		"unknown adapter":     {nil, []string{"--adapter", "smtp"}, "choose console or ses"},
 		"bad name":            {nil, []string{"welcome_test"}, "only builds for"},
-		"own mailer":          {map[string]string{"types/types.go": ownMailer}, []string{"welcome"}, "another type"},
+		"own mailer":          {map[string]string{"types/types.go": ownMailer}, []string{"welcome"}, "\n  Mailer mail.Mailer"},
 		"no dependencies":     {map[string]string{"types/types.go": "package types\n"}, []string{"welcome"}, "no struct Deps"},
 		"a mailers resource":  {map[string]string{"handlers/mailers/types.go": "package mailers\n"}, []string{"welcome"}, "a resource called mailers"},
 		"other file in place": {map[string]string{"cmd/server/mailer.go": "package main\n"}, []string{"welcome"}, "doesn't declare newMailer"},
 		"taken type":          {map[string]string{"views/mailers/other.go": "package mailers\n\ntype Welcome struct{}\n"}, []string{"welcome"}, "already declares Welcome"},
 		"taken function":      {map[string]string{"views/mailers/other.go": "package mailers\n\nfunc SendWelcome() {}\n"}, []string{"welcome"}, "already declares SendWelcome"},
-		"an older fibril":     {map[string]string{"go.mod": "module demo\n\ngo 1.27.5\n\nrequire github.com/waasi/fibril v0.0.1\n"}, []string{"welcome"}, ""},
+		"a taken import":      {map[string]string{"types/types.go": "package types\n\nimport \"net/mail\"\n\ntype Deps struct {\n\tFrom mail.Address\n}\n"}, []string{"welcome"}, "Mailer fibrilmail.Mailer"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
 			for file, content := range test.files {
 				writeSeed(t, root, file, content)
-			}
-			if test.want == "" {
-				found, err := project.Find(root)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := found.CheckMailVersion("v0.5.0"); err == nil || !strings.Contains(err.Error(), "go get") {
-					t.Errorf("got %v", err)
-				}
-				return
 			}
 			before := readSeed(t, root, "cmd/server/main.go") + readSeed(t, root, "types/types.go")
 			if output, err := execute(t, "", append([]string{"g", "mailer"}, test.args...)...); err == nil || !strings.Contains(err.Error(), test.want) {
@@ -291,5 +283,65 @@ func TestSeededProjectsHaveTemplOnlyWithPages(t *testing.T) {
 		if err != nil || slices.Contains(found.Tools, toolchain.TemplTool) != (formats[0] == models.HTML) {
 			t.Errorf("%v: %v, %v", formats, found.Tools, err)
 		}
+	}
+}
+
+func TestProjectsWithoutTheMailPackageAreRefused(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+	writeSeed(t, root, "go.mod", "module demo\n\ngo 1.27.5\n\nrequire github.com/waasi/fibril v0.4.0\n")
+	before := readSeed(t, root, "types/types.go") + readSeed(t, root, ".env.example")
+	err := generateMailer(newRootCommand(), mailerRequest{name: "welcome", version: "v0.5.0"}, engine.Options{})
+	if !errors.Is(err, project.ErrOldFibril) {
+		t.Errorf("got %v", err)
+	}
+	if readSeed(t, root, "types/types.go")+readSeed(t, root, ".env.example") != before || isFolder(root, "views", "mailers") || isFile(root, "cmd/server/mailer.go") {
+		t.Error("something was written")
+	}
+}
+
+func TestAMailerOfYourOwnIsKept(t *testing.T) {
+	for name, files := range map[string]map[string]string{
+		"in the literal": {"cmd/server/main.go": "package main\n\nfunc main() { serve(types.Deps{Mailer: smtp.New()}) }\n"},
+		"renamed": {
+			"cmd/server/main.go":   "package main\n\nfunc main() { serve(types.Deps{Mailer: buildMailer()}) }\n",
+			"cmd/server/mailer.go": "package main\n\nfunc buildMailer() mail.Mailer { return nil }\n",
+		},
+		"set in a function": {
+			"cmd/server/main.go": "package main\n\nfunc main() { var deps types.Deps; deps.Mailer = smtp.New(); serve(deps) }\n",
+			"types/types.go":     "package types\n\nimport \"github.com/waasi/fibril/pkgs/mail\"\n\ntype Deps struct {\n\tMailer mail.Mailer\n}\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+			for file, content := range files {
+				writeSeed(t, root, file, content)
+			}
+			settings, server := readSeed(t, root, ".env.example"), readSeed(t, root, "cmd/server/main.go")
+			for _, args := range [][]string{{"invoice"}, {"receipt", "--adapter", "ses"}, {"--adapter", "console"}} {
+				output, err := execute(t, "", append([]string{"g", "mailer"}, args...)...)
+				if err != nil {
+					t.Fatalf("%v: %v\n%s", args, err, output)
+				}
+				if isExplained := strings.Contains(output, "sets its own Mailer"); isExplained != (len(args) > 1) || strings.Contains(output, "MAILER=") {
+					t.Errorf("%v explained %v:\n%s", args, isExplained, output)
+				}
+			}
+			if isFile(root, "cmd/server/mailer.go") != (name == "renamed") || strings.Contains(readSeed(t, root, "cmd/server/main.go"), "newMailer") {
+				t.Error("an unused adapter was added")
+			}
+			if readSeed(t, root, ".env.example") != settings || readSeed(t, root, "cmd/server/main.go") != server || !isFile(root, "views/mailers/invoice.go") {
+				t.Error("the server or its settings changed, or the email is missing")
+			}
+		})
+	}
+}
+
+func TestEmailsShowTheNameOfTheProjectFolder(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.HTML}, models.NoDatabase)
+	if _, err := execute(t, "", "g", "mailer", "welcome"); err == nil {
+		t.Fatal("nothing says that the email was not compiled")
+	}
+	if layout := readSeed(t, root, "views/mailers/layout.templ"); !strings.Contains(layout, ">"+filepath.Base(root)+"<") {
+		t.Errorf("got %s", layout)
 	}
 }

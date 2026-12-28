@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -18,25 +19,33 @@ import (
 	"github.com/waasi/fibril/pkgs/toolchain"
 )
 
+type mailerRequest struct {
+	name      string
+	adapter   string
+	version   string
+	skipTests bool
+}
+
 type mailerPlan struct {
-	files  []models.File
-	manual []string
+	files        []models.File
+	manual       []string
+	hasOwnMailer bool
 }
 
 func newGenerateMailerCommand(shared *engine.Options) *cobra.Command {
-	var adapter string
-	var skipTests bool
+	request := mailerRequest{version: currentVersion()}
 	command := &cobra.Command{
 		Use:     "mailer [name]",
 		Short:   "Generate an email and the function that sends it, or set up how emails are sent",
 		Example: "  fibril g mailer welcome\n  fibril g mailer --adapter ses",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
-			return generateMailer(command, strings.Join(args, ""), adapter, skipTests, *shared)
+			request.name = strings.Join(args, "")
+			return generateMailer(command, request, *shared)
 		},
 	}
-	command.Flags().StringVar(&adapter, "adapter", "", "set up an adapter: console (prints emails) or ses (AWS)")
-	command.Flags().BoolVar(&skipTests, "skip-tests", false, skipTestsHelp)
+	command.Flags().StringVar(&request.adapter, "adapter", "", "set up an adapter: console (prints emails) or ses (AWS)")
+	command.Flags().BoolVar(&request.skipTests, "skip-tests", false, skipTestsHelp)
 	return command
 }
 
@@ -59,33 +68,34 @@ func newDestroyMailerCommand(options *engine.Options) *cobra.Command {
 	}
 }
 
-func generateMailer(command *cobra.Command, name, adapter string, skipTests bool, options engine.Options) error {
-	if name == "" && adapter == "" {
+func generateMailer(command *cobra.Command, request mailerRequest, options engine.Options) error {
+	if request.name == "" && request.adapter == "" {
 		return errors.New("name the email, such as fibril g mailer welcome, or pass --adapter ses to send emails with AWS")
 	}
-	if adapter != "" && adapter != consoleAdapter && adapter != sesAdapter {
-		return fmt.Errorf("unknown adapter %q: choose %s or %s", adapter, consoleAdapter, sesAdapter)
+	if request.adapter != "" && request.adapter != consoleAdapter && request.adapter != sesAdapter {
+		return fmt.Errorf("unknown adapter %q: choose %s or %s", request.adapter, consoleAdapter, sesAdapter)
 	}
 	found, err := project.Find(".")
 	if err != nil {
 		return err
 	}
-	if err := found.CheckMailVersion(currentVersion()); err != nil {
+	if err := found.CheckMailVersion(request.version); err != nil {
 		return err
 	}
-	plan, err := planMailer(found, adapter, skipTests)
+	plan, err := planMailer(found, request.adapter, request.skipTests)
 	if err != nil {
 		return err
 	}
 	var email models.Email
-	if name != "" {
-		if email, err = models.ParseEmail(name); err != nil {
+	if request.name != "" {
+		if email, err = models.ParseEmail(request.name); err != nil {
 			return err
 		}
-		if err := plan.addEmail(found, email, skipTests); err != nil {
+		if err := plan.addEmail(found, email, request.skipTests); err != nil {
 			return err
 		}
 	}
+	isAddingSES := request.adapter == sesAdapter && !plan.hasOwnMailer
 	report, err := writeGenerated(command, found.Root, plan.files, options)
 	if err != nil {
 		return err
@@ -97,18 +107,18 @@ func generateMailer(command *cobra.Command, name, adapter string, skipTests bool
 	if len(report.Skipped) > 0 {
 		printLine(command, "\nThe email already exists. Edit it, or pass --force to replace it.")
 	}
-	if adapter == sesAdapter {
+	if isAddingSES {
 		printSettings(command, found)
 	}
 	if options.DryRun {
 		return nil
 	}
-	if adapter == sesAdapter {
+	if isAddingSES {
 		if err := runnerFor(command, found.Root).Run(command.Context(), "go", "mod", "tidy"); err != nil {
 			return fmt.Errorf("the files were written, but the project doesn't have the AWS library yet: run go mod tidy: %w", err)
 		}
 	}
-	if name == "" {
+	if request.name == "" {
 		return nil
 	}
 	if hasTempl(found) && !isFile(found.Root, models.EmailFolder, email.Name()+"_templ.go") {
@@ -122,18 +132,16 @@ func planMailer(found project.Project, adapter string, skipTests bool) (mailerPl
 	if isFolder(found.Root, "handlers", "mailers") || isFolder(found.Root, "routers", "mailers") {
 		return mailerPlan{}, errors.New("emails go in " + models.EmailFolder + ", but this project has a resource called mailers: rename it first")
 	}
-	var plan mailerPlan
+	hasOwnMailer, err := setsOwnMailer(found.Root)
+	if err != nil {
+		return mailerPlan{}, err
+	}
+	plan := mailerPlan{hasOwnMailer: hasOwnMailer}
 	declare := func(content []byte) ([]byte, error) { return wiring.Declare(content, mailerDependency) }
 	if err := plan.edit(found.Root, "types", declare); err != nil {
-		return mailerPlan{}, err
+		return mailerPlan{}, fmt.Errorf("%w\nGive Deps in types/ this field, then run the command again:\n  Mailer mail.Mailer\nfrom %q. If the name mail is taken, import it as fibrilmail and write Mailer fibrilmail.Mailer", err, mailerDependency.Import)
 	}
-	provide := func(content []byte) ([]byte, error) {
-		return wiring.Provide(content, mailerDependency.Name, "newMailer()")
-	}
-	if err := plan.editOrExplain(found.Root, "cmd/server", provide, "In cmd/server, set this in types.Deps{...}:\n  Mailer: newMailer(),"); err != nil {
-		return mailerPlan{}, err
-	}
-	if err := plan.addAdapter(found, adapter); err != nil {
+	if err := plan.connectServer(found, adapter); err != nil {
 		return mailerPlan{}, err
 	}
 	if !skipTests {
@@ -141,7 +149,47 @@ func planMailer(found project.Project, adapter string, skipTests bool) (mailerPl
 			return mailerPlan{}, err
 		}
 	}
-	return plan, plan.addSettings(found, adapter)
+	return plan, nil
+}
+
+func setsOwnMailer(root string) (bool, error) {
+	sources, err := readPackage(root, "cmd/server")
+	if err != nil {
+		return false, err
+	}
+	for _, source := range sources {
+		value, err := wiring.Provided(source.Content, mailerDependency.Name)
+		if err == nil {
+			return value != "" && value != "newMailer()", nil
+		}
+		if !errors.Is(err, wiring.ErrUnexpectedShape) {
+			return false, fmt.Errorf("%s: %w", source.Path, err)
+		}
+	}
+	known, err := declaredIn(root, "cmd/server")
+	if err != nil || slices.Contains(known, "newMailer") {
+		return false, err
+	}
+	return declaresMailer(root, nil)
+}
+
+func (plan *mailerPlan) connectServer(found project.Project, adapter string) error {
+	if plan.hasOwnMailer {
+		if adapter != "" {
+			plan.manual = append(plan.manual, "This project sets its own Mailer in cmd/server, so nothing changed there. To use this adapter, set it to the mailer that this returns:\n  "+adapterCalls[adapter])
+		}
+		return nil
+	}
+	provide := func(content []byte) ([]byte, error) {
+		return wiring.Provide(content, mailerDependency.Name, "newMailer()")
+	}
+	if err := plan.editOrExplain(found.Root, "cmd/server", provide, "In cmd/server, set this in types.Deps{...}:\n  Mailer: newMailer(),"); err != nil {
+		return err
+	}
+	if err := plan.addAdapter(found, adapter); err != nil {
+		return err
+	}
+	return plan.addSettings(found, adapter)
 }
 
 func (plan *mailerPlan) addAdapter(found project.Project, adapter string) error {
@@ -240,7 +288,7 @@ func (plan *mailerPlan) addEmail(found project.Project, email models.Email, skip
 	if skipTests {
 		files = scaffold.WithoutTests(files)
 	}
-	shared, err := scaffold.EmailSupport{Name: path.Base(found.Root), HTML: hasTempl(found)}.Files()
+	shared, err := scaffold.EmailSupport{Name: filepath.Base(found.Root), HTML: hasTempl(found)}.Files()
 	if err != nil {
 		return err
 	}

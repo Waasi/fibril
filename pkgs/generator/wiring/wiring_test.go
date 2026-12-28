@@ -180,3 +180,21 @@ func TestACaseIsAddedOnceAndBeforeTheDefault(t *testing.T) {
 		}
 	}
 }
+
+func TestAProvidedValueCanBeRead(t *testing.T) {
+	for source, want := range map[string]string{
+		"package main\n\nvar deps = types.Deps{Pinger: ping, Mailer: smtp.New(\"host\")}\n": `smtp.New("host")`,
+		"package main\n\nvar deps = types.Deps{Mailer: newMailer()}\n":                      "newMailer()",
+		"package main\n\nvar deps = types.Deps{Pinger: ping}\n":                             "",
+	} {
+		if got, err := wiring.Provided([]byte(source), "Mailer"); err != nil || got != want {
+			t.Errorf("got %q, %v, want %q", got, err, want)
+		}
+	}
+	if _, err := wiring.Provided([]byte("package main\n"), "Mailer"); !errors.Is(err, wiring.ErrUnexpectedShape) {
+		t.Errorf("no literal: got %v", err)
+	}
+	if _, err := wiring.Provided([]byte("nonsense"), "Mailer"); err == nil {
+		t.Error("a file that isn't Go was accepted")
+	}
+}
