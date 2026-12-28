@@ -1,6 +1,7 @@
 package mongo_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -9,9 +10,12 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/event"
 	driver "go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/internal/documents"
 	"github.com/waasi/fibril/pkgs/data/mongo"
 	"github.com/waasi/fibril/pkgs/data/mongo/mongotest"
 	"github.com/waasi/fibril/pkgs/data/storetest"
@@ -35,6 +39,27 @@ func openSessions(t *testing.T, database mongo.Database, settings auth.Settings)
 	return sessions
 }
 
+func afterEachUpdate(t *testing.T, database mongo.Database, act func()) mongo.Database {
+	t.Helper()
+	address := cmp.Or(os.Getenv(mongotest.AddressVariable), os.Getenv(mongo.AddressVariable))
+	client, err := driver.Connect(options.Client().ApplyURI(address).SetRegistry(documents.Registry).SetMonitor(&event.CommandMonitor{
+		Succeeded: func(_ context.Context, succeeded *event.CommandSucceededEvent) {
+			if succeeded.CommandName == "update" {
+				act()
+			}
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := client.Disconnect(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	return mongo.Database{Database: client.Database(database.Name())}
+}
+
 func createSession(t *testing.T, sessions mongo.Sessions, lifetime time.Duration) auth.Session {
 	t.Helper()
 	created, err := sessions.Create(t.Context(), auth.Session{UserID: member, Kind: auth.PageSession, ExpiresAt: time.Now().Add(lifetime)})
@@ -48,6 +73,35 @@ func TestMongoSessionsBehaveLikeAnySessions(t *testing.T) {
 	storetest.RunSessions(t, func(t *testing.T) auth.Sessions {
 		return openSessions(t, mongotest.Database(t), auth.Settings{})
 	})
+}
+
+func TestRevokingAlsoEndsASessionThatReplacesOneMeanwhile(t *testing.T) {
+	database := mongotest.Database(t)
+	sessions := openSessions(t, database, auth.Settings{})
+	for name, revoke := range map[string]func(mongo.Sessions, auth.Session) error{
+		"family": func(sessions mongo.Sessions, session auth.Session) error {
+			return sessions.InvalidateFamily(t.Context(), session.FamilyID)
+		},
+		"user": func(sessions mongo.Sessions, session auth.Session) error {
+			return sessions.InvalidateUser(t.Context(), session.UserID)
+		},
+	} {
+		original := createSession(t, sessions, time.Hour)
+		missed := 0
+		interrupted := openSessions(t, afterEachUpdate(t, database, func() {
+			if missed++; missed <= 2 {
+				if _, err := sessions.Create(t.Context(), auth.Session{FamilyID: original.FamilyID, UserID: member, Kind: auth.PageSession, ExpiresAt: time.Now().Add(time.Hour)}); err != nil {
+					t.Error(err)
+				}
+			}
+		}), auth.Settings{})
+		if err := revoke(interrupted, original); err != nil {
+			t.Fatal(err)
+		}
+		if active, err := sessions.Active(t.Context(), member); err != nil || len(active) != 0 || missed < 3 {
+			t.Errorf("%s: %d sessions are still active after %d updates, %v", name, len(active), missed, err)
+		}
+	}
 }
 
 func TestSessionSettingsAreChecked(t *testing.T) {

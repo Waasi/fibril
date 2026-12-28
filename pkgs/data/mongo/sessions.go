@@ -79,16 +79,14 @@ func (sessions Sessions) InvalidateFamily(ctx context.Context, familyID string) 
 	if err := records.CheckFamily(familyID); err != nil {
 		return err
 	}
-	_, err := sessions.invalidate(ctx, records.FamilyField, familyID)
-	return err
+	return sessions.invalidateUntilNoneIsActive(ctx, records.FamilyField, familyID)
 }
 
 func (sessions Sessions) InvalidateUser(ctx context.Context, userID data.ID) error {
 	if err := records.CheckUser(userID); err != nil {
 		return err
 	}
-	_, err := sessions.invalidate(ctx, records.UserField, userID)
-	return err
+	return sessions.invalidateUntilNoneIsActive(ctx, records.UserField, userID)
 }
 
 func (sessions Sessions) Active(ctx context.Context, userID data.ID) ([]auth.Session, error) {
@@ -109,6 +107,21 @@ func (sessions Sessions) Active(ctx context.Context, userID data.ID) ([]auth.Ses
 		signedIn = append(signedIn, record.Session(""))
 	}
 	return signedIn, nil
+}
+
+func (sessions Sessions) invalidateUntilNoneIsActive(ctx context.Context, field string, value any) error {
+	for {
+		if _, err := sessions.invalidate(ctx, field, value); err != nil {
+			return err
+		}
+		remaining := sessions.collection.FindOne(ctx, active(field, value)).Err()
+		if errors.Is(remaining, driver.ErrNoDocuments) {
+			return nil
+		}
+		if remaining != nil {
+			return remaining
+		}
+	}
 }
 
 func (sessions Sessions) invalidate(ctx context.Context, field string, value any) (int64, error) {
