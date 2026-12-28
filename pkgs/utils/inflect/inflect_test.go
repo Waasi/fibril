@@ -1,6 +1,9 @@
 package inflect
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestForms(t *testing.T) {
 	for _, test := range []struct{ name, pascal, camel, snake, joined string }{
@@ -9,10 +12,28 @@ func TestForms(t *testing.T) {
 		{"HTTPServerID", "HTTPServerID", "httpServerId", "http_server_id", "httpserverid"},
 		{"due-at", "DueAt", "dueAt", "due_at", "dueat"},
 		{"watcher_ids", "WatcherIDs", "watcherIds", "watcher_ids", "watcherids"},
+		{"APIURL", "APIURL", "apiUrl", "api_url", "apiurl"},
+		{"HTTPSSHKey", "HTTPSSHKey", "httpSshKey", "http_ssh_key", "httpsshkey"},
+		{"watcherIDs", "WatcherIDs", "watcherIds", "watcher_ids", "watcherids"},
 		{"line2", "Line2", "line2", "line2", "line2"},
 	} {
 		if Pascal(test.name) != test.pascal || Camel(test.name) != test.camel || Snake(test.name) != test.snake || Joined(test.name) != test.joined {
 			t.Errorf("%s: %s %s %s %s", test.name, Pascal(test.name), Camel(test.name), Snake(test.name), Joined(test.name))
+		}
+	}
+}
+
+func TestCanonicalNamesSurviveBecomingTypes(t *testing.T) {
+	parts := []string{"a", "b", "s", "id", "ids", "api", "url", "urls", "https", "ssh", "test", "x2", "status", "company", "movies"}
+	for _, first := range parts {
+		for _, second := range parts {
+			for _, third := range append(parts, "") {
+				name := strings.Trim(first+"_"+second+"_"+third, "_")
+				canonical := Canonical(name)
+				if again := Canonical(canonical); again != canonical || Snake(Pascal(canonical)) != canonical {
+					t.Errorf("%s: %s, then %s", name, canonical, again)
+				}
+			}
 		}
 	}
 }

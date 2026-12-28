@@ -81,7 +81,7 @@ func (field *Field) setReference(name string) {
 		base, suffix = strings.TrimSuffix(inflect.Singular(base), "_id"), "_ids"
 	}
 	field.Name, field.Key = inflect.Pascal(base+suffix), inflect.Camel(base+suffix)
-	field.Kind, field.Type, field.Target = Ref, "data.ID", inflect.Pascal(base)
+	field.Kind, field.Type, field.Target = Ref, "data.ID", typeNameOf(base)
 }
 
 func (field *Field) setGroup(owner, name, kind string) error {

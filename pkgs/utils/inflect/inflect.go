@@ -10,7 +10,7 @@ func Words(name string) []string {
 	var current []rune
 	flush := func() {
 		if len(current) > 0 {
-			words = append(words, strings.ToLower(string(current)))
+			words = append(words, separate(string(current))...)
 			current = nil
 		}
 	}
@@ -27,6 +27,10 @@ func Words(name string) []string {
 	}
 	flush()
 	return words
+}
+
+func Canonical(name string) string {
+	return Snake(Pascal(name))
 }
 
 func Pascal(name string) string {
@@ -131,8 +135,41 @@ func singularWord(word string) string {
 }
 
 func startsWord(runes []rune, index int) bool {
+	if !unicode.IsUpper(runes[index-1]) {
+		return true
+	}
 	nextIsLower := index+1 < len(runes) && unicode.IsLower(runes[index+1])
-	return !unicode.IsUpper(runes[index-1]) || nextIsLower
+	return nextIsLower && !endsInPluralInitialism(runes, index)
+}
+
+func endsInPluralInitialism(runes []rune, index int) bool {
+	return runes[index+1] == 's' && (index+2 == len(runes) || !unicode.IsLower(runes[index+2]))
+}
+
+func separate(word string) []string {
+	lower := strings.ToLower(word)
+	if base := strings.TrimSuffix(word, "s"); base == strings.ToUpper(word[:len(base)]) {
+		if parts := asInitialisms(lower[:len(base)]); len(parts) > 0 {
+			parts[len(parts)-1] += lower[len(base):]
+			return parts
+		}
+	}
+	return []string{lower}
+}
+
+func asInitialisms(text string) []string {
+	if initialisms[text] {
+		return []string{text}
+	}
+	for end := len(text) - 1; end > 0; end-- {
+		if !initialisms[text[:end]] {
+			continue
+		}
+		if rest := asInitialisms(text[end:]); rest != nil {
+			return append([]string{text[:end]}, rest...)
+		}
+	}
+	return nil
 }
 
 func titled(word string) string {

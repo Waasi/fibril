@@ -8,11 +8,11 @@ import (
 )
 
 func NewModel(name, collection string, specs []string) (Model, error) {
-	singular := inflect.Singular(name)
+	typeName := typeNameOf(name)
 	model := Model{
-		Name:       inflect.Pascal(singular),
-		Package:    inflect.Joined(inflect.Plural(singular)),
-		Plural:     inflect.Pascal(inflect.Plural(singular)),
+		Name:       typeName,
+		Package:    inflect.Joined(inflect.Plural(typeName)),
+		Plural:     inflect.Pascal(inflect.Plural(typeName)),
 		Collection: collection,
 	}
 	if !identifier.MatchString(model.Name) {
@@ -22,7 +22,7 @@ func NewModel(name, collection string, specs []string) (Model, error) {
 		return Model{}, fmt.Errorf("%w: %q is reserved, choose another name", ErrInvalidModel, name)
 	}
 	if collection == "" {
-		model.Collection = inflect.Camel(inflect.Plural(singular))
+		model.Collection = inflect.Camel(inflect.Plural(typeName))
 	}
 	fields, err := parseFields(model.Name, specs)
 	if err != nil {
@@ -35,4 +35,8 @@ func NewModel(name, collection string, specs []string) (Model, error) {
 	}
 	model.Fields = fields
 	return model, model.checkNames()
+}
+
+func typeNameOf(name string) string {
+	return inflect.Pascal(inflect.Canonical(inflect.Singular(name)))
 }
