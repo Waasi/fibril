@@ -165,6 +165,14 @@ func TestTheInMemoryStoreAnswersLikeMongoDB(t *testing.T) {
 		"", "a", "B", "1", true, false, day, day.Add(time.Hour), bson.NewObjectIDFromTimestamp(day),
 		[]any{}, []any{1, 2}, []any{0.1, "a"}, []any{[]any{1}}, []any{nil}, map[string]any{}, map[string]any{"a": 1}, map[string]any{"a": 1.0}, map[string]any{"b": 1},
 	}
+	wanted := slices.Clone(values)
+	for _, text := range []string{"NaN", "Infinity", "-Infinity"} {
+		number, err := bson.ParseDecimal128(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wanted = append(wanted, number)
+	}
 	stored := mongo.NewStore[storetest.Invoice](mongotest.Database(t), "invoices")
 	inMemory := datatest.NewStore[storetest.Invoice]()
 	for index, value := range values {
@@ -185,7 +193,7 @@ func TestTheInMemoryStoreAnswersLikeMongoDB(t *testing.T) {
 	for _, field := range []string{"extra.value", "extra.rows.value", "extra.rows.1.value", "extra.rows.0.value", "extra.rows.1", "extra.rows"} {
 		compare("sort by "+field, data.Query{}.SortBy(field))
 		compare("sort descending by "+field, data.Query{}.SortByDescending(field))
-		for _, value := range values {
+		for _, value := range wanted {
 			for name, condition := range map[string]data.Condition{
 				"equal to": data.Equal(field, value), "not equal to": data.NotEqual(field, value), "greater than": data.GreaterThan(field, value), "less than": data.LessThan(field, value), "in": data.In(field, value, "a"),
 			} {
