@@ -7,7 +7,7 @@ import (
 )
 
 func NewCrud(module string, model schema.Model, formats []models.Format, references []Reference) (Crud, error) {
-	resource, err := models.ParseResource(inflect.Snake(model.Name))
+	resource, err := models.ParseModelResource(inflect.Snake(model.Name))
 	if err != nil {
 		return Crud{}, err
 	}

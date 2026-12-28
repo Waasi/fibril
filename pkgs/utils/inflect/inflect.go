@@ -90,7 +90,7 @@ func changeLast(name string, change func(string) string) string {
 
 func pluralWord(word string) string {
 	word = singularWord(word)
-	if uncountable[word] {
+	if uncountable[word] || initialisms[word] && strings.HasSuffix(word, "s") {
 		return word
 	}
 	if known, ok := irregular[word]; ok {
@@ -106,8 +106,11 @@ func pluralWord(word string) string {
 }
 
 func singularWord(word string) string {
-	if uncountable[word] || irregular[word] != "" {
+	if uncountable[word] || initialisms[word] || irregular[word] != "" {
 		return word
+	}
+	if base := strings.TrimSuffix(word, "s"); initialisms[base] {
+		return base
 	}
 	if known, ok := singularOfIrregular[word]; ok {
 		return known

@@ -10,7 +10,8 @@ type Migration struct {
 }
 
 type Resource struct {
-	name string
+	name       string
+	collection string
 }
 
 type Action struct {

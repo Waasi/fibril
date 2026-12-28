@@ -42,6 +42,13 @@ func FindWithDatabase(start string) (Project, error) {
 	return found, err
 }
 
+func (project Project) ParseResource(name string) (models.Resource, error) {
+	if project.Config.Database == models.NoDatabase {
+		return models.ParseResource(name)
+	}
+	return models.ParseModelResource(name)
+}
+
 func ConfigFile(config models.Config) (models.File, error) {
 	content, err := json.MarshalIndent(config, "", "  ")
 	return models.File{Path: ConfigFilename, Content: append(content, '\n')}, err

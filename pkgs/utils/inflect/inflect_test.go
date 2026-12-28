@@ -22,7 +22,13 @@ func TestNumbers(t *testing.T) {
 		"order": "orders", "company": "companies", "day": "days", "address": "addresses", "status": "statuses",
 		"box": "boxes", "branch": "branches", "person": "people", "news": "news", "invoice_item": "invoice_items",
 		"pie": "pies", "house": "houses", "expense": "expenses", "quiz": "quizzes",
+		"movie": "movies", "cookie": "cookies", "calorie": "calories", "cache": "caches", "alias": "aliases", "canvas": "canvases",
+		"analysis": "analyses", "hero": "heroes", "menu": "menus", "use": "uses", "sms": "sms", "api": "apis", "sku": "skus",
+		"schema": "schemas", "photo": "photos", "database": "databases", "license": "licenses", "bus": "buses", "category": "categories",
 	} {
+		if got := Singular(plural); got != singular {
+			t.Errorf("Singular(%s) = %s, want %s", plural, got, singular)
+		}
 		if got := Plural(singular); got != plural {
 			t.Errorf("Plural(%s) = %s, want %s", singular, got, plural)
 		}

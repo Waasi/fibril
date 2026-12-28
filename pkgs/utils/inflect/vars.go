@@ -1,10 +1,20 @@
 package inflect
 
 var irregular = map[string]string{
-	"child": "children", "foot": "feet", "goose": "geese", "half": "halves", "index": "indexes",
-	"knife": "knives", "leaf": "leaves", "life": "lives", "man": "men", "matrix": "matrices",
-	"mouse": "mice", "ox": "oxen", "person": "people", "quiz": "quizzes", "tooth": "teeth",
-	"vertex": "vertices", "wife": "wives", "woman": "women",
+	"ache": "aches", "alias": "aliases", "analysis": "analyses", "atlas": "atlases", "avalanche": "avalanches",
+	"axis": "axes", "bias": "biases", "brownie": "brownies", "cache": "caches", "calorie": "calories",
+	"calf": "calves", "canvas": "canvases", "child": "children", "cookie": "cookies", "crisis": "crises",
+	"diagnosis": "diagnoses", "echo": "echoes", "elf": "elves", "emoji": "emojis", "emphasis": "emphases",
+	"excuse": "excuses", "foot": "feet", "fuse": "fuses", "gas": "gases", "genie": "genies",
+	"goose": "geese", "guru": "gurus", "half": "halves", "headache": "headaches", "hero": "heroes",
+	"hoodie": "hoodies", "hypothesis": "hypotheses", "index": "indexes", "knife": "knives", "leaf": "leaves",
+	"lens": "lenses", "life": "lives", "loaf": "loaves", "man": "men", "matrix": "matrices",
+	"menu": "menus", "mouse": "mice", "movie": "movies", "muse": "muses", "niche": "niches",
+	"ox": "oxen", "parenthesis": "parentheses", "person": "people", "potato": "potatoes", "quiz": "quizzes",
+	"rookie": "rookies", "selfie": "selfies", "shelf": "shelves", "ski": "skis", "synthesis": "syntheses",
+	"taxi": "taxis", "thesis": "theses", "thief": "thieves", "tomato": "tomatoes", "tooth": "teeth",
+	"use": "uses", "vertex": "vertices", "veto": "vetoes", "wife": "wives", "wolf": "wolves",
+	"woman": "women", "zombie": "zombies",
 }
 
 var uncountable = map[string]bool{
@@ -14,7 +24,7 @@ var uncountable = map[string]bool{
 
 var initialisms = map[string]bool{
 	"acl": true, "api": true, "cdn": true, "cpu": true, "dns": true, "html": true, "http": true, "https": true,
-	"id": true, "ip": true, "json": true, "jwt": true, "sms": true, "smtp": true, "sql": true, "ssh": true,
+	"gpu": true, "id": true, "ip": true, "json": true, "jwt": true, "kpi": true, "sku": true, "sms": true, "smtp": true, "sql": true, "ssh": true,
 	"ssl": true, "tls": true, "ttl": true, "ui": true, "uri": true, "url": true, "uuid": true, "xml": true,
 }
 

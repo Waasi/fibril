@@ -9,6 +9,7 @@ import (
 
 func ParseResource(name string) (Resource, error) {
 	resource := Resource{name: snake(name)}
+	resource.collection = simplePlural(resource.name)
 	if err := checkIdentifier("resource", resource.name); err != nil {
 		return Resource{}, err
 	}
@@ -16,6 +17,15 @@ func ParseResource(name string) (Resource, error) {
 	if reservedResources[folder] || isPredeclared(folder) || checkIdentifier("resource", folder) != nil {
 		return Resource{}, fmt.Errorf("%w: resource %q is reserved, choose another name", ErrInvalidName, name)
 	}
+	return resource, nil
+}
+
+func ParseModelResource(name string) (Resource, error) {
+	resource, err := ParseResource(name)
+	if err != nil {
+		return Resource{}, err
+	}
+	resource.collection = inflect.Plural(resource.name)
 	return resource, nil
 }
 
@@ -32,7 +42,7 @@ func (resource Resource) Type() string {
 }
 
 func (resource Resource) Collection() string {
-	return inflect.Plural(resource.name)
+	return resource.collection
 }
 
 func (resource Resource) spellings() []string {

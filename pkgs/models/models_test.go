@@ -27,12 +27,25 @@ func TestResourceNames(t *testing.T) {
 		{"status", "status", "Status", "statuses"},
 		{"day", "day", "Day", "days"},
 		{"HTTPLog", "httplog", "HttpLog", "http_logs"},
+		{"person", "person", "Person", "persons"},
+		{"data", "data", "Data", "datas"},
 	}
 	for _, test := range tests {
 		resource := mustResource(t, test.input)
 		if resource.Package() != test.folder || resource.Type() != test.typeName || resource.Collection() != test.collection {
 			t.Errorf("%s: got %s %s %s", test.input, resource.Package(), resource.Type(), resource.Collection())
 		}
+	}
+}
+
+func TestModelResourcesUseNaturalPlurals(t *testing.T) {
+	person, err := ParseModelResource("person")
+	if err != nil {
+		t.Fatal(err)
+	}
+	action, err := ParseAction(person, "list_people")
+	if err != nil || action.Route() != (Route{"GET", "/people"}) {
+		t.Errorf("got %v %v", action.Route(), err)
 	}
 }
 
@@ -56,6 +69,7 @@ func TestActionConventions(t *testing.T) {
 		{"orders", "index", "Index", "Index", "GET", "/orders"},
 		{"orders", "show", "Show", "Show", "GET", "/orders/:id"},
 		{"orders", "get_order", "GetOrder", "Show", "GET", "/orders/:id"},
+		{"person", "list_persons", "ListPersons", "Index", "GET", "/persons"},
 		{"order_item", "ListOrderItems", "ListOrderItems", "Index", "GET", "/order_items"},
 	}
 	for _, test := range tests {

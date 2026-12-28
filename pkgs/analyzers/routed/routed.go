@@ -68,12 +68,21 @@ func reportUnrouted(pass *analysis.Pass, module string, used []string) {
 			return
 		}
 		for resource := range handlers.Fields() {
-			reportResource(pass, module, resource, used)
+			reportResource(pass, module, resource, used, hasModels(module, imported))
 		}
 	}
 }
 
-func reportResource(pass *analysis.Pass, module string, resource *types.Var, used []string) {
+func hasModels(module string, handlers *types.Package) bool {
+	for _, imported := range handlers.Imports() {
+		if imported.Path() == module+"/types" {
+			return imported.Scope().Lookup("Models") != nil
+		}
+	}
+	return false
+}
+
+func reportResource(pass *analysis.Pass, module string, resource *types.Var, used []string, hasModels bool) {
 	named, ok := types.Unalias(resource.Type()).(*types.Named)
 	if !ok {
 		return
@@ -86,13 +95,17 @@ func reportResource(pass *analysis.Pass, module string, resource *types.Var, use
 	for field := range fields.Fields() {
 		if !slices.Contains(used, fieldKey(owner, field)) {
 			location.Report(pass, "%s.%s has no route. Add to routers/%s/routes.go: %s",
-				named.Obj().Name(), field.Name(), owner.Resource, suggestRoute(resource.Name(), field.Name()))
+				named.Obj().Name(), field.Name(), owner.Resource, suggestRoute(resource.Name(), field.Name(), hasModels))
 		}
 	}
 }
 
-func suggestRoute(resourceName, fieldName string) string {
-	resource, err := models.ParseResource(resourceName)
+func suggestRoute(resourceName, fieldName string, hasModels bool) string {
+	parse := models.ParseResource
+	if hasModels {
+		parse = models.ParseModelResource
+	}
+	resource, err := parse(resourceName)
 	if err == nil {
 		if action, err := models.ParseAction(resource, fieldName); err == nil {
 			return action.Route().Line(resource, action)

@@ -95,6 +95,13 @@ func TestAnalyzers(t *testing.T) {
 			"handlers/user/types.go": "package user\n\n" + fiberImport + "type UserHandler struct {\n\tGetUser fiber.Handler\n\tArchive fiber.Handler\n}\n",
 			"routers/roots.go":       "package routers // want `UserHandler.Archive has no route. Add to routers/user/routes.go: app.Post\\(\"/users/:id/archive\", router.handlers.User.Archive\\)`\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
 		}},
+		{"routed suggests the plurals of projects with models", routed.Analyzer, map[string]string{
+			"types/models.go":          "package types\n\ntype Models interface{}\n",
+			"handlers/person/types.go": "package person\n\n" + fiberImport + "type PersonHandler struct {\n\tArchive fiber.Handler\n}\n",
+			"handlers/roots.go":        "package handlers\n\nimport (\n\t\"demo/handlers/person\"\n\t\"demo/handlers/user\"\n\t\"demo/types\"\n)\n\ntype Handlers struct {\n\tPerson person.PersonHandler\n\tUser user.UserHandler\n}\n\nfunc New(deps types.Deps) Handlers {\n\treturn Handlers{User: user.New(deps)}\n}\n",
+			"routers/user/user.go":     routedRouter,
+			"routers/roots.go":         "package routers // want `PersonHandler.Archive has no route.*app.Post\\(\"/people/:id/archive\"`\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
+		}},
 		{"puremodels allows plain data", puremodels.Analyzer, map[string]string{
 			"pkgs/models/order/types.go":    "package order\n\nimport \"github.com/waasi/fibril/pkgs/data\"\n\ntype Order struct {\n\tID    data.ID\n\tTotal data.Decimal\n}\n",
 			"pkgs/models/order/old_test.go": "package order\n\nimport _ \"database/sql\"\n",

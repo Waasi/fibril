@@ -44,6 +44,27 @@ func pascal(name string) string {
 	return result.String()
 }
 
+func simplePlural(name string) string {
+	switch {
+	case hasAnySuffix(name, "ss", "us", "x", "ch", "sh"):
+		return name + "es"
+	case strings.HasSuffix(name, "s"):
+		return name
+	case strings.HasSuffix(name, "y") && !hasAnySuffix(name, "ay", "ey", "iy", "oy", "uy"):
+		return strings.TrimSuffix(name, "y") + "ies"
+	}
+	return name + "s"
+}
+
+func hasAnySuffix(name string, suffixes ...string) bool {
+	for _, suffix := range suffixes {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
 func checkIdentifier(kind, name string) error {
 	if !snakeName.MatchString(name) {
 		return fmt.Errorf("%w: %s %q must be letters, digits and underscores, starting with a letter", ErrInvalidName, kind, name)

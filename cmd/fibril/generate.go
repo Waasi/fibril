@@ -84,7 +84,7 @@ func writeGenerated(command *cobra.Command, root string, files []models.File, op
 }
 
 func describeRequest(found project.Project, name string, actionNames []string, options handlerOptions) (resource.Request, error) {
-	parsed, err := models.ParseResource(name)
+	parsed, err := found.ParseResource(name)
 	if err != nil {
 		return resource.Request{}, err
 	}
