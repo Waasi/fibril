@@ -16,6 +16,9 @@ import (
 
 func [%.Update.Function%](deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
+		if err := conventions.CheckAccept(ctx, [%.MediaTypes%]); err != nil {
+			return err
+		}
 		current, err := deps.Models.[%.Model.Plural%]().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
 		if errors.Is(err, data.ErrNotFound) {
 			return renderMissing(ctx)

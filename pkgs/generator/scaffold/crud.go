@@ -80,6 +80,17 @@ func (crud Crud) JSON() bool {
 	return formatValues{crud.Formats}.JSON()
 }
 
+func (crud Crud) MediaTypes() string {
+	var names []string
+	if crud.HTML() {
+		names = append(names, "fiber.MIMETextHTML")
+	}
+	if crud.JSON() {
+		names = append(names, "fiber.MIMEApplicationJSON")
+	}
+	return strings.Join(names, ", ")
+}
+
 func (crud Crud) UsesForms() bool {
 	return len(crud.References) > 0
 }

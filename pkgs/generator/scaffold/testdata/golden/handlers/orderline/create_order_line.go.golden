@@ -13,6 +13,9 @@ import (
 
 func createOrderLine(deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
+		if err := conventions.CheckAccept(ctx, fiber.MIMETextHTML, fiber.MIMEApplicationJSON); err != nil {
+			return err
+		}
 		document, state, err := forms.Parse(ctx.Get(fiber.HeaderContentType), ctx.Body(), orderlines.OrderLine{})
 		if err != nil {
 			return fiber.NewError(fiber.StatusBadRequest, err.Error())

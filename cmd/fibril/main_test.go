@@ -6,6 +6,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/waasi/fibril/pkgs/generator/roots"
+	"github.com/waasi/fibril/pkgs/generator/scaffold"
+	"github.com/waasi/fibril/pkgs/generator/schema"
+	"github.com/waasi/fibril/pkgs/utils/inflect"
 )
 
 func execute(t *testing.T, input string, args ...string) (string, error) {
@@ -143,6 +148,28 @@ func TestDestroyResourceRefusesHalfAResource(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(root, existing)); err != nil {
 			t.Errorf("%s was deleted", existing)
+		}
+	}
+}
+
+func TestGeneratedModelsAreFoundUnderTheSameNames(t *testing.T) {
+	for _, name := range []string{"invoice", "api_url", "a_b_test", "watcher_ids", "HTTPSSHKey", "x_y", "web2_app", "movies", "status", "news", "company_sku", "id_s"} {
+		model, err := schema.NewModel(name, "", nil)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		files, err := scaffold.Model{Model: model, Module: "demo"}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		found, err := roots.ParseModel(model.Package, model.Name, files[0].Content)
+		if err != nil || found.Plural() != model.Plural || inflect.Joined(inflect.Plural(found.Type)) != model.Package {
+			t.Errorf("%s: generated %+v, found %+v, %v", name, model, found, err)
+		}
+		referring, err := schema.NewModel("order", "", []string{name + ":ref"})
+		if err != nil || referring.References()[0].Target != model.Name {
+			t.Errorf("%s: a reference looks for %+v, not %s", name, referring.References(), model.Name)
 		}
 	}
 }

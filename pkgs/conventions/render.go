@@ -7,6 +7,13 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
+func CheckAccept(ctx fiber.Ctx, mediaTypes ...string) error {
+	if ctx.Accepts(mediaTypes...) == "" {
+		return fiber.ErrNotAcceptable
+	}
+	return nil
+}
+
 func Render(ctx fiber.Ctx, formats ...Format) error {
 	ctx.Vary(fiber.HeaderAccept)
 	var offers []string

@@ -12,6 +12,9 @@ import (
 
 func [%.Delete.Function%](deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
+		if err := conventions.CheckAccept(ctx, [%.MediaTypes%]); err != nil {
+			return err
+		}
 		err := deps.Models.[%.Model.Plural%]().DeleteByID(ctx.Context(), data.ID(ctx.Params("id")))
 		if errors.Is(err, data.ErrNotFound) {
 			return renderMissing(ctx)

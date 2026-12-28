@@ -250,9 +250,11 @@ mongo_pages() {
 	fibril g resource visit guest:ref --force
 	fibril d model guest --dry-run | grep "handlers/visit/references.go" || fail "no warning about the resource that uses a model"
 	fibril g resource option name:string! guest:ref
+	fibril g resource api_url name:string! guest:ref
 	make lint
 	fibril d resource visits --force
 	fibril d resource option --force
+	fibril d resource api_url --force
 	fibril d model guest --force
 	fibril d handler ticket --force
 
@@ -337,7 +339,7 @@ mongo_api() {
 	local port=$1 server answer
 	create_with_mongo shopapi json
 	if grep -rl templ go.mod views; then fail "templ was added without html"; fi
-	fibril g resource order title:string! 'parent:ref?' 'lines:[]{qty:int!}' | tee "$TMPDIR/generate.txt"
+	fibril g resource order title:string! 'parent:ref?' 'lines:[]{qty:int!}!' | tee "$TMPDIR/generate.txt"
 	grep -q 'no Parent model yet' "$TMPDIR/generate.txt" || fail "no hint about the missing model"
 	make lint
 	go build -o "$TMPDIR/server" ./cmd/server
@@ -349,6 +351,9 @@ mongo_api() {
 	submit "$port" /orders 422 '"lines":"Lines has the wrong type."' "${json[@]}" -d '{"title":"One","lines":"none"}'
 	[[ $response != *'Title is required'* ]] || fail "a field that was sent is reported as missing"
 	submit "$port" /orders 201 '"title":"One"' "${json[@]}" -d '{"title":"One","lines":[{"qty":1}]}'
+	submit "$port" /orders 422 '"lines":"Lines is required."' "${json[@]}" -d '{"title":"One","lines":[]}'
+	submit "$port" /orders 406 'Not Acceptable' -H 'Accept: application/xml' -H 'Content-Type: application/json' -d '{"title":"Lost","lines":[{"qty":1}]}'
+	expect "$port" /orders application/json 200 '"total":1,'
 	answer=$(curl -sS "http://127.0.0.1:$port/orders" "${json[@]}" | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
 	submit "$port" "/orders/$answer" 200 '"qty":1' "${json[@]}" -X PUT -d '{"title":"Two"}'
 	submit "$port" "/orders/$answer" 204 '' "${json[@]}" -X DELETE

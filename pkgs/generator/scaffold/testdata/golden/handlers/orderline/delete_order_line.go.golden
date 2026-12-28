@@ -12,6 +12,9 @@ import (
 
 func deleteOrderLine(deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
+		if err := conventions.CheckAccept(ctx, fiber.MIMETextHTML, fiber.MIMEApplicationJSON); err != nil {
+			return err
+		}
 		err := deps.Models.OrderLines().DeleteByID(ctx.Context(), data.ID(ctx.Params("id")))
 		if errors.Is(err, data.ErrNotFound) {
 			return renderMissing(ctx)

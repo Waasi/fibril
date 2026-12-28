@@ -52,6 +52,24 @@ func request(t *testing.T, app *fiber.App, path, accept string) (int, http.Heade
 	return response.StatusCode, response.Header, string(body)
 }
 
+func TestCheckAcceptComesBeforeChanges(t *testing.T) {
+	changes := 0
+	app := fiber.New(fiber.Config{ErrorHandler: ErrorHandler})
+	app.Get("/", func(ctx fiber.Ctx) error {
+		if err := CheckAccept(ctx, fiber.MIMETextHTML, fiber.MIMEApplicationJSON); err != nil {
+			return err
+		}
+		changes++
+		return ctx.SendStatus(fiber.StatusNoContent)
+	})
+	for accept, status := range map[string]int{"": 204, "*/*": 204, "text/html": 204, "application/json;q=0.5": 204, "application/xml": 406, "image/png": 406} {
+		before := changes
+		if got, _, _ := request(t, app, "/", accept); got != status || (changes > before) != (status == 204) {
+			t.Errorf("%q: got %d after %d changes", accept, got, changes-before)
+		}
+	}
+}
+
 func newTestApp() *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: ErrorHandler})
 	app.Get("/", func(ctx fiber.Ctx) error {
