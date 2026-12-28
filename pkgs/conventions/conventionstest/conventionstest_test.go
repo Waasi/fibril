@@ -118,9 +118,12 @@ func TestRequestsCarryFormsCookiesAndTheirOrigin(t *testing.T) {
 		return ctx.SendString(ctx.Get("Origin") + " " + ctx.Get("Sec-Fetch-Site"))
 	})
 	app.Get("/", func(ctx fiber.Ctx) error { return ctx.SendString("seen " + ctx.Cookies("seen")) })
+	app.Get("/token", func(ctx fiber.Ctx) error { return ctx.SendString("token " + ctx.Get("Authorization") + ".") })
 	sample := conventionstest.New(t, app)
 	sample.Get("/", "").Expect(200).Hides("one")
 	sample.SubmitForm("/", url.Values{"title": {"one"}}).Shows("http://example.com same-origin")
 	sample.Get("/", "").Expect(200).Shows("seen one")
+	sample.WithBearer("abc").Get("/token", "").Shows("token Bearer abc.")
+	sample.Get("/token", "").Shows("token .")
 	sample.From("https://elsewhere.example").SubmitForm("/", nil).Shows("https://elsewhere.example cross-site")
 }

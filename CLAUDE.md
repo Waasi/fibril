@@ -12,9 +12,9 @@
 - `cmd/fibril/`: the CLI. One file per command; the only place that combines packages from `pkgs/`.
 - `cmd/fibrillint/`: the linter that projects run
 - `cmd/fibrilroots/`: regenerates a project's root files, called by `go generate`
-- `pkgs/models/`: names, actions, routes and formats, with their naming rules
+- `pkgs/models/`: names, actions, routes and formats, with their naming rules. `auth` has the session and sign-in types that generated projects import.
 - `pkgs/generator/`: `engine` renders and writes files, `scaffold` holds the templates, `resource` adds and removes resources, `roots` builds the root files, `schema` parses model fields, `lockfile` tracks edits, `project` finds and reads a project
-- `pkgs/data/`: the runtime data layer that generated projects import. `mongo` is its MongoDB adapter, `migrate` runs migrations, `forms` reads, saves and refills forms, `datatest` is the in-memory store for tests and `storetest` the tests every store must pass.
+- `pkgs/data/`: the runtime data layer that generated projects import. `mongo` is its MongoDB adapter, `migrate` runs migrations, `forms` reads, saves and refills forms, `datatest` is the in-memory store for tests and `storetest` the tests every store must pass. Both also cover sessions.
 - `pkgs/analyzers/`: one folder per lint rule, tested together in `analyzers_test.go`
 - `pkgs/conventions/`: the runtime package that generated projects import. `conventionstest` sends requests in tests and `notices` hands the one-time notice to the layout.
 - `pkgs/utils/inflect/`: naming rules, such as plurals and labels

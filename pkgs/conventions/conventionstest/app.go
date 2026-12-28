@@ -19,6 +19,11 @@ func (app App) From(origin string) App {
 	return app
 }
 
+func (app App) WithBearer(token string) App {
+	app.authorization = "Bearer " + token
+	return app
+}
+
 func (app App) Get(path, accept string) Response {
 	app.t.Helper()
 	return app.Send(http.MethodGet, path, accept)
@@ -55,7 +60,7 @@ func (app App) Follow(response Response) Response {
 func (app App) send(wanted request) Response {
 	app.t.Helper()
 	sent := httptest.NewRequest(wanted.method, ownOrigin+wanted.path, strings.NewReader(wanted.body))
-	for name, value := range map[string]string{"Accept": wanted.accept, "Content-Type": wanted.contentType, "Origin": app.origin, "Sec-Fetch-Site": app.site()} {
+	for name, value := range map[string]string{"Accept": wanted.accept, "Content-Type": wanted.contentType, "Authorization": app.authorization, "Origin": app.origin, "Sec-Fetch-Site": app.site()} {
 		if value != "" {
 			sent.Header.Set(name, value)
 		}

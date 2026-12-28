@@ -12,6 +12,8 @@ type App struct {
 	app     *fiber.App
 	cookies http.CookieJar
 	origin  string
+
+	authorization string
 }
 
 type Response struct {

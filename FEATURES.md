@@ -69,7 +69,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Test helpers
 
 - **How to reach it**: import `conventions/conventionstest` and `data/datatest` from `github.com/waasi/fibril/pkgs`, and the project's own `types/typestest`
-- **What it does**: sends requests to the whole app and checks the answers, with an in-memory store per model in place of the database
+- **What it does**: sends requests to the whole app and checks the answers, with an in-memory store per model in place of the database. `WithBearer` sends an API token, and `datatest.NewSessions` keeps sessions in memory.
 
 ## Error pages
 
@@ -85,6 +85,11 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/conventions`
 - **What it does**: picks a response format from the `Accept` header, remembers it for the route, gives errors one shape, redirects with a one-time notice that the layout shows, rejects changes sent from other sites, and shuts the server down after open requests finish
+
+## Authentication core
+
+- **How to reach it**: `Authenticate`, `RequireUser`, `CurrentUser` and `CurrentSession` in `pkgs/conventions`, the types in `pkgs/models/auth`, and `mongo.NewSessions`. There is no sign-in provider or `fibril g auth` yet.
+- **What it does**: finds out who sends each request and keeps signed-out visitors away. Pages go to sign-in with the requested address in `return_to`, which the sign-in page must check before using. APIs get a 401. An `Authenticator` returns `models.ErrNotFound` for nobody, and any other error becomes a logged 500. MongoDB stores only a digest of each session ID and removes ended sessions. `Extend` prolongs a session, `Rotate` replaces it, and `InvalidateUser` followed by `Create` signs a user out everywhere else.
 
 ## Data library
 

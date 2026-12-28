@@ -172,6 +172,7 @@ func TestRoutesListHandlersAndMiddlewares(t *testing.T) {
 	app.Use(logRequest)
 	app.Use("/admin", requireAdmin)
 	app.Get("/users/:id", showUser)
+	app.Get("/me", Authenticate[string](nil), RequireUser("/sign-in"), showUser)
 	app.Post("/admin/users", requireAdmin, showUser)
 	path := filepath.Join(t.TempDir(), "routes.json")
 	t.Setenv(RoutesFileVariable, path)
@@ -190,6 +191,7 @@ func TestRoutesListHandlersAndMiddlewares(t *testing.T) {
 	want := []models.RouteInfo{
 		{Method: "GET", Path: "/early", Handler: user, Middlewares: []string{}},
 		{Method: "GET", Path: "/users/:id", Handler: user, Middlewares: []string{log}},
+		{Method: "GET", Path: "/me", Handler: user, Middlewares: []string{log, "conventions.Authenticate", "conventions.RequireUser"}},
 		{Method: "POST", Path: "/admin/users", Handler: user, Middlewares: []string{log, admin, admin}},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -199,10 +201,12 @@ func TestRoutesListHandlersAndMiddlewares(t *testing.T) {
 
 func TestHandlerNameSkipsClosures(t *testing.T) {
 	for symbol, want := range map[string]string{
-		"example.com/demo/handlers/user.getUser.func1":     "user.GetUser",
-		"example.com/demo/handlers/user.New.getUser.func1": "user.GetUser",
-		"demo/handlers/user.New.getUser.func2.1":           "user.GetUser",
-		"main.main.func1":                                  "main.Main",
+		"example.com/demo/handlers/user.getUser.func1":         "user.GetUser",
+		"example.com/demo/handlers/user.New.getUser.func1":     "user.GetUser",
+		"demo/handlers/user.New.getUser.func2.1":               "user.GetUser",
+		"main.main.func1":                                      "main.Main",
+		"example.com/demo/conventions.Authenticate[...].func1": "conventions.Authenticate",
+		"example.com/demo/handlers/user.list[...]":             "user.List",
 	} {
 		if got := handlerName(symbol); got != want {
 			t.Errorf("%s: got %s", symbol, got)

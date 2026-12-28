@@ -19,6 +19,10 @@ type Format struct {
 
 type negotiatedKey struct{}
 
+type userKey struct{}
+
+type sessionKey struct{}
+
 type ErrorResponse struct {
 	XMLName xml.Name `json:"-" xml:"error"`
 	Status  int      `json:"status" xml:"status"`

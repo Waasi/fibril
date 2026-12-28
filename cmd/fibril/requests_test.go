@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/url"
 	"testing"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/datatest"
 	"github.com/waasi/fibril/pkgs/data/forms"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 type note struct {
@@ -113,4 +115,59 @@ func TestFilledFormsAreAcceptedUnchanged(t *testing.T) {
 	if err != nil || !state.IsValid() || parsed != filled {
 		t.Errorf("got %+v, %v, %v", parsed, state.Errors(), err)
 	}
+}
+
+type account struct {
+	data.Record `bson:",inline"`
+	Email       string `json:"email" bson:"email" validate:"required,email"`
+}
+
+type cookieAuthenticator struct {
+	sessions auth.Sessions
+	accounts data.Store[account]
+}
+
+func (authenticator cookieAuthenticator) Authenticate(ctx context.Context, credentials auth.Credentials) (auth.Identity[account], error) {
+	session, err := authenticator.sessions.Find(ctx, credentials.Cookies["session"])
+	if err != nil {
+		return auth.Identity[account]{}, err
+	}
+	user, err := authenticator.accounts.FindByID(ctx, session.UserID)
+	return auth.Identity[account]{User: user, Session: session}, err
+}
+
+func newAccountsApp(t *testing.T, sessions auth.Sessions, accounts data.Store[account]) conventionstest.App {
+	t.Helper()
+	app := fiber.New(fiber.Config{ErrorHandler: conventions.ErrorHandler})
+	app.Use(conventions.Authenticate(cookieAuthenticator{sessions, accounts}))
+	app.Get("/sign-in", func(ctx fiber.Ctx) error {
+		created, err := sessions.Create(ctx.Context(), auth.Session{UserID: data.ID(ctx.Query("user")), Kind: auth.PageSession, ExpiresAt: time.Now().Add(time.Hour)})
+		ctx.Cookie(&fiber.Cookie{Name: "session", Value: created.ID})
+		return err
+	})
+	app.Get("/account", conventions.RequireUser("/sign-in"), func(ctx fiber.Ctx) error {
+		user, _ := conventions.CurrentUser[account](ctx)
+		return conventions.Render(ctx, conventions.JSON(user))
+	})
+	return conventionstest.New(t, app)
+}
+
+func TestSignedInRequestsReachTheirAccount(t *testing.T) {
+	sessions, accounts := datatest.NewSessions(), datatest.NewStore[account]()
+	seeded := datatest.Seed(t, accounts, account{Email: "ada@example.com"}, account{Email: "grace@example.com"})
+	ada, grace := newAccountsApp(t, sessions, accounts), newAccountsApp(t, sessions, accounts)
+	ada.Get("/account", conventionstest.HTML).Expect(303)
+	ada.Get("/account", conventionstest.JSON).Expect(401)
+	ada.Get("/sign-in?user="+seeded[0].ID.String(), "").Expect(200)
+	grace.Get("/sign-in?user="+seeded[1].ID.String(), "").Expect(200)
+	ada.Get("/account", conventionstest.JSON).Expect(200).Shows("ada@example.com")
+	if err := sessions.InvalidateUser(t.Context(), seeded[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	ada.Get("/account", conventionstest.JSON).Expect(401).Hides("ada@example.com")
+	grace.Get("/account", conventionstest.JSON).Expect(200).Shows("grace@example.com")
+	if err := accounts.DeleteByID(t.Context(), seeded[1].ID); err != nil {
+		t.Fatal(err)
+	}
+	grace.Get("/account", conventionstest.JSON).Expect(401)
 }

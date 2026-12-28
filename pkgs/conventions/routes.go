@@ -75,6 +75,7 @@ func pointer(handler fiber.Handler) uintptr {
 }
 
 func handlerName(symbol string) string {
+	symbol = strings.ReplaceAll(symbol, "[...]", "")
 	parts := strings.Split(symbol[strings.LastIndex(symbol, "/")+1:], ".")
 	last := len(parts) - 1
 	for last > 1 && closureName.MatchString(parts[last]) {
