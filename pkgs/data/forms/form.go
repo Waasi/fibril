@@ -32,7 +32,7 @@ func readForm(body []byte, document any) (State, error) {
 	if form.rows > maximumRows {
 		return State{}, ErrTooManyRows
 	}
-	return State{values: form.withUnsubmitted(target), errors: form.decoder.errors}, nil
+	return newState(form.withUnsubmitted(target), form.decoder.errors), nil
 }
 
 func (form *formReader) readGroup(group reflect.Value, prefix string) {

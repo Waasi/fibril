@@ -22,7 +22,7 @@ func readJSON(body []byte, document any) (State, error) {
 	if reader.rows > maximumRows {
 		return State{}, ErrTooManyRows
 	}
-	return State{values: encode(target), errors: reader.errors}, nil
+	return newState(encode(target), reader.errors), nil
 }
 
 func (reader *jsonReader) readGroup(group reflect.Value, prefix string, present map[string]json.RawMessage) {

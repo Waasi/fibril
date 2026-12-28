@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/waasi/fibril/pkgs/data"
@@ -22,8 +21,7 @@ func (state State) WithErrors(problems data.FieldErrors) State {
 	merged := data.FieldErrors{}
 	maps.Copy(merged, problems)
 	maps.Copy(merged, state.errors)
-	state.errors = merged
-	return state
+	return newState(state.values, merged)
 }
 
 func (state State) IsValid() bool {
@@ -43,16 +41,7 @@ func (state State) Count(name string) int {
 }
 
 func (state State) Error(name string) string {
-	if message, ok := state.errors[name]; ok {
-		return message
-	}
-	var messages []string
-	for _, problem := range state.Problems() {
-		if problem.Field == name {
-			messages = append(messages, problem.Message)
-		}
-	}
-	return strings.Join(messages, " ")
+	return state.messages[name]
 }
 
 func (state State) Errors() data.FieldErrors {

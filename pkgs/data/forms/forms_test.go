@@ -343,6 +343,27 @@ func TestNestedJSONIsLimited(t *testing.T) {
 	}
 }
 
+func TestErrorLookupsStayFast(t *testing.T) {
+	problems := data.FieldErrors{}
+	for index := range maximumRows {
+		for _, name := range []string{"productId", "quantity", "gift", "options"} {
+			problems[itemName("lines", index)+"."+name] = "Is required."
+		}
+	}
+	state := State{}.WithErrors(problems)
+	start := time.Now()
+	for index := range maximumRows {
+		for range 12 {
+			if state.Error(itemName("lines", index)+".valid") != "" || state.Error(itemName("lines", index)+".gift") == "" {
+				t.Fatal("errors are mixed up")
+			}
+		}
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Errorf("took %s", elapsed)
+	}
+}
+
 func TestErrorsOfListItemsShowAtTheirList(t *testing.T) {
 	state := State{}.WithErrors(data.FieldErrors{"tags[1]": "Second.", "tags[0]": "First.", "lines[0].quantity": "Quantity."})
 	if state.Error("tags") != "First. Second." || state.Error("lines") != "" || state.Error("lines[0].quantity") != "Quantity." {

@@ -7,8 +7,9 @@ import (
 )
 
 type State struct {
-	values entries
-	errors data.FieldErrors
+	values   entries
+	errors   data.FieldErrors
+	messages map[string]string
 }
 
 type Option struct {
