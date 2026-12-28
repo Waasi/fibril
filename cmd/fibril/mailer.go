@@ -132,16 +132,16 @@ func planMailer(found project.Project, adapter string, skipTests bool) (mailerPl
 	if isFolder(found.Root, "handlers", "mailers") || isFolder(found.Root, "routers", "mailers") {
 		return mailerPlan{}, errors.New("emails go in " + models.EmailFolder + ", but this project has a resource called mailers: rename it first")
 	}
-	hasOwnMailer, err := setsOwnMailer(found.Root)
+	provided, err := providedMailer(found.Root)
 	if err != nil {
 		return mailerPlan{}, err
 	}
-	plan := mailerPlan{hasOwnMailer: hasOwnMailer}
+	plan := mailerPlan{hasOwnMailer: provided != "" && provided != generatedMailer}
 	declare := func(content []byte) ([]byte, error) { return wiring.Declare(content, mailerDependency) }
 	if err := plan.edit(found.Root, "types", declare); err != nil {
 		return mailerPlan{}, fmt.Errorf("%w\nGive Deps in types/ this field, then run the command again:\n  Mailer mail.Mailer\nfrom %q. If the name mail is taken, import it as fibrilmail and write Mailer fibrilmail.Mailer", err, mailerDependency.Import)
 	}
-	if err := plan.connectServer(found, adapter); err != nil {
+	if err := plan.connectServer(found, adapter, provided == generatedMailer); err != nil {
 		return mailerPlan{}, err
 	}
 	if !skipTests {
@@ -152,39 +152,37 @@ func planMailer(found project.Project, adapter string, skipTests bool) (mailerPl
 	return plan, nil
 }
 
-func setsOwnMailer(root string) (bool, error) {
+func providedMailer(root string) (string, error) {
+	isDeclared, err := declaresMailer(root, nil)
+	if err != nil || !isDeclared {
+		return "", err
+	}
 	sources, err := readPackage(root, "cmd/server")
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	for _, source := range sources {
-		value, err := wiring.Provided(source.Content, mailerDependency.Name)
-		if err == nil {
-			return value != "" && value != "newMailer()", nil
-		}
-		if !errors.Is(err, wiring.ErrUnexpectedShape) {
-			return false, fmt.Errorf("%s: %w", source.Path, err)
+		if value, err := wiring.Provided(source.Content, mailerDependency.Name); err != nil || value != "" {
+			return value, err
 		}
 	}
-	known, err := declaredIn(root, "cmd/server")
-	if err != nil || slices.Contains(known, "newMailer") {
-		return false, err
-	}
-	return declaresMailer(root, nil)
+	return "", nil
 }
 
-func (plan *mailerPlan) connectServer(found project.Project, adapter string) error {
+func (plan *mailerPlan) connectServer(found project.Project, adapter string, isConnected bool) error {
 	if plan.hasOwnMailer {
 		if adapter != "" {
 			plan.manual = append(plan.manual, "This project sets its own Mailer in cmd/server, so nothing changed there. To use this adapter, set it to the mailer that this returns:\n  "+adapterCalls[adapter])
 		}
 		return nil
 	}
-	provide := func(content []byte) ([]byte, error) {
-		return wiring.Provide(content, mailerDependency.Name, "newMailer()")
-	}
-	if err := plan.editOrExplain(found.Root, "cmd/server", provide, "In cmd/server, set this in types.Deps{...}:\n  Mailer: newMailer(),"); err != nil {
-		return err
+	if !isConnected {
+		provide := func(content []byte) ([]byte, error) {
+			return wiring.Provide(content, mailerDependency.Name, generatedMailer)
+		}
+		if err := plan.editOrExplain(found.Root, "cmd/server", provide, "In cmd/server, set this in types.Deps{...}:\n  Mailer: newMailer(),"); err != nil {
+			return err
+		}
 	}
 	if err := plan.addAdapter(found, adapter); err != nil {
 		return err

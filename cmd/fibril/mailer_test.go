@@ -15,6 +15,8 @@ import (
 	"github.com/waasi/fibril/pkgs/toolchain"
 )
 
+const typesWithMailer = "package types\n\nimport \"github.com/waasi/fibril/pkgs/mail\"\n\ntype Deps struct {\n\tMailer mail.Mailer\n}\n"
+
 func seedWholeProject(t *testing.T, formats []models.Format, database models.Database) string {
 	t.Helper()
 	root := t.TempDir()
@@ -306,13 +308,12 @@ func TestAMailerOfYourOwnIsKept(t *testing.T) {
 			"cmd/server/main.go":   "package main\n\nfunc main() { serve(types.Deps{Mailer: buildMailer()}) }\n",
 			"cmd/server/mailer.go": "package main\n\nfunc buildMailer() mail.Mailer { return nil }\n",
 		},
-		"set in a function": {
-			"cmd/server/main.go": "package main\n\nfunc main() { var deps types.Deps; deps.Mailer = smtp.New(); serve(deps) }\n",
-			"types/types.go":     "package types\n\nimport \"github.com/waasi/fibril/pkgs/mail\"\n\ntype Deps struct {\n\tMailer mail.Mailer\n}\n",
-		},
+		"assigned":                {"cmd/server/main.go": "package main\n\nfunc main() { var deps types.Deps; deps.Mailer = smtp.New(); serve(deps) }\n"},
+		"assigned after the rest": {"cmd/server/main.go": "package main\n\nfunc main() { deps := types.Deps{Pinger: ping}; deps.Mailer = smtp.New(); serve(deps) }\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+			writeSeed(t, root, "types/types.go", typesWithMailer)
 			for file, content := range files {
 				writeSeed(t, root, file, content)
 			}
@@ -333,6 +334,30 @@ func TestAMailerOfYourOwnIsKept(t *testing.T) {
 				t.Error("the server or its settings changed, or the email is missing")
 			}
 		})
+	}
+}
+
+func TestAMissingMailerIsReportedUntilItIsSet(t *testing.T) {
+	const elsewhere = "package main\n\nfunc main() { server.Mailer = nil; serve(buildDeps()) }\n"
+	for name, types := range map[string]string{"declared by hand": typesWithMailer, "not declared": "package types\n\ntype Deps struct{}\n"} {
+		root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
+		writeSeed(t, root, "types/types.go", types)
+		writeSeed(t, root, "cmd/server/main.go", "package main\n\nfunc main() { serve(buildDeps()) }\n")
+		if name == "not declared" {
+			writeSeed(t, root, "cmd/server/main.go", elsewhere)
+		}
+		output, err := execute(t, "", "g", "mailer", "welcome")
+		if err != nil || !strings.Contains(output, "Mailer: newMailer(),") || !isFile(root, "cmd/server/mailer.go") {
+			t.Errorf("%s: nothing says that the server has no mailer: %v\n%s", name, err, output)
+		}
+		writeSeed(t, root, "cmd/server/main.go", "package main\n\nfunc main() { var deps types.Deps; deps.Mailer = newMailer(); serve(deps) }\n")
+		output, err = execute(t, "", "g", "mailer", "goodbye")
+		if err != nil || strings.Contains(output, "Mailer: newMailer(),") {
+			t.Errorf("%s: a mailer that is set is still reported: %v\n%s", name, err, output)
+		}
+		if plan := generatePlan(t, root, sesAdapter); plan.hasOwnMailer || len(plan.manual) != 0 {
+			t.Errorf("%s: SES can't be added: %v", name, plan.manual)
+		}
 	}
 }
 

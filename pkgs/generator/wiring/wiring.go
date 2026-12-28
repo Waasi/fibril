@@ -55,7 +55,10 @@ func Provided(content []byte, name string) (string, error) {
 	}
 	_, value, err := parsed.provided(name)
 	if err != nil || value == nil {
-		return "", err
+		value = parsed.assigned(name)
+	}
+	if value == nil {
+		return "", nil
 	}
 	return string(content[parsed.offset(value.Pos()):parsed.offset(value.End())]), nil
 }

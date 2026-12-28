@@ -47,6 +47,23 @@ func (parsed source) provided(name string) (*ast.CompositeLit, ast.Expr, error) 
 	return literal, nil, nil
 }
 
+func (parsed source) assigned(name string) ast.Expr {
+	var found ast.Expr
+	ast.Inspect(parsed.file, func(node ast.Node) bool {
+		assignment, ok := node.(*ast.AssignStmt)
+		if !ok || found != nil {
+			return found == nil
+		}
+		for index, target := range assignment.Lhs {
+			if field, ok := target.(*ast.SelectorExpr); ok && field.Sel.Name == name {
+				found = assignment.Rhs[min(index, len(assignment.Rhs)-1)]
+			}
+		}
+		return found == nil
+	})
+	return found
+}
+
 func (parsed source) literal() *ast.CompositeLit {
 	var found *ast.CompositeLit
 	ast.Inspect(parsed.file, func(node ast.Node) bool {

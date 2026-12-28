@@ -9,6 +9,7 @@ const (
 
 	consoleAdapter  = "console"
 	sesAdapter      = "ses"
+	generatedMailer = "newMailer()"
 	adapterPath     = "cmd/server/mailer.go"
 	exampleSettings = ".env.example"
 	mailtestImport  = "github.com/waasi/fibril/pkgs/mail/mailtest"

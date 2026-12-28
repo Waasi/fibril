@@ -186,13 +186,16 @@ func TestAProvidedValueCanBeRead(t *testing.T) {
 		"package main\n\nvar deps = types.Deps{Pinger: ping, Mailer: smtp.New(\"host\")}\n": `smtp.New("host")`,
 		"package main\n\nvar deps = types.Deps{Mailer: newMailer()}\n":                      "newMailer()",
 		"package main\n\nvar deps = types.Deps{Pinger: ping}\n":                             "",
+		"package main\n": "",
+		"package main\n\nfunc main() { deps := types.Deps{Pinger: ping}; deps.Mailer = smtp.New(); serve(deps) }\n":               "smtp.New()",
+		"package main\n\nfunc main() { var deps types.Deps; var err error; deps.Mailer, err = ses.New(ctx); serve(deps, err) }\n": "ses.New(ctx)",
+		"package main\n\nfunc main() { deps.Pinger, deps.Mailer = ping, newMailer() }\n":                                          "newMailer()",
+		"package main\n\nfunc main() { server.Mailer = other; serve(types.Deps{Mailer: newMailer()}) }\n":                         "newMailer()",
+		"package main\n\nfunc main() { mailer := deps.Mailer; Mailer = mailer }\n":                                                "",
 	} {
 		if got, err := wiring.Provided([]byte(source), "Mailer"); err != nil || got != want {
 			t.Errorf("got %q, %v, want %q", got, err, want)
 		}
-	}
-	if _, err := wiring.Provided([]byte("package main\n"), "Mailer"); !errors.Is(err, wiring.ErrUnexpectedShape) {
-		t.Errorf("no literal: got %v", err)
 	}
 	if _, err := wiring.Provided([]byte("nonsense"), "Mailer"); err == nil {
 		t.Error("a file that isn't Go was accepted")
