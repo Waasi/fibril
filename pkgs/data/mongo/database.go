@@ -32,7 +32,7 @@ func Connect(ctx context.Context) (Database, error) {
 	}
 	if err := database.Ping(ctx); err != nil {
 		hosts := strings.Join(options.Client().ApplyURI(os.Getenv(AddressVariable)).Hosts, ", ")
-		return Database{}, errors.Join(fmt.Errorf("%w at %s", ErrUnreachable, hosts), database.Close(ctx))
+		return Database{}, errors.Join(fmt.Errorf("%w at %s: %w", ErrUnreachable, hosts, err), database.Close(ctx))
 	}
 	return database, nil
 }

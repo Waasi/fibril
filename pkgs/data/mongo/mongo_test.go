@@ -1,8 +1,10 @@
 package mongo_test
 
 import (
+	"cmp"
 	"errors"
 	"math"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -293,6 +295,21 @@ func TestMongoOnlyOperations(t *testing.T) {
 	indexes, err := store.Collection().Indexes().ListSpecifications(t.Context())
 	if err != nil || len(indexes) != 3 {
 		t.Errorf("indexes: %+v, %v", indexes, err)
+	}
+}
+
+func TestConnectExplainsWhyItFailed(t *testing.T) {
+	database := mongotest.Database(t)
+	address, err := url.Parse(cmp.Or(os.Getenv(mongotest.AddressVariable), os.Getenv(mongo.AddressVariable)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	address.User = url.UserPassword("nobody", "secret")
+	t.Setenv(mongo.AddressVariable, address.String())
+	t.Setenv(mongo.DatabaseVariable, database.Name())
+	_, err = mongo.Connect(t.Context())
+	if !errors.Is(err, mongo.ErrUnreachable) || !strings.Contains(err.Error(), "auth") || strings.Contains(err.Error(), "secret") {
+		t.Errorf("got %v", err)
 	}
 }
 

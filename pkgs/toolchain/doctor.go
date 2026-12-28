@@ -30,7 +30,7 @@ func checkDatabase(ctx context.Context, connect func(context.Context) error) Che
 	case err == nil:
 		return Check{Name: "mongodb", Detail: "answers"}
 	case Has("docker"):
-		return Check{Name: "mongodb", Detail: err.Error() + ", start it with docker compose up -d --wait"}
+		return Check{Name: "mongodb", Detail: err.Error() + ". If it isn't running, start it with docker compose up -d --wait"}
 	}
 	return Check{Name: "mongodb", Detail: err.Error(), Fix: dockerInstall}
 }
