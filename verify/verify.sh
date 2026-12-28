@@ -89,6 +89,13 @@ lifecycle() {
 	make lint
 	reject_waasi_stack
 
+	step "the generated tests pass and catch a broken handler"
+	make verify
+	sed -i 's/return conventions.Render(ctx,/return ctx.SendString("broken")\n\t\t&/' handlers/orders/show.go
+	if go test ./handlers/orders; then fail "the generated tests accept a broken handler"; fi
+	fibril g handler orders show --force
+	make verify
+
 	step "routes answer in every format"
 	go build -o "$TMPDIR/server" ./cmd/server
 	ADDRESS=127.0.0.1:$port "$TMPDIR/server" &
@@ -106,10 +113,16 @@ lifecycle() {
 	done
 
 	step "an unrouted action fails lint until its route is added"
-	fibril g handler orders archive
-	if make lint; then fail "lint accepted an unrouted handler"; fi
+	fibril g handler orders archive --skip-tests
+	[[ ! -e handlers/orders/archive_test.go ]] || fail "--skip-tests wrote a test"
+	make lint 2>&1 | tee "$TMPDIR/lint.txt" && fail "lint accepted an unrouted handler without a test"
+	grep -q 'OrdersHandler.Archive has no route' "$TMPDIR/lint.txt" || fail "nothing says that the handler has no route"
+	grep -q 'OrdersHandler has no test for Archive. Run fibril g handler orders archive' "$TMPDIR/lint.txt" || fail "nothing says that the handler has no test"
+	fibril g handler orders archive | tee "$TMPDIR/test.txt"
+	grep -q '^1 created, 0 updated' "$TMPDIR/test.txt" || fail "adding the missing test changed something else"
 	sed -i 's|^}$|\tapp.Post("/orders/:id/archive", router.handlers.Orders.Archive)\n}|' routers/orders/routes.go
 	make lint
+	make verify
 
 	step "fibril d handler orders"
 	fibril d handler orders --dry-run | tee "$TMPDIR/destroy.txt"
@@ -142,7 +155,7 @@ violations() {
 	mkdir -p pkgs/models/notes && printf 'package notes\n\nimport _ "database/sql"\n' >pkgs/models/notes/types.go
 	go tool fibrillint ./... 2>&1 | tee "$TMPDIR/lint.txt" && fail "fibrillint accepted a broken project"
 	for message in 'Only handlers/, middlewares/' 'must be a fiber.Handler' 'Missing: Orphan, Name' \
-		'must be a value, not a pointer' 'HealthHandler.Orphan has no route' 'must not use types.Deps' \
+		'must be a value, not a pointer' 'HealthHandler.Orphan has no route' 'HealthHandler has no test for Orphan, Name' 'must not use types.Deps' \
 		'<Resource>Router' 'Render JSON from a view' \
 		'Code goes under pkgs/.' 'Depend on the interface in types/' \
 		'Models are plain data'; do
@@ -189,7 +202,8 @@ create_with_mongo() {
 	export TMPDIR=$work/tmp-$1 MONGO_URI=$FIBRIL_TEST_MONGO_URI MONGO_DB=fibril_verify_$1_$$
 	mkdir -p "$TMPDIR" "$work/$1-parent" && cd "$work/$1-parent"
 	step "fibril new $1 --db mongo --formats $2"
-	fibril new "$1" --db mongo --formats "$2" --fibril-source "$repo"
+	fibril new "$1" --db mongo --formats "$2" --fibril-source "$repo" | tee "$TMPDIR/new.txt"
+	if grep -qi docker "$TMPDIR/new.txt" "$1/README.md" "$1/CLAUDE.md" || [[ -e $1/compose.yaml ]]; then fail "the project assumes Docker"; fi
 	cd "$1"
 	git config user.name verify && git config user.email verify@example.com
 	git check-ignore .env || fail ".env is not ignored"
@@ -219,6 +233,7 @@ mongo_pages() {
 	sed -i 's|^\t"github.com/waasi/fibril/pkgs/data/mongo"|\t"github.com/waasi/fibril/pkgs/data"\n&|' pkgs/mongo/stockitems.go
 	make generate
 	grep -q 'StockItems() stockitems.Store' types/models.go || fail "the custom finder is not in Models"
+	grep -q 'write a test for FindCheapest' pkgs/mongo/stockitems_find_cheapest_test.go || fail "the custom finder has no test to fill in"
 	fibril g migration add_currency
 	fibril g migration backfill
 	migration=$(ls pkgs/db/migrations/*_backfill.go)
@@ -282,6 +297,9 @@ mongo_pages() {
 	make lint
 	fibril db:migrate
 	fibril doctor
+	if MONGO_URI=mongodb://ada:secret@127.0.0.1:1 fibril doctor >"$TMPDIR/doctor.txt" 2>&1; then fail "doctor accepts a MongoDB that does not answer"; fi
+	grep -q 'at 127.0.0.1:1' "$TMPDIR/doctor.txt" && grep -q 'fix: set MONGO_URI' "$TMPDIR/doctor.txt" || fail "doctor does not explain how to reach MongoDB"
+	if grep -q 'secret\|docker' "$TMPDIR/doctor.txt"; then fail "doctor shows the password or assumes Docker"; fi
 	go build -o "$TMPDIR/server" ./cmd/server
 	ADDRESS=127.0.0.1:$port "$TMPDIR/server" &
 	server=$!
@@ -312,8 +330,8 @@ mongo_pages() {
 	submit "$port" "$trip" 303 "$trip" -d answers= -d 'answers[0].note=' -d 'answers[0].agreed=false' -d 'answers[1].note=' -d 'answers[1].agreed='
 	expect "$port" "$trip" application/json 200 '"answers":[{"note":null,"agreed":false}]'
 	submit "$port" "$invoice/delete" 303 /invoices -X POST
-	expect "$port" "$invoice" text/html 404 'Invoice not found'
-	expect "$port" "$invoice" application/json 404 'Invoice not found'
+	expect "$port" "$invoice" text/html 404 'Page not found'
+	expect "$port" "$invoice" application/json 404 '"status":404'
 
 	step "every error links to its field"
 	submit "$port" /demands 422 '15 problems to fix' -d text=
@@ -358,6 +376,14 @@ mongo_pages() {
 
 	step "make verify in the project"
 	make verify
+	(
+		unset FIBRIL_TEST_MONGO_URI
+		export MONGO_URI=mongodb://127.0.0.1:1
+		step "generated tests need no database, and those of the stores are skipped"
+		go test -count=1 -v ./... | grep -e '^--- ' -e '^ok' -e FAIL | tee "$TMPDIR/tests.txt"
+	)
+	grep -q '^--- PASS: TestCreateInvoice ' "$TMPDIR/tests.txt" && grep -q '^--- SKIP: TestInvoiceStore' "$TMPDIR/tests.txt" || fail "the generated tests did not run as expected"
+	if grep -rn -e CheckAccept -e renderMissing -e 'errors\.Is' handlers; then fail "handlers repeat what the central error handler does"; fi
 	if FIBRIL_TEST_MONGO_URI=mongodb://127.0.0.1:1 make verify; then fail "make verify passed without a database"; fi
 
 	drop_database
@@ -395,7 +421,7 @@ mongo_api() {
 	answer=$(curl -sS "http://127.0.0.1:$port/orders" "${json[@]}" | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
 	submit "$port" "/orders/$answer" 200 '"qty":1' "${json[@]}" -X PUT -d '{"title":"Two"}'
 	submit "$port" "/orders/$answer" 204 '' "${json[@]}" -X DELETE
-	submit "$port" "/orders/$answer" 404 'Order not found' "${json[@]}" -X DELETE
+	submit "$port" "/orders/$answer" 404 '"status":404' "${json[@]}" -X DELETE
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
 	drop_database

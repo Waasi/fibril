@@ -8,8 +8,8 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Create a project
 
-- **How to reach it**: `fibril new <name>`, with `--module`, `--formats`, `--db` and `--fibril-source`
-- **What it does**: writes a Fiber project that passes lint and serves a welcome page at `/` and a health check at `/health`. Refuses a non-empty folder unless `--force` is passed. `--db mongo` adds a data layer, a Docker Compose file and a health check that reports the database.
+- **How to reach it**: `fibril new <name>`, with `--module`, `--formats`, `--db`, `--compose` and `--fibril-source`
+- **What it does**: writes a Fiber project that passes lint and serves a welcome page at `/` and a health check at `/health`. Refuses a non-empty folder unless `--force` is passed. `--db mongo` adds a data layer that connects to any MongoDB through `MONGO_URI`, and a health check that reports the database. `--compose` adds a file that runs MongoDB in Docker.
 
 ## Welcome page
 
@@ -18,18 +18,18 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Generate a handler
 
-- **How to reach it**: `fibril g handler <resource> <action>...`, with `--formats`, `--route`, `--skip-views` and `--skip-routes`
-- **What it does**: creates the handler, views and router of a new resource. For an existing resource, adds the actions and prints the route lines to add.
+- **How to reach it**: `fibril g handler <resource> <action>...`, with `--formats`, `--route`, `--skip-views`, `--skip-routes` and `--skip-tests`
+- **What it does**: creates the handler, views, router and tests of a new resource. For an existing resource, adds the actions and prints the route lines to add.
 
 ## Generate a resource
 
-- **How to reach it**: `fibril g resource <name> <field>...` in a `--db mongo` project, with `--collection` and `--skip-model`
-- **What it does**: adds a model with pages to list, show, create, edit and delete it. Inputs follow the field types, invalid forms come back with the entered values and an error per field, and every action also answers in JSON.
+- **How to reach it**: `fibril g resource <name> <field>...` in a `--db mongo` project, with `--collection`, `--skip-model` and `--skip-tests`
+- **What it does**: adds a model with pages to list, show, create, edit and delete it. Inputs follow the field types, invalid forms come back with the entered values and an error per field, and every action also answers in JSON. Its tests cover all of this without a database.
 
 ## Generate a model
 
-- **How to reach it**: `fibril g model <name> <field>...` in a `--db mongo` project, with `--collection`
-- **What it does**: adds a plain struct, its MongoDB store and an index per reference, and makes it available as `deps.Models.<Models>()`
+- **How to reach it**: `fibril g model <name> <field>...` in a `--db mongo` project, with `--collection` and `--skip-tests`
+- **What it does**: adds a plain struct, its MongoDB store and an index per reference, and makes it available as `deps.Models.<Models>()`. Its tests check each rule and, with a database, the store. A custom query gets a skipped test to fill in.
 
 ## Migrations
 
@@ -59,19 +59,34 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Project checks
 
 - **How to reach it**: `fibril lint`, `fibril doctor`
-- **What it does**: runs the project's `make lint` with its exit code, or names missing tools and their install commands. With a database, `doctor` also checks that MongoDB answers or Docker is installed.
+- **What it does**: runs the project's `make lint` with its exit code, or names missing tools and their install commands. With a database, `doctor` also checks that the MongoDB at `MONGO_URI` answers. If it doesn't, it names the address without credentials and says how to set it.
 
 ## Project linter
 
 - **How to reach it**: `go tool fibrillint ./...` in a fibril project
 - **What it does**: reports code that breaks the project structure, with how to fix it
 
+## Test helpers
+
+- **How to reach it**: import `conventions/conventionstest` and `data/datatest` from `github.com/waasi/fibril/pkgs`, and the project's own `types/typestest`
+- **What it does**: sends requests to the whole app and checks the answers, with an in-memory store per model in place of the database
+
+## Error pages
+
+- **How to reach it**: return an error from a handler, or open an address that doesn't exist
+- **What it does**: answers with a page from `views/errorpages/`, or JSON or XML, and the matching status. Unexpected errors and panics are logged and never shown.
+
+## Upgrade check
+
+- **How to reach it**: `fibril g handler`, `g resource` or `g model` in a project with an older fibril
+- **What it does**: refuses when the new code needs a newer library and prints the command that updates it. Adds the shared files an older project is missing.
+
 ## Runtime conventions
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/conventions`
-- **What it does**: picks a response format from the `Accept` header, gives errors one shape, redirects with a one-time notice, rejects changes sent from other sites, and shuts the server down after open requests finish
+- **What it does**: picks a response format from the `Accept` header, remembers it for the route, gives errors one shape, redirects with a one-time notice that the layout shows, rejects changes sent from other sites, and shuts the server down after open requests finish
 
 ## Data library
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/data`, and `data/mongo`, `data/migrate` or `data/forms` under it
-- **What it does**: gives every model one `Store` interface with a query builder, pages, validation messages and timestamps, whatever the database. `forms` reads and refills HTML forms.
+- **What it does**: gives every model one `Store` interface with a query builder, pages, validation messages and timestamps, whatever the database. `forms` reads, saves and refills HTML forms.

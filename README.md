@@ -32,12 +32,13 @@ With a database, one command adds a model and its pages:
 ```sh
 fibril new shop --db mongo
 cd shop
-docker compose up -d --wait
 fibril g resource company name:string!
 fibril g resource invoice title:string! total:int company:ref 'notes:text?'
 fibril db:migrate
 fibril server
 ```
+
+The app uses the MongoDB at `MONGO_URI` in `.env`, `mongodb://127.0.0.1:27017` at first. It can be on your machine, in a container or hosted, such as Atlas. To run one in Docker, add `--compose` to `fibril new` and start it with `docker compose up -d --wait`.
 
 `http://localhost:3000/invoices` lists, creates, edits and deletes invoices, and answers in JSON too.
 
@@ -63,6 +64,28 @@ fibril server
 
 `--dry-run` shows what `new`, `generate`, `destroy`, `db:migrate` and `db:rollback` would change. `--force` overwrites existing files and skips the confirmation. With `g resource` it also deletes generated files the resource no longer needs, unless you edited them, and lists your own files that may need changes.
 
+### Tests
+
+`g handler`, `g resource` and `g model` also write tests, which you can change. Pass `--skip-tests` to leave them out.
+
+- Handler tests send requests to the whole app and check the status of every format. For a resource, they also check its pages, forms, errors and notices. They use in-memory stores, so they need no database.
+- Model tests check that valid records pass and that every rule reports its field.
+- Store tests in `pkgs/mongo/` need a database and are skipped without one. A query of your own gets a skipped test to fill in.
+
+`make verify` runs them all. Three packages help you write more:
+
+```go
+deps := typestest.NewDeps()
+app := conventionstest.New(t, routers.NewApp(deps))
+saved := datatest.Seed(t, deps.Models.Invoices(), invoicestest.New())[0]
+app.Get("/invoices/"+saved.ID.String(), conventionstest.HTML).Expect(200).Shows(saved.Title)
+app.SubmitForm("/invoices", url.Values{"title": {""}}).Expect(422).Shows("Title is required")
+```
+
+- `pkgs/conventions/conventionstest` sends requests as a browser on the same site would, and reads the answers
+- `pkgs/data/datatest` has the in-memory store, which passes the same tests as the MongoDB one
+- your project's `types/typestest` builds the dependencies
+
 ### Routes
 
 | Action | Route |
@@ -79,18 +102,30 @@ Set another route for a single action with `--route "GET /users/search"`. `route
 ## Project layout
 
 ```
-cmd/server/             builds Deps, Handlers, Middlewares and Routers, then serves
-types/                  the Deps struct and its interfaces
+cmd/server/             builds Deps, then serves the app
+types/                  the Deps struct and its interfaces; typestest/ builds them for tests
 handlers/<resource>/    one file per action
 middlewares/<name>/     same shape as handlers
+routers/app.go          builds the app: error pages, notices and shared middlewares
 routers/<resource>/     routes.go
 views/<resource>/       view data and one file per format
+views/errorpages/       the pages for errors, such as 404 and 500
 pkgs/                   implementations, models and utils
 fibril.json             the project's view formats and database
 fibril.lock.json        checksums that show which generated files were edited
 ```
 
 The root `types.go` and `new.go` in `handlers/`, `middlewares/` and `routers/` are generated from the subfolders. Commit `fibril.json` and `fibril.lock.json`.
+
+A handler returns its errors. The app logs unexpected ones and answers with a page from `views/errorpages/`, or the same in JSON: 404 for a missing record, 406 for a format the route doesn't have, 400 for a request it can't read and 500 for the rest, panics included.
+
+### Upgrade a project from v0.3.0 or earlier
+
+Existing code keeps working. To generate more code in the project:
+
+1. Run `go get github.com/waasi/fibril@latest && go mod tidy`.
+2. The next `fibril g handler` or `fibril g resource` adds `routers/app.go`, `types/typestest/` and `views/errorpages/`. In `cmd/server/main.go`, use `app := routers.NewApp(deps)` in place of `fiber.New` and the lines that register routes. Until then, new pages don't show their notices.
+3. `make lint` now reports actions without a test. Run the `fibril g handler` command it prints to generate a starting test.
 
 Projects created with v0.1.0 don't include the Fiber CLI. Run `go get -tool github.com/gofiber/cli/fiber@latest` in them, or install it globally.
 
@@ -106,7 +141,7 @@ pkgs/db/migrations/     one file per migration
 cmd/migrate/            runs migrations for the db: commands
 views/components/       the layout, form fields, pagination and messages
 middlewares/crossorigin rejects changes sent from other sites
-compose.yaml            a local MongoDB
+compose.yaml            a MongoDB in Docker, only with --compose
 .env                    MONGO_URI and MONGO_DB, not committed
 ```
 
@@ -119,7 +154,7 @@ page, err := deps.Models.Invoices().Find(ctx.Context(), query.Page(2))
 
 For a query of your own, declare `type Store interface` in the model's package, embedding `data.Store[Invoice]`. Implement the extra method on `InvoiceStore` in `pkgs/mongo/invoices.go`, then run `make generate`.
 
-A migration that fails isn't recorded, so the next `db:migrate` retries it. One without `Down` can't be rolled back. `make verify` runs the project's tests against throwaway databases.
+A migration that fails isn't recorded, so the next `db:migrate` retries it. One without `Down` can't be rolled back. `make verify` runs the project's tests, those of the stores against throwaway databases.
 
 ### Fields
 
@@ -157,6 +192,7 @@ Projects run it as `go tool fibrillint ./...`, with no flags. It checks:
 - `handlershape`, `routershape`: resource structs and their constructors have the standard shape
 - `values`: `Deps`, `Handlers`, `Middlewares`, `Routers` and resource structs hold no pointers
 - `routed`: every handler has a route
+- `tested`: every action of a handler has a test with its name, such as `TestGetUser`
 - `puremodels`: models in `pkgs/models/` are plain data, with no database drivers or adapters
 - `pureviews`: views don't use Fiber, implementations or `Deps`
 - `viewformats`: every rendered format comes from a view function
