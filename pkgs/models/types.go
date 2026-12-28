@@ -43,6 +43,7 @@ type Report struct {
 	Updated     []string
 	Overwritten []string
 	Skipped     []string
+	Deleted     []string
 }
 
 type Config struct {

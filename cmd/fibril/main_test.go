@@ -174,6 +174,46 @@ func TestGeneratedModelsAreFoundUnderTheSameNames(t *testing.T) {
 	}
 }
 
+func TestForceNamesTheFilesItKeepsAndTheOnesThatUseTheModel(t *testing.T) {
+	root := seedDatabaseProject(t)
+	writeSeed(t, root, "pkgs/models/orders/types.go", "package orders\n")
+	writeSeed(t, root, "handlers/order/archive.go", "package order\n")
+	writeSeed(t, root, "handlers/report/orders.go", "package report\n\nimport \"demo/pkgs/models/orders\"\n")
+	output, err := execute(t, "", "g", "resource", "order", "title", "--force", "--dry-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, wanted := range []string{"still compile:\n  handlers/order/archive.go\n", "still compile:\n  handlers/report/orders.go\n"} {
+		if !strings.Contains(output, wanted) {
+			t.Errorf("misses %q:\n%s", wanted, output)
+		}
+	}
+	output, err = execute(t, "", "g", "model", "order", "title", "--force", "--dry-run")
+	if err != nil || !strings.Contains(output, "still compile:\n  handlers/report/orders.go\n") {
+		t.Errorf("model: %v\n%s", err, output)
+	}
+}
+
+func TestForceRefusesToDeleteEditedFiles(t *testing.T) {
+	root := seedDatabaseProject(t)
+	writeSeed(t, root, "handlers/order/references.go", "package order\n")
+	_, err := execute(t, "", "g", "resource", "order", "title", "--force")
+	if err == nil || !strings.Contains(err.Error(), "handlers/order/references.go, but it has your changes") {
+		t.Errorf("got %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "pkgs/models/orders")); err == nil {
+		t.Error("files were written")
+	}
+}
+
+func TestComponentsCannotBeDestroyedInProjectsWithModels(t *testing.T) {
+	root := seedDatabaseProject(t)
+	writeSeed(t, root, "views/components/layout.templ", "package components\n")
+	if _, err := execute(t, "", "d", "handler", "components", "--force"); err == nil || !strings.Contains(err.Error(), "reserved") {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestDestroyModelNamesTheFilesThatUseIt(t *testing.T) {
 	root := seedDatabaseProject(t)
 	writeSeed(t, root, "pkgs/models/guests/types.go", "package guests\n")

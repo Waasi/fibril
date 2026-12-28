@@ -23,6 +23,19 @@ func (crud Crud) Files() ([]models.File, error) {
 	return withFormats(files, crud.Formats), nil
 }
 
+func (crud Crud) ReplaceablePaths() ([]string, error) {
+	crud.Formats = []models.Format{models.HTML, models.JSON}
+	files, err := render("templates/crud", crud)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(files))
+	for _, file := range files {
+		paths = append(paths, file.Path)
+	}
+	return paths, nil
+}
+
 func (crud Crud) needsHandlerFile(name string) bool {
 	switch name {
 	case crud.New.Filename(), crud.Edit.Filename():

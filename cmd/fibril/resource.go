@@ -9,10 +9,12 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/waasi/fibril/pkgs/generator/engine"
+	"github.com/waasi/fibril/pkgs/generator/lockfile"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/resource"
 	"github.com/waasi/fibril/pkgs/generator/roots"
@@ -101,15 +103,23 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err != nil {
 		return err
 	}
+	leftovers, err := removeLeftovers(found.Root, crud, files, options)
+	if err != nil {
+		return err
+	}
 	report, err := writeGenerated(command, found.Root, files, *options.Options)
 	if err != nil {
 		return err
 	}
+	report.Deleted = leftovers.Stale.Files
 	if len(report.Created) > 0 {
 		report.Updated = append(report.Updated, changedRoots(files, report.Created)...)
 		report.Updated = append(report.Updated, slices.DeleteFunc(roots.DatabasePaths(found.Config.Database), isMigrationList)...)
 	}
 	printReport(command, report, options.DryRun)
+	if err := printForceWarnings(command, found, model, crud, report, leftovers.Kept); err != nil {
+		return err
+	}
 	for _, reference := range missing {
 		printLine(command, fmt.Sprintf("\nThere is no %s model yet, so %s asks for an ID. For a select, generate %s, then run this again with --force.",
 			reference.Target, reference.Path, reference.Target))
@@ -118,6 +128,45 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 		printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open "+crud.Path())
 	}
 	return nil
+}
+
+func removeLeftovers(root string, crud scaffold.Crud, files []models.File, options resourceOptions) (resource.Leftovers, error) {
+	if !options.Force {
+		return resource.Leftovers{}, nil
+	}
+	replaceable, err := crud.ReplaceablePaths()
+	if err != nil {
+		return resource.Leftovers{}, err
+	}
+	lock, err := lockfile.Read(root)
+	if err != nil {
+		return resource.Leftovers{}, err
+	}
+	leftovers, err := resource.FindLeftovers(root, resource.Paths(crud.Resource), files, replaceable, lock)
+	if err != nil {
+		return resource.Leftovers{}, err
+	}
+	if edited := leftovers.Stale.Edited; len(edited) > 0 {
+		return resource.Leftovers{}, fmt.Errorf("the resource no longer needs %s, but it has your changes, so nothing was written: move them, delete the file and run this again", edited[0])
+	}
+	if options.DryRun || len(leftovers.Stale.Files) == 0 {
+		return leftovers, nil
+	}
+	if err := leftovers.Stale.Apply(root); err != nil {
+		return resource.Leftovers{}, err
+	}
+	lock.Forget(leftovers.Stale.Files)
+	return leftovers, lock.Save(root)
+}
+
+func printForceWarnings(command *cobra.Command, found project.Project, model schema.Model, crud scaffold.Crud, report models.Report, kept []string) error {
+	if len(report.Overwritten)+len(report.Deleted) == 0 {
+		return nil
+	}
+	if len(kept) > 0 {
+		printLine(command, "\nWarning: these files are yours, so they were kept. Check that they still compile:\n  "+strings.Join(kept, "\n  "))
+	}
+	return warnAboutChangedModel(command, found, model, report, resource.Paths(crud.Resource))
 }
 
 func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud, options resourceOptions) ([]models.File, error) {

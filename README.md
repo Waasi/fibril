@@ -61,7 +61,7 @@ fibril server
 | `doctor` | Checks the tools | `fibril doctor` |
 | `version` | Prints the version | `fibril version` |
 
-`--dry-run` shows what `new`, `generate`, `destroy`, `db:migrate` and `db:rollback` would change. `--force` overwrites existing files and skips the confirmation.
+`--dry-run` shows what `new`, `generate`, `destroy`, `db:migrate` and `db:rollback` would change. `--force` overwrites existing files and skips the confirmation. With `g resource` it also deletes generated files the resource no longer needs, unless you edited them, and lists your own files that may need changes.
 
 ### Routes
 

@@ -12,6 +12,7 @@ import (
 	"github.com/waasi/fibril/pkgs/generator/roots"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/generator/schema"
+	"github.com/waasi/fibril/pkgs/models"
 )
 
 const fieldHelp = `Fields look like name:type. Without a type, a field is a string.
@@ -84,7 +85,7 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 	if len(report.Skipped) > 0 {
 		printLine(command, "\nThe model already exists. Edit it, or pass --force to replace it.")
 	}
-	return nil
+	return warnAboutChangedModel(command, found, model, report, nil)
 }
 
 func warnAboutUsers(command *cobra.Command, found project.Project, model schema.Model, removed []string) error {
@@ -93,6 +94,18 @@ func warnAboutUsers(command *cobra.Command, found project.Project, model schema.
 		return err
 	}
 	printLine(command, "Warning: these files use the "+model.Name+" model and will stop compiling:\n  "+strings.Join(users, "\n  ")+"\n")
+	return nil
+}
+
+func warnAboutChangedModel(command *cobra.Command, found project.Project, model schema.Model, report models.Report, ignored []string) error {
+	if !slices.Contains(report.Overwritten, path.Join("pkgs", "models", model.Package, "types.go")) {
+		return nil
+	}
+	users, err := roots.ModelUsers(found.Root, found.Module, model.Package, append(modelPaths(model), ignored...))
+	if err != nil || len(users) == 0 {
+		return err
+	}
+	printLine(command, "\nWarning: the "+model.Name+" model changed. Check that the files that use it still compile:\n  "+strings.Join(users, "\n  "))
 	return nil
 }
 

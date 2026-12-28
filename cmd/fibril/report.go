@@ -17,14 +17,19 @@ func printReport(command *cobra.Command, report models.Report, dryRun bool) {
 		{"update", report.Updated},
 		{"overwrite", report.Overwritten},
 		{"skip", report.Skipped},
+		{"delete", report.Deleted},
 	}
 	for _, group := range groups {
 		for _, path := range group.paths {
 			printLine(command, fmt.Sprintf("%11s  %s", group.label, path))
 		}
 	}
-	printLine(command, fmt.Sprintf("\n%d created, %d updated, %d overwritten, %d skipped",
-		len(report.Created), len(report.Updated), len(report.Overwritten), len(report.Skipped)))
+	summary := fmt.Sprintf("\n%d created, %d updated, %d overwritten, %d skipped",
+		len(report.Created), len(report.Updated), len(report.Overwritten), len(report.Skipped))
+	if len(report.Deleted) > 0 {
+		summary += fmt.Sprintf(", %d deleted", len(report.Deleted))
+	}
+	printLine(command, summary)
 	if dryRun {
 		printLine(command, "Dry run: nothing was written.")
 	}

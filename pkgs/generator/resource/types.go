@@ -23,3 +23,8 @@ type Removal struct {
 	Files  []string
 	Edited []string
 }
+
+type Leftovers struct {
+	Stale Removal
+	Kept  []string
+}

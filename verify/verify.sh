@@ -252,10 +252,22 @@ mongo_pages() {
 	fibril g resource option name:string! guest:ref
 	fibril g resource api_url name:string! guest:ref
 	make lint
-	fibril d resource visits --force
+	step "--force leaves nothing stale behind"
+	fibril g resource visit name:string! --force | tee "$TMPDIR/force.txt"
+	grep -q 'delete  handlers/visit/references.go' "$TMPDIR/force.txt" || fail "a stale file was kept"
+	make lint
+	fibril g resource visit guest:ref --force
+	printf '\nfunc extra() {}\n' >>handlers/visit/references.go
+	mixed=$(snapshot)
+	if fibril g resource visit name:string! --force; then fail "an edited file was deleted"; fi
+	[[ $(snapshot) == "$mixed" ]] || fail "a refused --force changed files"
+	fibril g resource visit guest:ref --force
 	fibril d resource option --force
 	fibril d resource api_url --force
 	fibril d model guest --force
+	fibril g resource visit guest:ref --force
+	make lint
+	fibril d resource visits --force
 	fibril d handler ticket --force
 
 	step "a resource with every field type"
