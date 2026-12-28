@@ -2,6 +2,7 @@ package conventionstest
 
 import (
 	"iter"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -61,13 +62,87 @@ func textOf(node *html.Node) string {
 	return text.String()
 }
 
-func selectedIn(node *html.Node) string {
-	for option := range node.Descendants() {
-		if option.DataAtom == atom.Option && hasAttribute(option, "selected") {
-			return attribute(option, "value")
+func valuesOf(control *html.Node) []string {
+	if isDisabled(control) {
+		return nil
+	}
+	switch control.DataAtom {
+	case atom.Input:
+		return inputValues(control)
+	case atom.Textarea:
+		return []string{normalized(textOf(control))}
+	case atom.Select:
+		return selectedIn(control)
+	}
+	return nil
+}
+
+func inputValues(input *html.Node) []string {
+	switch strings.ToLower(attribute(input, "type")) {
+	case "submit", "button", "reset", "image":
+		return nil
+	case "checkbox", "radio":
+		if !hasAttribute(input, "checked") {
+			return nil
+		}
+		if !hasAttribute(input, "value") {
+			return []string{"on"}
 		}
 	}
-	return ""
+	return []string{attribute(input, "value")}
+}
+
+func selectedIn(list *html.Node) []string {
+	var enabled, chosen []*html.Node
+	for option := range list.Descendants() {
+		if option.DataAtom != atom.Option {
+			continue
+		}
+		if hasAttribute(option, "selected") {
+			chosen = append(chosen, option)
+		}
+		if !isDisabled(option) {
+			enabled = append(enabled, option)
+		}
+	}
+	if !hasAttribute(list, "multiple") {
+		if len(chosen) == 0 && isDropdown(list) {
+			chosen = enabled[:min(1, len(enabled))]
+		}
+		chosen = chosen[max(0, len(chosen)-1):]
+	}
+	var values []string
+	for _, option := range chosen {
+		if !isDisabled(option) {
+			values = append(values, optionValue(option))
+		}
+	}
+	return values
+}
+
+func isDropdown(list *html.Node) bool {
+	rows, err := strconv.Atoi(attribute(list, "size"))
+	return err != nil || rows <= 1
+}
+
+func optionValue(option *html.Node) string {
+	if hasAttribute(option, "value") {
+		return attribute(option, "value")
+	}
+	return strings.Join(strings.Fields(textOf(option)), " ")
+}
+
+func isDisabled(node *html.Node) bool {
+	if hasAttribute(node, "disabled") {
+		return true
+	}
+	for ancestor := range node.Ancestors() {
+		isGroup := ancestor.DataAtom == atom.Fieldset || ancestor.DataAtom == atom.Optgroup
+		if isGroup && hasAttribute(ancestor, "disabled") {
+			return true
+		}
+	}
+	return false
 }
 
 func normalized(text string) string {

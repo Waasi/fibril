@@ -309,6 +309,58 @@ func TestAddingHTMLAddsItsErrorPages(t *testing.T) {
 	}
 }
 
+func TestYourOwnErrorPagesAreKept(t *testing.T) {
+	stock := []models.Format{models.HTML, models.JSON}
+	for name, test := range map[string]struct {
+		app       [2]string
+		formats   []models.Format
+		isUpdated bool
+		isHinted  bool
+	}{
+		"own html":                {[2]string{"errorpages.ShowHTML(data)", "errorpages.BrandedHTML(data)"}, stock, false, false},
+		"own json":                {[2]string{"errorpages.ShowJSON(data)", "problemOf(data)"}, stock, false, false},
+		"own html, new format":    {[2]string{"errorpages.ShowHTML(data)", "errorpages.BrandedHTML(data)"}, append(stock, models.XML), true, false},
+		"renamed data":            {[2]string{"data", "shown"}, append(stock, models.XML), false, true},
+		"renamed data, as before": {[2]string{"data", "shown"}, stock, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := seedDatabaseProject(t)
+			files, err := scaffold.Support{Name: "demo", Module: "demo", Formats: stock, Mongo: true, Components: true}.Files()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range files {
+				content := string(file.Content)
+				if file.Path == "routers/app.go" {
+					content = strings.ReplaceAll(content, test.app[0], test.app[1])
+				}
+				isReplaced := strings.HasPrefix(name, "own html") && file.Path == "views/errorpages/html.templ" || name == "own json" && file.Path == "views/errorpages/json.go"
+				if !isReplaced {
+					writeSeed(t, root, file.Path, content)
+				}
+			}
+			found := project.Project{Root: root, Module: "demo", Tools: []string{toolchain.TemplTool}}
+			found.Config.Database, found.Config.Formats = models.Mongo, test.formats
+			missing, err := missingSupport(found, []models.File{{Path: "views/components/page.templ"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			isUpdated := false
+			for _, file := range missing {
+				isUpdated = isUpdated || file.Path == "routers/app.go"
+				if len(test.formats) == len(stock) || file.Path == "views/errorpages/html.templ" || strings.Contains(string(file.Content), "ShowHTML(") {
+					t.Errorf("%s was written:\n%s", file.Path, file.Content)
+				}
+			}
+			command, output := newRootCommand(), &strings.Builder{}
+			command.SetOut(output)
+			if err := printAppHint(command, found, models.Report{}); err != nil || isUpdated != test.isUpdated || strings.Contains(output.String(), "Add to the error pages") != test.isHinted {
+				t.Errorf("updated %v, %v\n%s", isUpdated, err, output)
+			}
+		})
+	}
+}
+
 func TestAResourceCanBringTheErrorPagesOfANewFormat(t *testing.T) {
 	root := seedDatabaseProject(t)
 	files, err := scaffold.Support{Name: "demo", Module: "demo", Formats: []models.Format{models.JSON}, Mongo: true}.Files()
@@ -387,6 +439,30 @@ func TestPagesWithSomeFieldsOnlyGetTestsWithASampleRecord(t *testing.T) {
 	output, err := execute(t, "", "g", "resource", "bill", "title:string!", "--skip-model", "--dry-run")
 	if err != nil || !strings.Contains(output, "create  handlers/bill/get_bill_test.go\n") || strings.Contains(output, "billstest/new.go") {
 		t.Errorf("pages of a model with a sample got no tests: %v\n%s", err, output)
+	}
+}
+
+func TestPagesOfAModelInAnotherFileOnlyGetTestsThatFitIt(t *testing.T) {
+	model, err := schema.NewModel("bill", "", []string{"title:string!", "total:int!"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := scaffold.Model{Model: model, Module: "demo"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := seedDatabaseProject(t)
+	for _, file := range scaffold.WithoutTests(files) {
+		writeSeed(t, root, strings.Replace(file.Path, "bills/types.go", "bills/bill.go", 1), string(file.Content))
+	}
+	for _, test := range []struct {
+		fields   []string
+		isTested bool
+	}{{[]string{"title:string!", "total:int!"}, true}, {[]string{"title:string!"}, false}} {
+		output, err := execute(t, "", append([]string{"g", "resource", "bill", "--skip-model", "--dry-run"}, test.fields...)...)
+		if err != nil || strings.Contains(output, "get_bill_test.go") != test.isTested || strings.Contains(output, "got no tests") == test.isTested {
+			t.Errorf("%v: %v\n%s", test.fields, err, output)
+		}
 	}
 }
 

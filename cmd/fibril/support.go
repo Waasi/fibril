@@ -44,10 +44,11 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	}
 	hasComponents := isFolder(found.Root, "views", "components") ||
 		slices.ContainsFunc(written, func(file models.File) bool { return path.Dir(file.Path) == "views/components" })
+	formats := slices.DeleteFunc(errorPageFormats(found), func(format models.Format) bool { return hasOwnErrorPage(app, format) })
 	support := scaffold.Support{
 		Name:        filepath.Base(found.Root),
 		Module:      found.Module,
-		Formats:     errorPageFormats(found),
+		Formats:     formats,
 		Mongo:       found.Config.Database == models.Mongo,
 		CrossOrigin: isFolder(found.Root, "middlewares", "crossorigin"),
 		Components:  hasComponents,
@@ -103,7 +104,7 @@ func errorPageFormats(found project.Project) []models.Format {
 func offerErrorPages(app []byte, formats []models.Format) []byte {
 	before, list, hasList := bytes.Cut(app, []byte(errorFormatList))
 	offered, after, isClosed := bytes.Cut(list, []byte("\n\t}\n"))
-	if !hasList || !isClosed {
+	if !hasList || !isClosed || !bytes.Contains(before, []byte("\tdata := errorpages.ShowData{")) {
 		return app
 	}
 	lines := strings.Split(string(offered), "\n")
@@ -120,12 +121,23 @@ func offerErrorPages(app []byte, formats []models.Format) []byte {
 func unofferedErrorPages(app []byte, formats []models.Format) []string {
 	var lines []string
 	for _, format := range formats {
-		view := "errorpages.Show" + format.Suffix() + "("
-		if bytes.Contains(app, []byte("errorpages.")) && !bytes.Contains(app, []byte(view)) {
-			lines = append(lines, "\t\tconventions."+format.Suffix()+"("+view+"data)),")
+		if bytes.Contains(app, []byte("errorpages.")) && !offersErrorPage(app, format) {
+			lines = append(lines, "\t\tconventions."+format.Suffix()+"("+stockErrorPage(format)+"data)),")
 		}
 	}
 	return lines
+}
+
+func offersErrorPage(app []byte, format models.Format) bool {
+	return bytes.Contains(app, []byte("conventions."+format.Suffix()+"("))
+}
+
+func hasOwnErrorPage(app []byte, format models.Format) bool {
+	return offersErrorPage(app, format) && !bytes.Contains(app, []byte(stockErrorPage(format)))
+}
+
+func stockErrorPage(format models.Format) string {
+	return "errorpages.Show" + format.Suffix() + "("
 }
 
 func missingErrorTypes(support scaffold.Support, current []byte) ([]byte, error) {

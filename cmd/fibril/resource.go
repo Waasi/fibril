@@ -113,7 +113,11 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 		return err
 	}
 	if options.skipModel {
-		if crud.IsPartial, err = hasOtherFields(found, model); err != nil {
+		current, err := modelSource(found.Root, model)
+		if err != nil {
+			return err
+		}
+		if crud.IsPartial, err = hasOtherFields(current, found.Module, model); err != nil {
 			return err
 		}
 	}

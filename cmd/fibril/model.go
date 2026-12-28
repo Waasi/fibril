@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -84,11 +85,15 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 	if err != nil {
 		return err
 	}
-	isDifferent, err := hasOtherFields(found, model)
+	current, err := readProjectFile(found.Root, path.Join("pkgs", "models", model.Package, "types.go"))
 	if err != nil {
 		return err
 	}
-	isKept := isDifferent && !options.Force
+	isDifferent, err := hasOtherFields(current, found.Module, model)
+	if err != nil {
+		return err
+	}
+	isKept := current != nil && isDifferent && !options.Force
 	if skipTests || isKept {
 		files = scaffold.WithoutTests(files)
 	}
@@ -109,16 +114,31 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 	return warnAboutChangedModel(command, found, model, report, nil)
 }
 
-func hasOtherFields(found project.Project, model schema.Model) (bool, error) {
-	files, err := scaffold.Model{Model: model, Module: found.Module}.Files()
+func modelSource(root string, model schema.Model) ([]byte, error) {
+	names, err := filepath.Glob(filepath.Join(root, "pkgs", "models", model.Package, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	var source []byte
+	for _, name := range names {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		content, err := os.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		source = slices.Concat(source, content, []byte("\n"))
+	}
+	return source, nil
+}
+
+func hasOtherFields(current []byte, module string, model schema.Model) (bool, error) {
+	files, err := scaffold.Model{Model: model, Module: module}.Files()
 	if err != nil {
 		return false, err
 	}
 	declaration := path.Join("pkgs", "models", model.Package, "types.go")
-	current, err := readProjectFile(found.Root, declaration)
-	if err != nil || current == nil {
-		return false, err
-	}
 	generated := files[slices.IndexFunc(files, func(file models.File) bool { return file.Path == declaration })].Content
 	_, structs, _ := strings.Cut(string(generated), "\ntype ")
 	return slices.ContainsFunc(strings.SplitAfter(structs, "\n}\n"), func(declared string) bool {

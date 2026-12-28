@@ -3,13 +3,13 @@ package conventionstest
 import (
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
 )
 
 func (response Response) String() string {
@@ -25,14 +25,33 @@ func (response Response) String() string {
 
 func (response Response) Expect(status int) Response {
 	response.t.Helper()
-	contentType := response.Header.Get("Content-Type")
 	switch {
 	case response.Status != status:
 		response.t.Errorf("want status %d: %s", status, response)
-	case status == http.StatusOK && !strings.HasPrefix(contentType, response.accept):
+	case status == http.StatusOK && !response.isAccepted():
 		response.t.Errorf("want %s: %s", response.accept, response)
 	}
 	return response
+}
+
+func (response Response) isAccepted() bool {
+	accepted, isExact := mediaType(response.accept)
+	if !isExact {
+		return true
+	}
+	received, _ := mediaType(response.Header.Get("Content-Type"))
+	return received == accepted
+}
+
+func mediaType(header string) (string, bool) {
+	name, _, err := mime.ParseMediaType(header)
+	if err != nil || strings.Contains(name, "*") {
+		return "", false
+	}
+	if name == "text/xml" {
+		return XML, true
+	}
+	return name, true
 }
 
 func (response Response) Shows(texts ...string) Response {
@@ -99,16 +118,8 @@ func (response Response) Form() url.Values {
 		if name == "" {
 			continue
 		}
-		switch node.DataAtom {
-		case atom.Input:
-			kind := attribute(node, "type")
-			if isChoice := kind == "checkbox" || kind == "radio"; !isChoice || hasAttribute(node, "checked") {
-				form.Add(name, attribute(node, "value"))
-			}
-		case atom.Textarea:
-			form.Add(name, normalized(textOf(node)))
-		case atom.Select:
-			form.Add(name, selectedIn(node))
+		for _, value := range valuesOf(node) {
+			form.Add(name, value)
 		}
 	}
 	return form

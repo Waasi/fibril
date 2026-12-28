@@ -48,6 +48,52 @@ func TestPagesAreReadLikeABrowser(t *testing.T) {
 	response.Keeps(url.Values{"paid": {"true"}, "body": {"a\r\nb"}, "unsent": {""}})
 }
 
+func TestControlsAreSubmittedLikeABrowser(t *testing.T) {
+	for source, want := range map[string]url.Values{
+		`<select name="a"><option disabled>None<option>Light  red<option value="b">Blue</select>`:                                             {"a": {"Light red"}},
+		`<select name="a"><option>Red<option selected>Blue</select>`:                                                                          {"a": {"Blue"}},
+		`<select name="a"><option selected value="">Any<option selected>Blue</select>`:                                                        {"a": {"Blue"}},
+		`<select name="a" multiple><option selected>Red<option>Green<option value="b" selected>Blue</select>`:                                 {"a": {"Red", "b"}},
+		`<select name="a"><optgroup disabled><option>Red</optgroup><option>Blue</select>`:                                                     {"a": {"Blue"}},
+		`<select name="a" multiple><option>Red</select><select name="b" size="3"><option>Red</select><select name="c"></select>`:              {},
+		`<select name="a"><option selected disabled>Pick one<option>Red</select>`:                                                             {},
+		`<input name="a" value="1" disabled><fieldset disabled><input name="b" value="1"></fieldset><textarea name="c" disabled>1</textarea>`: {},
+		`<input name="a" type="SUBMIT" value="1"><input name="b" type="button" value="1"><input name="c" type="checkbox" checked>`:            {"c": {"on"}},
+	} {
+		if got := conventionstest.Page(t, page(source)).Form(); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s\ngot %v, want %v", source, got, want)
+		}
+	}
+}
+
+func TestAnswersAreCheckedAgainstTheAcceptedType(t *testing.T) {
+	for _, test := range []struct {
+		accept, contentType string
+		isAccepted          bool
+	}{
+		{"", "text/plain", true},
+		{"*/*", "text/html; charset=utf-8", true},
+		{"text/html,*/*;q=0.8", "text/html", true},
+		{"text/html;q=0.9", "text/html; charset=utf-8", true},
+		{"text/xml", "application/xml; charset=utf-8", true},
+		{"application/xml", "text/xml", true},
+		{"application/json", "text/html", false},
+		{"text/xml", "text/html", false},
+		{"application/json", "", false},
+	} {
+		app := fiber.New()
+		app.Get("/", func(ctx fiber.Ctx) error {
+			ctx.Set("Content-Type", test.contentType)
+			return ctx.Send([]byte("{}"))
+		})
+		record := &recorder{TB: t}
+		conventionstest.New(record, app).Get("/", test.accept).Expect(200)
+		if isAccepted := len(record.problems) == 0; isAccepted != test.isAccepted {
+			t.Errorf("%q answered with %q: %q", test.accept, test.contentType, record.problems)
+		}
+	}
+}
+
 func TestFailuresSayWhatWentWrong(t *testing.T) {
 	record := &recorder{TB: t}
 	app := fiber.New()
