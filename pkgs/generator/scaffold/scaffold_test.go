@@ -2,6 +2,7 @@ package scaffold
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -26,7 +27,7 @@ func TestProjectOnlyHasChosenFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		if strings.HasSuffix(file.Path, ".templ") || file.Path == "views/health/xml.go" {
+		if strings.HasSuffix(file.Path, ".templ") || strings.HasSuffix(file.Path, "/xml.go") {
 			t.Errorf("unexpected %s", file.Path)
 		}
 		if strings.Contains(string(file.Content), "a-h/templ") {
@@ -47,5 +48,29 @@ func TestProjectsDoNotDependOnWaasiStack(t *testing.T) {
 				t.Errorf("%s mentions %s", file.Path, name)
 			}
 		}
+	}
+}
+
+func TestWelcomePageLoadsNothingExternal(t *testing.T) {
+	files, err := Project{Name: "api", Module: "api", Formats: []models.Format{models.HTML}, FibrilVersion: "v0.1.0"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := slices.IndexFunc(files, func(file models.File) bool { return file.Path == "views/home/html.templ" })
+	if index < 0 {
+		t.Fatal("the project has no welcome page")
+	}
+	page := strings.ReplaceAll(string(files[index].Content), `xmlns="http://www.w3.org/2000/svg"`, "")
+	for _, reference := range []string{"https://", `="http`, `="//`, "src=", "url(", "@import", "<script"} {
+		if strings.Contains(page, reference) {
+			t.Errorf("the welcome page contains %s", reference)
+		}
+	}
+}
+
+func TestWelcomePageQuotesTheProjectName(t *testing.T) {
+	_, err := Project{Name: `my "best" app`, Module: "api", Formats: []models.Format{models.JSON}, FibrilVersion: "v0.1.0"}.Files()
+	if err != nil {
+		t.Fatal(err)
 	}
 }

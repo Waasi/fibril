@@ -1,0 +1,11 @@
+package home
+
+import (
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+)
+
+type HomeRouter struct {
+	handlers    handlers.Handlers
+	middlewares middlewares.Middlewares
+}

@@ -1,0 +1,11 @@
+package home
+
+func ShowXML(data ShowData) ShowDocument {
+	return ShowDocument{
+		Name:     data.Name,
+		Versions: data.Versions,
+		Commands: data.Commands,
+		Folders:  data.Folders,
+		Remove:   data.Remove,
+	}
+}

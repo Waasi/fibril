@@ -1,0 +1,135 @@
+package home
+
+templ ShowHTML(data ShowData) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="color-scheme" content="light dark"/>
+			<title>{ data.Name }</title>
+			<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' role='img' aria-label='fibril'%3E%3Cg fill='none' stroke-width='8' stroke-linecap='round'%3E%3Cpath stroke='%231F1714' d='M22.00 6.00C22.00 20.00 42.00 20.00 42.00 32.00M42.00 32.00C42.00 34.06 41.41 35.77 40.43 37.25M23.80 51.50C22.68 53.30 22.00 55.41 22.00 58.00'%3E%3C/path%3E%3Cpath stroke='%23E8573F' d='M42.00 6.00C42.00 8.59 41.32 10.70 40.20 12.50M23.57 26.75C22.59 28.23 22.00 29.94 22.00 32.00M22.00 32.00C22.00 44.00 42.00 44.00 42.00 58.00'%3E%3C/path%3E%3C/g%3E%3C/svg%3E"/>
+			@styles()
+		</head>
+		<body>
+			<header>
+				<svg class="lockup-light" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 64" role="img" aria-label="fibril"><g fill="none" stroke-width="6.5" stroke-linecap="round"><path stroke="#1F1714" d="M7.00 15.00C7.00 22.83 21.00 21.67 21.00 29.50M21.00 29.50C21.00 29.92 20.96 30.32 20.88 30.69M7.12 42.81C7.04 43.18 7.00 43.58 7.00 44.00"></path><path stroke="#E8573F" d="M21.00 15.00C21.00 15.42 20.96 15.82 20.88 16.19M7.12 28.31C7.04 28.68 7.00 29.08 7.00 29.50M7.00 29.50C7.00 37.33 21.00 36.17 21.00 44.00"></path></g><text x="32" y="47" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="46" font-weight="700" letter-spacing="-1.5" fill="#1F1714">fibril</text></svg>
+				<svg class="lockup-dark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 186 64" role="img" aria-label="fibril"><g fill="none" stroke-width="6.5" stroke-linecap="round"><path stroke="#F5EEEA" d="M7.00 15.00C7.00 22.83 21.00 21.67 21.00 29.50M21.00 29.50C21.00 29.92 20.96 30.32 20.88 30.69M7.12 42.81C7.04 43.18 7.00 43.58 7.00 44.00"></path><path stroke="#F2664D" d="M21.00 15.00C21.00 15.42 20.96 15.82 20.88 16.19M7.12 28.31C7.04 28.68 7.00 29.08 7.00 29.50M7.00 29.50C7.00 37.33 21.00 36.17 21.00 44.00"></path></g><text x="32" y="47" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="46" font-weight="700" letter-spacing="-1.5" fill="#F5EEEA">fibril</text></svg>
+				<svg class="strands" viewBox="0 0 80 96" aria-hidden="true"><rect x="0" y="-8" width="8" height="72" rx="4"></rect><rect x="24" y="-8" width="8" height="104" rx="4"></rect><rect x="48" y="-8" width="8" height="56" rx="4"></rect><rect x="72" y="-8" width="8" height="88" rx="4"></rect></svg>
+			</header>
+			<main>
+				<h1>{ data.Name } is running</h1>
+				<p>This project was created with fibril, a CLI for Fiber.</p>
+				<dl class="versions">
+					@version("fibril", data.Versions.Fibril)
+					@version("Fiber", data.Versions.Fiber)
+					@version("Go", data.Versions.Go)
+				</dl>
+				<section>
+					<h2>Try next</h2>
+					<dl class="commands">
+						@items(data.Commands)
+					</dl>
+				</section>
+				<section>
+					<h2>Where things go</h2>
+					<dl class="folders">
+						@items(data.Folders)
+					</dl>
+				</section>
+				<section>
+					<h2>Make it yours</h2>
+					<p>Remove this page with <code>{ data.Remove }</code></p>
+				</section>
+			</main>
+		</body>
+	</html>
+}
+
+templ version(name, number string) {
+	<div>
+		<dt>{ name }</dt>
+		<dd>{ number }</dd>
+	</div>
+}
+
+templ items(items []Item) {
+	for _, item := range items {
+		<div>
+			<dt><code>{ item.Name }</code></dt>
+			<dd>{ item.Purpose }</dd>
+		</div>
+	}
+}
+
+templ styles() {
+	<style>
+		:root {
+			--surface: #FBF8F6;
+			--surface-raised: #FFFFFF;
+			--line: #E6DAD4;
+			--ink: #1F1714;
+			--ink-muted: #6B5D57;
+			--coral-soft: #FCE1DA;
+			--amber: #F2B544;
+			--on-amber: #1F1714;
+			--sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+			--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		}
+		.lockup-dark { display: none; }
+		@media (prefers-color-scheme: dark) {
+			:root {
+				--surface: #171312;
+				--surface-raised: #221C1A;
+				--line: #3A302C;
+				--ink: #F5EEEA;
+				--ink-muted: #B3A49E;
+				--coral-soft: #3D231D;
+			}
+			.lockup-light { display: none; }
+			.lockup-dark { display: block; }
+		}
+		* { box-sizing: border-box; margin: 0; }
+		body {
+			max-width: 704px;
+			margin: 0 auto;
+			padding: 0 32px 48px;
+			background: var(--surface);
+			color: var(--ink);
+			font: 400 16px/24px var(--sans);
+		}
+		header { display: flex; justify-content: space-between; margin-bottom: 32px; }
+		header svg[role] { width: 140px; height: 48px; margin: 32px 0 0 -3px; }
+		.strands { width: 80px; height: 96px; fill: var(--coral-soft); }
+		h1 { margin-bottom: 8px; font: 700 32px/40px var(--sans); letter-spacing: -.02em; overflow-wrap: anywhere; }
+		h2 { margin-bottom: 16px; font: 600 22px/30px var(--sans); }
+		section { margin-top: 48px; }
+		code { font: 400 14px/22px var(--mono); overflow-wrap: anywhere; }
+		p code, .folders code {
+			padding: 2px 4px;
+			border-radius: 4px;
+			background: var(--surface-raised);
+		}
+		.versions { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-top: 16px; }
+		.versions div { display: flex; gap: 8px; }
+		.versions, dd { font-size: 14px; line-height: 20px; }
+		.versions dt, dd { color: var(--ink-muted); }
+		.versions dd { color: var(--ink); }
+		.commands, .folders { display: grid; gap: 24px; }
+		.commands code {
+			display: block;
+			margin-bottom: 12px;
+			padding: 12px 16px;
+			border: 1px solid var(--line);
+			border-radius: 8px;
+			background: var(--surface-raised);
+		}
+		.commands div:first-child code {
+			border-color: var(--amber);
+			background: var(--amber);
+			color: var(--on-amber);
+		}
+		.folders { gap: 12px; }
+		.folders div { display: grid; grid-template-columns: 104px 1fr; align-items: baseline; }
+	</style>
+}

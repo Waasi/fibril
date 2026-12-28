@@ -9,7 +9,12 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Create a project
 
 - **How to reach it**: `fibril new <name>`, with `--module`, `--formats` and `--fibril-source`
-- **What it does**: writes a Fiber project that passes lint and serves `/health`. Refuses a non-empty folder unless `--force` is passed.
+- **What it does**: writes a Fiber project that passes lint and serves a welcome page at `/` and a health check at `/health`. Refuses a non-empty folder unless `--force` is passed.
+
+## Welcome page
+
+- **How to reach it**: `GET /` in a new project
+- **What it does**: shows the app name, versions, first commands and main folders, as a page or in the project's other formats. `fibril d handler home` removes it.
 
 ## Generate a handler
 

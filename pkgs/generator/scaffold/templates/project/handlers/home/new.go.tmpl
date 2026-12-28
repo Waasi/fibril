@@ -1,0 +1,9 @@
+package home
+
+import "[%.Module%]/types"
+
+func New(deps types.Deps) HomeHandler {
+	return HomeHandler{
+		GetHome: getHome(deps),
+	}
+}

@@ -1,0 +1,17 @@
+package home
+
+import views "[%.Module%]/views/home"
+
+var (
+	commands = []views.Item{
+		{Name: "fibril g handler orders index show", Purpose: "Adds a resource with its handler, views and routes"},
+		{Name: "fibril routes", Purpose: "Lists every route and the handler behind it"},
+		{Name: "fibril lint", Purpose: "Checks the code and the project structure"},
+	}
+	folders = []views.Item{
+		{Name: "handlers/", Purpose: "Answer requests, one folder per resource and one file per action"},
+		{Name: "views/", Purpose: "Turn data into a response, one file per format"},
+		{Name: "routers/", Purpose: "Connect paths to handlers and middlewares"},
+		{Name: "types/", Purpose: "Declare the dependencies that handlers receive"},
+	}
+)

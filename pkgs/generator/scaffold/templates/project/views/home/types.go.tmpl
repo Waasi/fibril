@@ -1,0 +1,45 @@
+package home
+[%- if .XML%]
+
+import "encoding/xml"
+[%- end%]
+
+type Item struct {
+	Name    string `json:"name" xml:"name"`
+	Purpose string `json:"purpose" xml:"purpose"`
+}
+
+type Versions struct {
+	Fibril string `json:"fibril" xml:"fibril"`
+	Fiber  string `json:"fiber" xml:"fiber"`
+	Go     string `json:"go" xml:"go"`
+}
+
+type ShowData struct {
+	Name     string
+	Versions Versions
+	Commands []Item
+	Folders  []Item
+	Remove   string
+}
+[%- if .JSON%]
+
+type ShowResponse struct {
+	Name     string   `json:"name"`
+	Versions Versions `json:"versions"`
+	Commands []Item   `json:"commands"`
+	Folders  []Item   `json:"folders"`
+	Remove   string   `json:"remove"`
+}
+[%- end%]
+[%- if .XML%]
+
+type ShowDocument struct {
+	XMLName  xml.Name `xml:"home"`
+	Name     string   `xml:"name"`
+	Versions Versions `xml:"versions"`
+	Commands []Item   `xml:"commands>command"`
+	Folders  []Item   `xml:"folders>folder"`
+	Remove   string   `xml:"remove"`
+}
+[%- end%]

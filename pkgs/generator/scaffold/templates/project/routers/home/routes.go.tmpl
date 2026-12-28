@@ -1,0 +1,7 @@
+package home
+
+import "github.com/gofiber/fiber/v3"
+
+func (router HomeRouter) Register(app fiber.Router) {
+	app.Get("/", router.middlewares.Logging.LogRequest, router.handlers.Home.GetHome)
+}

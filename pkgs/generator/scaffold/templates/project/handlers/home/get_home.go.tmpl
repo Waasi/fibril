@@ -1,0 +1,33 @@
+package home
+
+import (
+	"runtime"
+	"strings"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"[%.Module%]/types"
+	views "[%.Module%]/views/home"
+)
+
+func getHome(_ types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		data := views.ShowData{
+			Name: [%printf "%q" .Name%],
+			Versions: views.Versions{
+				Fibril: "[%if .FibrilSource%]local[%else%][%.FibrilVersion%][%end%]",
+				Fiber:  "v" + fiber.Version,
+				Go:     strings.TrimPrefix(runtime.Version(), "go"),
+			},
+			Commands: commands,
+			Folders:  folders,
+			Remove:   "fibril d handler home",
+		}
+		return conventions.Render(ctx,
+[%- range .Formats%]
+			conventions.[%.Suffix%](views.Show[%.Suffix%](data)),
+[%- end%]
+		)
+	}
+}

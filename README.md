@@ -20,7 +20,7 @@ fibril g handler orders index show
 fibril server
 ```
 
-`http://localhost:3000/orders` now answers in HTML or JSON, depending on the `Accept` header.
+`http://localhost:3000` shows a welcome page with the first commands to try. It's a normal resource, so `fibril d handler home` removes it. `http://localhost:3000/orders` answers in HTML or JSON, depending on the `Accept` header.
 
 ## Commands
 

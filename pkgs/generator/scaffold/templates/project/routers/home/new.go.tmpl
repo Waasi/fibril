@@ -1,0 +1,10 @@
+package home
+
+import (
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+)
+
+func New(handlers handlers.Handlers, middlewares middlewares.Middlewares) HomeRouter {
+	return HomeRouter{handlers: handlers, middlewares: middlewares}
+}

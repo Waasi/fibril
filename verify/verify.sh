@@ -55,7 +55,7 @@ reject_waasi_stack() {
 
 check_formats() {
 	local port=$1 formats=$2
-	for path in /health:ok /orders:Index /orders/7:7; do
+	for path in '/:fibril d handler home' /health:ok /orders:Index /orders/7:7; do
 		[[ $formats != *html* ]] || expect "$port" "${path%:*}" text/html 200 "${path#*:}"
 		[[ $formats != *json* ]] || expect "$port" "${path%:*}" application/json 200 "${path#*:}"
 		[[ $formats != *xml* ]] || expect "$port" "${path%:*}" application/xml 200 "${path#*:}"
@@ -95,7 +95,7 @@ lifecycle() {
 	step "fibril routes"
 	fibril routes
 	fibril routes --json >"$TMPDIR/routes.json"
-	for handler in health.GetHealth orders.Index orders.Show logging.LogRequest; do
+	for handler in home.GetHome health.GetHealth orders.Index orders.Show logging.LogRequest; do
 		grep -q "\"$handler\"" "$TMPDIR/routes.json" || fail "fibril routes misses $handler"
 	done
 
@@ -110,6 +110,14 @@ lifecycle() {
 	grep -q 'routers/orders/routes.go  (edited' "$TMPDIR/destroy.txt" || fail "no warning about the edited routes.go"
 	fibril d handler orders --force
 	[[ $(snapshot) == "$before" ]] || fail "generate then destroy left changes"
+	make lint
+
+	step "fibril d handler home"
+	fibril d handler home --dry-run | tee "$TMPDIR/destroy.txt"
+	if grep -q '(edited' "$TMPDIR/destroy.txt"; then fail "the untouched welcome page is reported as edited"; fi
+	fibril d handler home --force
+	if grep -rIn --exclude-dir=.git -e handlers/home -e views/home -e routers/home .; then fail "the welcome page left references"; fi
+	if fibril routes --json | grep -q '"/"'; then fail "GET / is still routed"; fi
 	make lint
 	step "$name passed"
 }
