@@ -170,7 +170,7 @@ func TestJSONBodies(t *testing.T) {
 	if _, state, err := Parse(jsonMediaType, []byte(`{"lines":[{"quantity":"four"}]}`), document); err != nil || state.IsValid() {
 		t.Errorf("wrong type: %v, %v", state.Errors(), err)
 	}
-	for body, wanted := range map[string]error{"": ErrMalformed, "[]": ErrMalformed, `{"dueAt":"x"}`: ErrMalformed} {
+	for body, wanted := range map[string]error{"": ErrMalformed, "[]": ErrMalformed, `{"title":`: ErrMalformed} {
 		if _, _, err := Parse(jsonMediaType, []byte(body), document); !errors.Is(err, wanted) {
 			t.Errorf("%q: got %v", body, err)
 		}
@@ -187,12 +187,48 @@ func TestHostileFormsStayCheap(t *testing.T) {
 	for index := range 9_000 {
 		form.Set("lines["+strconv.Itoa(index*1000)+"].quantity", "1")
 	}
+	for _, name := range []string{"lines[9999999999].quantity", "lines[+999999999].quantity", "lines[-1].quantity", "lines[1].options[9999999999].name", "lines[0]].quantity", "lines[1", "[9999999999]"} {
+		form.Set(name, "1")
+	}
 	start := time.Now()
 	if received, state := submit(t, form, order{}); !state.IsValid() || len(received.Lines) != 9_000 {
 		t.Errorf("%d lines, %v", len(received.Lines), state.Errors())
 	}
 	if elapsed := time.Since(start); elapsed > 5*time.Second {
 		t.Errorf("took %s", elapsed)
+	}
+}
+
+func TestRowsNeverOutnumberWhatWasSubmitted(t *testing.T) {
+	for _, name := range []string{"lines[9999999999].quantity", "lines[+999999999].quantity", "lines[0].options[9999999999].name", "lines[0].options[+99].name", "lines[99999999999999999999].quantity"} {
+		for list, count := range countItems(compact(map[string][]string{name: {"1"}, "title": {"x"}})) {
+			if count > 1 {
+				t.Errorf("%s: %d rows in %s", name, count, list)
+			}
+		}
+	}
+}
+
+func TestJSONRowsAreLimited(t *testing.T) {
+	rows := func(count int) []byte {
+		return []byte(`{"title":"x","address":{"street":"y"},"lines":[` + strings.TrimSuffix(strings.Repeat(`{"quantity":1},`, count), ",") + `]}`)
+	}
+	if received, state, err := Parse(jsonMediaType, rows(maximumRows), order{}); err != nil || !state.IsValid() || len(received.Lines) != maximumRows {
+		t.Errorf("the limit: %d lines, %v", len(received.Lines), err)
+	}
+	if _, _, err := Parse(jsonMediaType, rows(maximumRows+1), order{}); !errors.Is(err, ErrTooManyRows) {
+		t.Errorf("over the limit: %v", err)
+	}
+}
+
+func TestWrongJSONTypesDoNotHideOtherFields(t *testing.T) {
+	body := `{"title":"March","small":"three","dueAt":"soon","price":"x","lines":[{"quantity":"four"}],"address":{"street":"y"}}`
+	received, state, err := Parse(jsonMediaType, []byte(body), order{})
+	if err != nil || received.Title != "March" || received.Address.Street != "y" || state.Value("title") != "March" {
+		t.Errorf("lost what was sent: %+v, %v", received, err)
+	}
+	if len(state.Errors()) != 4 || state.Error("small") != "Small has the wrong type." || state.Error("dueAt") != "Due at has the wrong type." || state.Error("price") == "" {
+		t.Errorf("got %v", state.Errors())
 	}
 }
 

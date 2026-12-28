@@ -13,7 +13,9 @@ func compact(values map[string][]string) map[string][]string {
 	for name, entered := range values {
 		parts := listItem.FindStringSubmatch(name)
 		if parts == nil {
-			result[name] = entered
+			if !strings.Contains(name, "[") {
+				result[name] = entered
+			}
 			continue
 		}
 		index, err := strconv.Atoi(parts[2])
@@ -64,6 +66,21 @@ func countItems(values map[string][]string) map[string]int {
 		}
 	}
 	return counts
+}
+
+func filledGroups(values map[string][]string) map[string]bool {
+	filled := map[string]bool{}
+	for name, entered := range values {
+		if isBlank(map[string][]string{name: entered}) {
+			continue
+		}
+		for index, char := range name {
+			if char == '.' {
+				filled[name[:index]] = true
+			}
+		}
+	}
+	return filled
 }
 
 func isBlank(values map[string][]string) bool {

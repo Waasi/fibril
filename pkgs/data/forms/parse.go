@@ -3,7 +3,6 @@ package forms
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"mime"
 	"net/url"
@@ -34,9 +33,21 @@ func Parse[T any, PT data.Model[T]](contentType string, body []byte, current T) 
 	}
 	*PT(&document).Base() = *PT(&current).Base()
 	if problems, ok := data.FieldErrorsOf(data.Validate(document)); ok {
+		if mediaType == jsonMediaType {
+			problems = withoutRejected(problems, state.errors)
+		}
 		state = state.WithErrors(problems)
 	}
 	return document, state, nil
+}
+
+func withoutRejected(problems, rejected data.FieldErrors) data.FieldErrors {
+	isRejected := map[string]bool{}
+	for name := range rejected {
+		isRejected[topLevel(name)] = true
+	}
+	maps.DeleteFunc(problems, func(name, _ string) bool { return isRejected[topLevel(name)] })
+	return problems
 }
 
 func readForm(body []byte, document any) (State, error) {
@@ -67,27 +78,58 @@ func readForm(body []byte, document any) (State, error) {
 }
 
 func readJSON(body []byte, document any) (State, error) {
-	target := reflect.ValueOf(document).Elem()
-	received := reflect.New(target.Type())
 	var present map[string]json.RawMessage
 	if err := json.Unmarshal(body, &present); err != nil {
 		return State{}, ErrMalformed
 	}
-	err := json.Unmarshal(body, received.Interface())
+	target := reflect.ValueOf(document).Elem()
+	problems := data.FieldErrors{}
+	rows := 0
+	for _, field := range fieldsOf(target.Type()) {
+		content, ok := present[field.name]
+		if !ok {
+			continue
+		}
+		stored := target.FieldByIndex(field.index)
+		received := reflect.New(stored.Type())
+		if err := json.Unmarshal(content, received.Interface()); err != nil {
+			name := wrongField(field.name, err)
+			problems[name] = inflect.Label(name[strings.LastIndex(name, ".")+1:]) + " has the wrong type."
+		}
+		if rows += countRows(received.Elem()); rows > maximumRows {
+			return State{}, ErrTooManyRows
+		}
+		stored.Set(received.Elem())
+	}
+	return State{values: encode(target), errors: problems}, nil
+}
+
+func wrongField(name string, err error) string {
 	var mismatch *json.UnmarshalTypeError
 	if errors.As(err, &mismatch) && mismatch.Field != "" {
-		label := inflect.Label(mismatch.Field[strings.LastIndex(mismatch.Field, ".")+1:])
-		return State{values: encode(target), errors: data.FieldErrors{mismatch.Field: label + " has the wrong type."}}, nil
+		return name + "." + mismatch.Field
 	}
-	if err != nil {
-		return State{}, fmt.Errorf("%w: %w", ErrMalformed, err)
-	}
-	for _, field := range fieldsOf(target.Type()) {
-		if _, ok := present[field.name]; ok {
-			target.FieldByIndex(field.index).Set(received.Elem().FieldByIndex(field.index))
+	return name
+}
+
+func countRows(value reflect.Value) int {
+	rows := 0
+	switch {
+	case value.Kind() == reflect.Pointer:
+		if !value.IsNil() {
+			rows = countRows(value.Elem())
+		}
+	case isGroup(value.Type()):
+		for _, field := range fieldsOf(value.Type()) {
+			rows += countRows(value.FieldByIndex(field.index))
+		}
+	case value.Kind() == reflect.Slice && isGroup(value.Type().Elem()):
+		rows = value.Len()
+		for index := 0; index < value.Len() && rows <= maximumRows; index++ {
+			rows += countRows(value.Index(index))
 		}
 	}
-	return State{values: encode(target)}, nil
+	return rows
 }
 
 func isSame(received reflect.Value, unchanged entries, name string) bool {

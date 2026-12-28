@@ -5,6 +5,7 @@ import "errors"
 var (
 	ErrUnsupported = errors.New("send a form or JSON")
 	ErrMalformed   = errors.New("the request body can't be read")
+	ErrTooManyRows = errors.New("the request has too many rows")
 
 	errNotWhole    = errors.New("must be a whole number")
 	errNotNumber   = errors.New("must be a number")

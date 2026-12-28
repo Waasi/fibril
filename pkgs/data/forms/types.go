@@ -34,6 +34,7 @@ type field struct {
 type entries struct {
 	texts  map[string][]string
 	counts map[string]int
+	filled map[string]bool
 }
 
 type decoder struct {

@@ -51,13 +51,7 @@ func (decoder decoder) isAbsent(target reflect.Type, name string) bool {
 	if !isGroup(target) {
 		return last(decoder.values.texts[name]) == ""
 	}
-	inside := map[string][]string{}
-	for entered, values := range decoder.values.texts {
-		if strings.HasPrefix(entered, name+".") {
-			inside[entered] = values
-		}
-	}
-	return isBlank(inside)
+	return !decoder.values.filled[name]
 }
 
 func (decoder decoder) set(value reflect.Value, name, text string) {
