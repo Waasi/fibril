@@ -143,6 +143,50 @@ func TestEmptyRequiredListsAreMissing(t *testing.T) {
 	}
 }
 
+func TestRefusedValuesNameTheirFields(t *testing.T) {
+	type place struct {
+		OwnerID ID `json:"ownerId"`
+	}
+	type shared struct {
+		TokenID ID `json:"tokenId"`
+	}
+	type basket struct {
+		Record
+		shared
+		Watchers []ID     `json:"watcherIds"`
+		Price    *Decimal `json:"price"`
+		Missing  *Decimal `json:"missing"`
+		Rows     []place  `json:"rows"`
+		Skipped  ID       `json:"skipped" bson:"-"`
+		Hidden   ID       `json:"-"`
+	}
+	refuse := func(value any) error {
+		if id, ok := value.(ID); ok && id == "bad" {
+			return fmt.Errorf("%q is %w", id, ErrInvalidID)
+		}
+		if _, ok := value.(Decimal); ok {
+			return fmt.Errorf("%w: 1.5 is too long", ErrInvalidDecimal)
+		}
+		return nil
+	}
+	document := basket{Record: Record{ID: "bad"}, Watchers: []ID{"good", "bad"}, Price: &Decimal{}, Rows: []place{{"good"}, {"bad"}}, Skipped: "bad", Hidden: "bad"}
+	err := CheckValues(document, refuse)
+	problems, ok := FieldErrorsOf(fmt.Errorf("create: %w", err))
+	want := FieldErrors{
+		"watcherIds[1]": `Watchers: "bad" is not a valid ID.`, "price": "Price: 1.5 is too long.",
+		"rows[1].ownerId": `Owner: "bad" is not a valid ID.`, "Hidden": `Hidden: "bad" is not a valid ID.`,
+	}
+	if !ok || !reflect.DeepEqual(problems, want) {
+		t.Errorf("got %v\nwant %v", problems, want)
+	}
+	if !errors.Is(err, ErrInvalidID) || !errors.Is(err, ErrInvalidDecimal) {
+		t.Errorf("the causes were lost: %v", err)
+	}
+	if err := CheckValues(basket{}, refuse); err != nil {
+		t.Errorf("an empty document was refused: %v", err)
+	}
+}
+
 func TestTimestampsSurviveStorage(t *testing.T) {
 	var record Record
 	created := time.Date(2026, 12, 28, 1, 2, 3, 456_789_123, time.FixedZone("AST", -4*60*60))

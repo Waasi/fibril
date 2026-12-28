@@ -66,3 +66,8 @@ type Page[T any] struct {
 type invalidID struct{}
 
 type FieldErrors map[string]string
+
+type refusedValues struct {
+	fields FieldErrors
+	causes []error
+}

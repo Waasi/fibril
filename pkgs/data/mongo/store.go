@@ -14,7 +14,7 @@ import (
 
 func (store Store[T, PT]) Create(ctx context.Context, document T) (T, error) {
 	var none T
-	if err := data.Validate(document); err != nil {
+	if err := validate(document); err != nil {
 		return none, err
 	}
 	base := PT(&document).Base()
@@ -92,7 +92,7 @@ func (store Store[T, PT]) UpdateByID(ctx context.Context, id data.ID, document T
 	if err != nil {
 		return none, err
 	}
-	if err := data.Validate(document); err != nil {
+	if err := validate(document); err != nil {
 		return none, err
 	}
 	PT(&document).Base().StampUpdated(time.Now())

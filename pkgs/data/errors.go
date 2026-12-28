@@ -15,3 +15,11 @@ func (invalidID) Error() string {
 func (invalidID) Unwrap() error {
 	return ErrNotFound
 }
+
+func (refused refusedValues) Error() string {
+	return errors.Join(refused.causes...).Error()
+}
+
+func (refused refusedValues) Unwrap() []error {
+	return refused.causes
+}

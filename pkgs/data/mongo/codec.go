@@ -48,10 +48,9 @@ func decodeID(_ bson.DecodeContext, reader bson.ValueReader, value reflect.Value
 }
 
 func encodeDecimal(_ bson.EncodeContext, writer bson.ValueWriter, value reflect.Value) error {
-	number := value.Interface().(data.Decimal).Value()
-	native, ok := bson.ParseDecimal128FromBigInt(number.Coefficient(), int(number.Exponent()))
-	if !ok {
-		return fmt.Errorf("%w: %s has more digits than MongoDB can store", data.ErrInvalidDecimal, number)
+	native, err := decimal128(value.Interface().(data.Decimal))
+	if err != nil {
+		return err
 	}
 	return writer.WriteDecimal128(native)
 }
@@ -88,7 +87,36 @@ func readNumber(reader bson.ValueReader) (*big.Int, int, error) {
 func objectID(id data.ID) (bson.ObjectID, error) {
 	native, err := bson.ObjectIDFromHex(id.String())
 	if err != nil {
-		return native, fmt.Errorf("%q is %w", id, data.ErrInvalidID)
+		return native, fmt.Errorf("%.40q is %w", id, data.ErrInvalidID)
 	}
 	return native, nil
+}
+
+func decimal128(value data.Decimal) (bson.Decimal128, error) {
+	number := value.Value()
+	native, ok := bson.ParseDecimal128FromBigInt(number.Coefficient(), int(number.Exponent()))
+	if !ok {
+		return native, fmt.Errorf("%w: %s has more digits than MongoDB can store", data.ErrInvalidDecimal, number)
+	}
+	return native, nil
+}
+
+func validate(document any) error {
+	if err := data.Validate(document); err != nil {
+		return err
+	}
+	return data.CheckValues(document, checkValue)
+}
+
+func checkValue(value any) error {
+	var err error
+	switch known := value.(type) {
+	case data.ID:
+		if !known.IsZero() {
+			_, err = objectID(known)
+		}
+	case data.Decimal:
+		_, err = decimal128(known)
+	}
+	return err
 }

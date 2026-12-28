@@ -15,7 +15,66 @@ func Validate(document any) error {
 	return Validator.Struct(document)
 }
 
+func CheckValues(document any, check func(value any) error) error {
+	refused := refusedValues{fields: FieldErrors{}}
+	refused.collect(reflect.ValueOf(document), "", check)
+	if len(refused.causes) == 0 {
+		return nil
+	}
+	return refused
+}
+
+func (refused *refusedValues) collect(value reflect.Value, path string, check func(value any) error) {
+	switch {
+	case value.Type() == idType || value.Type() == decimalType:
+		if err := check(value.Interface()); err != nil {
+			reason := strings.TrimPrefix(err.Error(), ErrInvalidDecimal.Error()+": ")
+			refused.fields[path] = labelOf(path[strings.LastIndex(path, ".")+1:]) + ": " + reason + "."
+			refused.causes = append(refused.causes, err)
+		}
+	case value.Kind() == reflect.Pointer:
+		if !value.IsNil() {
+			refused.collect(value.Elem(), path, check)
+		}
+	case value.Kind() == reflect.Slice:
+		for index := range value.Len() {
+			refused.collect(value.Index(index), fmt.Sprintf("%s[%d]", path, index), check)
+		}
+	case value.Kind() == reflect.Struct:
+		for index := range value.NumField() {
+			field := value.Type().Field(index)
+			if !field.IsExported() || field.Type == recordType || field.Tag.Get("bson") == "-" {
+				continue
+			}
+			refused.collect(value.Field(index), pathOf(path, field), check)
+		}
+	}
+}
+
+func pathOf(parent string, field reflect.StructField) string {
+	name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+	switch {
+	case field.Anonymous && name == "":
+		return parent
+	case name == "" || name == "-":
+		name = field.Name
+	}
+	if parent == "" {
+		return name
+	}
+	return parent + "." + name
+}
+
+func labelOf(name string) string {
+	field, _, _ := strings.Cut(name, "[")
+	return inflect.Label(field)
+}
+
 func FieldErrorsOf(err error) (FieldErrors, bool) {
+	var refused refusedValues
+	if errors.As(err, &refused) {
+		return refused.fields, true
+	}
 	if errors.Is(err, ErrInvalidID) || errors.Is(err, ErrInvalidDecimal) {
 		return FieldErrors{"": "Not saved: " + err.Error() + "."}, true
 	}
@@ -26,7 +85,7 @@ func FieldErrorsOf(err error) (FieldErrors, bool) {
 	fields := FieldErrors{}
 	for _, problem := range problems {
 		_, path, _ := strings.Cut(problem.Namespace(), ".")
-		fields[path] = inflect.Label(problem.Field()) + " " + explain(problem) + "."
+		fields[path] = labelOf(problem.Field()) + " " + explain(problem) + "."
 	}
 	return fields, true
 }
