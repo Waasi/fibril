@@ -1,0 +1,3 @@
+package mailtest
+
+const sentencePunctuation = ".,;:!?)'"

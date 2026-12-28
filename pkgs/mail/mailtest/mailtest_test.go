@@ -66,13 +66,15 @@ func TestLinkFindsTheOnlyLink(t *testing.T) {
 		message mail.Message
 		want    string
 	}{
-		"text":           {mail.Message{Text: "Open " + link + "\nBye"}, link},
-		"both":           {mail.Message{Text: "Open " + link, HTML: page}, link},
-		"repeated":       {mail.Message{Text: link + " " + link, HTML: page + page}, link},
-		"no link":        {mail.Message{Text: "Hello", HTML: page}, ""},
-		"two links":      {mail.Message{Text: link + " https://example.com"}, ""},
-		"no HTML link":   {mail.Message{Text: link, HTML: "<p>Hello</p>"}, ""},
-		"different link": {mail.Message{Text: "https://example.com/other", HTML: page}, ""},
+		"text":            {mail.Message{Text: "Open " + link + "\nBye"}, link},
+		"both":            {mail.Message{Text: "Open " + link, HTML: page}, link},
+		"repeated":        {mail.Message{Text: link + " " + link, HTML: page + page}, link},
+		"end of sentence": {mail.Message{Text: "Reset it at " + link + ".", HTML: page}, link},
+		"in parentheses":  {mail.Message{Text: "Reset it (" + link + "), or don't."}, link},
+		"no link":         {mail.Message{Text: "Hello", HTML: page}, ""},
+		"two links":       {mail.Message{Text: link + " https://example.com"}, ""},
+		"no HTML link":    {mail.Message{Text: link, HTML: "<p>Hello</p>"}, ""},
+		"different link":  {mail.Message{Text: "https://example.com/other", HTML: page}, ""},
 	} {
 		watched := &recorder{TB: t}
 		if got := mailtest.Link(watched, test.message); got != test.want || (len(watched.failures) == 0) != (test.want != "") {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"html"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/waasi/fibril/pkgs/mail"
@@ -40,7 +41,11 @@ func (mailer Mailer) Last(t testing.TB) mail.Message {
 
 func Link(t testing.TB, message mail.Message) string {
 	t.Helper()
-	links := distinct(textLink.FindAllString(message.Text, -1))
+	var links []string
+	for _, found := range textLink.FindAllString(message.Text, -1) {
+		links = append(links, strings.TrimRight(found, sentencePunctuation))
+	}
+	links = distinct(links)
 	if len(links) != 1 {
 		t.Fatalf("the text of %q has %d links, not one: %v", message.Subject, len(links), links)
 		return ""
