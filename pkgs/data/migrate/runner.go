@@ -14,7 +14,15 @@ func (runner Runner[DB]) AfterUp(step Step[DB]) Runner[DB] {
 	return runner
 }
 
+func (runner Runner[DB]) DryRun() Runner[DB] {
+	runner.isDryRun = true
+	return runner
+}
+
 func (runner Runner[DB]) Execute(ctx context.Context, arguments []string) error {
+	if index := slices.Index(arguments, dryRunFlag); index >= 0 {
+		return runner.DryRun().Execute(ctx, slices.Delete(slices.Clone(arguments), index, index+1))
+	}
 	command, rest := "", arguments
 	if len(rest) > 0 {
 		command, rest = rest[0], rest[1:]
@@ -51,6 +59,10 @@ func (runner Runner[DB]) Up(ctx context.Context) (int, error) {
 			continue
 		}
 		runner.printf("up      %d %s\n", migration.Version, migration.Name)
+		if runner.isDryRun {
+			count++
+			continue
+		}
 		if err := migration.Up(ctx, runner.database); err != nil {
 			return count, fmt.Errorf("%d %s: %w", migration.Version, migration.Name, err)
 		}
@@ -60,7 +72,7 @@ func (runner Runner[DB]) Up(ctx context.Context) (int, error) {
 		}
 		count++
 	}
-	if runner.afterUp != nil {
+	if runner.afterUp != nil && !runner.isDryRun {
 		return count, runner.afterUp(ctx, runner.database)
 	}
 	return count, nil
@@ -118,6 +130,9 @@ func (runner Runner[DB]) revert(ctx context.Context, state State) error {
 		return ErrIrreversible
 	}
 	runner.printf("down    %d %s\n", migration.Version, migration.Name)
+	if runner.isDryRun {
+		return nil
+	}
 	if err := migration.Down(ctx, runner.database); err != nil {
 		return err
 	}
@@ -125,7 +140,10 @@ func (runner Runner[DB]) revert(ctx context.Context, state State) error {
 }
 
 func (runner Runner[DB]) report(count int, action string, err error) error {
-	if err == nil {
+	switch {
+	case err == nil && runner.isDryRun:
+		runner.printf("dry run: %d would be %s, nothing was changed\n", count, action)
+	case err == nil:
 		runner.printf("%d %s\n", count, action)
 	}
 	return err

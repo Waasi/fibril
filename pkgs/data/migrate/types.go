@@ -40,4 +40,5 @@ type Runner[DB any] struct {
 	migrations []Migration[DB]
 	output     io.Writer
 	afterUp    Step[DB]
+	isDryRun   bool
 }

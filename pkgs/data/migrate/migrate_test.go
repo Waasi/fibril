@@ -61,10 +61,12 @@ func TestMigrateStatusAndRollback(t *testing.T) {
 	}{
 		{"status", "pending 1 a\npending 2 b\npending 3 c\n", 0},
 		{"down", "0 rolled back\n", 0},
+		{"up --dry-run", "up      1 a\nup      2 b\nup      3 c\ndry run: 3 would be migrated, nothing was changed\n", 0},
 		{"up", "up      1 a\nup      2 b\nup      3 c\n3 migrated\n", 3},
 		{"up", "0 migrated\n", 3},
 		{"down", "down    3 c\n1 rolled back\n", 2},
 		{"status", "applied 1 a\napplied 2 b\npending 3 c\n", 2},
+		{"down 5 --dry-run", "down    2 b\ndown    1 a\ndry run: 2 would be rolled back, nothing was changed\n", 2},
 		{"down 5", "down    2 b\ndown    1 a\n2 rolled back\n", 0},
 	} {
 		output, err := execute(t, database, step.command, migrations...)

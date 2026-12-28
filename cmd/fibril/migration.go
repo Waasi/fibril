@@ -26,25 +26,25 @@ func newGenerateMigrationCommand(shared *engine.Options) *cobra.Command {
 	}
 }
 
-func newMigrateCommand() *cobra.Command {
-	return newDatabaseCommand("db:migrate", "Apply pending migrations and create missing indexes", cobra.NoArgs, func([]string) []string {
+func newMigrateCommand(options *engine.Options) *cobra.Command {
+	return newDatabaseCommand(options, "db:migrate", "Apply pending migrations and create missing indexes", cobra.NoArgs, func([]string) []string {
 		return []string{"up"}
 	})
 }
 
-func newRollbackCommand() *cobra.Command {
-	return newDatabaseCommand("db:rollback [steps]", "Undo the last migration, or the last few", validSteps, func(args []string) []string {
+func newRollbackCommand(options *engine.Options) *cobra.Command {
+	return newDatabaseCommand(options, "db:rollback [steps]", "Undo the last migration, or the last few", validSteps, func(args []string) []string {
 		return append([]string{"down"}, args...)
 	})
 }
 
-func newStatusCommand() *cobra.Command {
-	return newDatabaseCommand("db:status", "List applied and pending migrations", cobra.NoArgs, func([]string) []string {
+func newStatusCommand(options *engine.Options) *cobra.Command {
+	return newDatabaseCommand(options, "db:status", "List applied and pending migrations", cobra.NoArgs, func([]string) []string {
 		return []string{"status"}
 	})
 }
 
-func newDatabaseCommand(use, short string, args cobra.PositionalArgs, arguments func(args []string) []string) *cobra.Command {
+func newDatabaseCommand(options *engine.Options, use, short string, args cobra.PositionalArgs, arguments func(args []string) []string) *cobra.Command {
 	return &cobra.Command{
 		Use:   use,
 		Short: short,
@@ -54,8 +54,11 @@ func newDatabaseCommand(use, short string, args cobra.PositionalArgs, arguments 
 			if err != nil {
 				return err
 			}
-			runner := runnerFor(command, found.Root)
-			return alreadyReported(runner.Run(command.Context(), "go", append([]string{"run", "./cmd/migrate"}, arguments(args)...)...))
+			run := append([]string{"run", "./cmd/migrate"}, arguments(args)...)
+			if options.DryRun {
+				run = append(run, "--dry-run")
+			}
+			return alreadyReported(runnerFor(command, found.Root).Run(command.Context(), "go", run...))
 		},
 	}
 }
