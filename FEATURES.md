@@ -33,8 +33,8 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Project checks
 
-- **How to reach it**: `fibril lint`, `fibril verify`, `fibril doctor`
-- **What it does**: runs the project's make targets with their exit codes, or names missing tools and their install commands
+- **How to reach it**: `fibril lint`, `fibril doctor`
+- **What it does**: runs the project's `make lint` with its exit code, or names missing tools and their install commands
 
 ## Project linter
 

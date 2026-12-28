@@ -91,8 +91,9 @@ Generators for anything other than handlers, and a data layer.
 ## Developing fibril
 
 ```sh
+make setup
 make lint
 make verify
 ```
 
-`make verify` runs the unit tests and creates, changes, serves and lints real projects. Its output goes to `evidence/`. To try local changes, run `go install ./cmd/fibril`, then `fibril new demo --fibril-source <path to this repo>`.
+`make setup` turns on the git hooks. `make lint` needs [golangci-lint](https://golangci-lint.run) v2 and runs it, then `fibrillint` and `orglint`. `EDGES` in the `Makefile` lists the folders at the repo root where outside input enters, separated by commas. `make verify` runs the unit tests and creates, changes, serves and lints real projects. Its output goes to `evidence/`. To try local changes, run `go install ./cmd/fibril`, then `fibril new demo --fibril-source <path to this repo>`.
