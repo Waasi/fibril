@@ -63,6 +63,9 @@ func newDestroyResourceCommand(options *engine.Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := checkWholeResource(found.Root, model, crud); err != nil {
+				return err
+			}
 			return destroyFiles(command, found.Root, model.Name, append(resource.Paths(crud.Resource), modelPaths(model)...), *options)
 		},
 	}
@@ -122,22 +125,47 @@ func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud
 	if err != nil {
 		return nil, err
 	}
+	files := append(modelFiles, pages...)
 	if options.skipModel {
+		files = pages
 		if _, err := os.Stat(filepath.Join(found.Root, "pkgs", "models", model.Package)); err != nil {
 			return nil, fmt.Errorf("there is no %s model to keep: leave out --skip-model to generate it", model.Name)
 		}
-		return pages, nil
 	}
-	for _, file := range modelFiles {
+	if options.Force {
+		return files, nil
+	}
+	for _, file := range files {
 		current, err := os.ReadFile(filepath.Join(found.Root, filepath.FromSlash(file.Path)))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		if err == nil && !options.Force && !bytes.Equal(current, file.Content) {
-			return nil, fmt.Errorf("%s exists and is different: pass --skip-model to keep it, or --force to replace it", file.Path)
+		if err != nil || bytes.Equal(current, file.Content) {
+			continue
 		}
+		if slices.ContainsFunc(modelFiles, func(other models.File) bool { return other.Path == file.Path }) {
+			return nil, fmt.Errorf("%s exists and is different: pass --skip-model to keep the model, or --force to replace every file of the resource", file.Path)
+		}
+		return nil, fmt.Errorf("%s exists and is different, so nothing was written: pass --force to replace every file of the resource", file.Path)
 	}
-	return append(modelFiles, pages...), nil
+	return files, nil
+}
+
+func checkWholeResource(root string, model schema.Model, crud scaffold.Crud) error {
+	hasModel := isFolder(root, "pkgs", "models", model.Package)
+	hasHandler := isFolder(root, "handlers", crud.Package())
+	switch {
+	case hasModel && !hasHandler:
+		return fmt.Errorf("%s has a model but no handler, so it isn't a resource: use fibril d model %s", model.Name, crud.Resource.Name())
+	case hasHandler && !hasModel:
+		return fmt.Errorf("%s has a handler but no model, so it isn't a resource: use fibril d handler %s", model.Name, crud.Resource.Name())
+	}
+	return nil
+}
+
+func isFolder(root string, elements ...string) bool {
+	info, err := os.Stat(filepath.Join(append([]string{root}, elements...)...))
+	return err == nil && info.IsDir()
 }
 
 func knownModels(found project.Project, model schema.Model, skipModel bool) ([]roots.Model, error) {

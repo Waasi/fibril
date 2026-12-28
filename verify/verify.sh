@@ -230,6 +230,23 @@ mongo_pages() {
 	grep -q '^1 migrated' "$TMPDIR/status.txt" || fail "the failed migration was not retried"
 	if fibril db:rollback; then fail "a migration without Down was rolled back"; fi
 
+	step "resources that would mix with other files are refused"
+	fibril g resource visit guest:ref
+	fibril g resource visit guest:ref | grep '^0 created' || fail "the same resource twice changed files"
+	fibril g model guest name:string!
+	fibril g handler ticket list_tickets
+	local mixed
+	mixed=$(snapshot)
+	if fibril g resource visit guest:ref; then fail "a select was added to half a resource"; fi
+	if fibril g resource ticket title; then fail "a resource was mixed with a handler"; fi
+	if fibril d resource guests --force; then fail "a model was destroyed as a resource"; fi
+	[[ $(snapshot) == "$mixed" ]] || fail "a refused command changed files"
+	fibril g resource visit guest:ref --force
+	make lint
+	fibril d resource visits --force
+	fibril d model guest --force
+	fibril d handler ticket --force
+
 	step "a resource with every field type"
 	fibril g resource company name:string! 'company:ref?' | tee "$TMPDIR/self.txt"
 	if grep -q 'no Company model yet' "$TMPDIR/self.txt"; then fail "a model cannot refer to itself"; fi
@@ -272,6 +289,20 @@ mongo_pages() {
 	done
 	expect "$port" /invoices text/html 200 '1 to 25 of 30'
 	expect "$port" '/invoices?page=2' text/html 200 '26 to 30 of 30'
+	step "more records than a select lists"
+	for number in $(seq 200); do
+		printf 'url = "http://127.0.0.1:%s/companies"\ndata = "name=Company %s"\noutput = /dev/null\n' "$port" "$number"
+	done >"$TMPDIR/companies.txt"
+	curl -sS --parallel --config "$TMPDIR/companies.txt"
+	expect "$port" /invoices/new text/html 200 'enter the ID of another'
+	submit "$port" /companies 303 /companies/ -d name=Zebra
+	local last=${location##*/}
+	submit "$port" /invoices 303 /invoices/ "${valid[@]}"
+	invoice=$location
+	expect "$port" "$invoice/edit" text/html 200 'Current: Acme'
+	submit "$port" "$invoice" 303 "$invoice" -d "companyId=$last"
+	expect "$port" "$invoice/edit" text/html 200 'Current: Zebra'
+	submit "$port" "$invoice" 422 'not a valid ID' -d companyId=nope
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
 

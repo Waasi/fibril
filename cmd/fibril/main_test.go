@@ -29,16 +29,28 @@ func seedProject(t *testing.T) string {
 		"Makefile":              "lint:\n\t@exit 7\n",
 		"handlers/user/user.go": "package user\n",
 	} {
-		target := filepath.Join(root, path)
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeSeed(t, root, path, content)
 	}
 	t.Chdir(filepath.Join(root, "handlers"))
 	return root
+}
+
+func seedDatabaseProject(t *testing.T) string {
+	t.Helper()
+	root := seedProject(t)
+	writeSeed(t, root, "fibril.json", `{"formats": ["json"], "db": "mongo"}`)
+	return root
+}
+
+func writeSeed(t *testing.T, root, name, content string) {
+	t.Helper()
+	target := filepath.Join(root, name)
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestHelpListsEveryCommand(t *testing.T) {
@@ -89,20 +101,54 @@ func TestDatabaseCommandsExplainMissingDatabase(t *testing.T) {
 }
 
 func TestSkipModelNeedsAModel(t *testing.T) {
-	root := seedProject(t)
-	if err := os.WriteFile(filepath.Join(root, "fibril.json"), []byte(`{"formats": ["json"], "db": "mongo"}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	seedDatabaseProject(t)
 	if _, err := execute(t, "", "g", "resource", "ghost", "--skip-model"); err == nil || !strings.Contains(err.Error(), "no Ghost model") {
 		t.Errorf("got %v", err)
 	}
 }
 
-func TestResourcesCanReferToThemselves(t *testing.T) {
-	root := seedProject(t)
-	if err := os.WriteFile(filepath.Join(root, "fibril.json"), []byte(`{"formats": ["json"], "db": "mongo"}`), 0o644); err != nil {
-		t.Fatal(err)
+func TestResourcesNeverReplaceOrMixWithOtherFiles(t *testing.T) {
+	for existing, flags := range map[string][]string{
+		"handlers/order/types.go":       nil,
+		"views/order/types.go":          nil,
+		"routers/order/routes.go":       nil,
+		"pkgs/models/orders/types.go":   nil,
+		"handlers/order/list_orders.go": {"--skip-model"},
+	} {
+		root := seedDatabaseProject(t)
+		for _, name := range []string{"pkgs/models/orders/notes.go", existing} {
+			writeSeed(t, root, name, "package order\n")
+		}
+		output, err := execute(t, "", append([]string{"g", "resource", "order", "title"}, flags...)...)
+		if err == nil || !strings.Contains(err.Error(), existing+" exists and is different") {
+			t.Errorf("%s: %v\n%s", existing, err, output)
+		}
+		for _, unwanted := range []string{"handlers/order/render.go", "pkgs/mongo/orders.go"} {
+			if _, err := os.Stat(filepath.Join(root, unwanted)); err == nil {
+				t.Errorf("%s: %s was written", existing, unwanted)
+			}
+		}
 	}
+}
+
+func TestDestroyResourceRefusesHalfAResource(t *testing.T) {
+	for existing, want := range map[string]string{
+		"pkgs/models/movies/types.go": "fibril d model movie",
+		"handlers/movie/types.go":     "fibril d handler movie",
+	} {
+		root := seedDatabaseProject(t)
+		writeSeed(t, root, existing, "package movie\n")
+		if _, err := execute(t, "", "d", "resource", "movies", "--force"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v", existing, err)
+		}
+		if _, err := os.Stat(filepath.Join(root, existing)); err != nil {
+			t.Errorf("%s was deleted", existing)
+		}
+	}
+}
+
+func TestResourcesCanReferToThemselves(t *testing.T) {
+	seedDatabaseProject(t)
 	for field, isMissing := range map[string]bool{"category:ref?": false, "owner:ref?": true} {
 		output, err := execute(t, "", "g", "resource", "category", "name:string!", field, "--dry-run")
 		if err != nil || strings.Contains(output, "asks for an ID") != isMissing {
