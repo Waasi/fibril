@@ -83,6 +83,21 @@ func (model Model) Files() ([]models.File, error) {
 	return append(files, sample...), err
 }
 
+func (email Email) Files() ([]models.File, error) {
+	files, err := render("templates/email", email)
+	return withTempl(files, email.HTML), err
+}
+
+func (email Email) Subject() string {
+	words := strings.ReplaceAll(email.Name(), "_", " ")
+	return strings.ToUpper(words[:1]) + words[1:]
+}
+
+func (support EmailSupport) Files() ([]models.File, error) {
+	files, err := render("templates/emailsupport", support)
+	return withTempl(files, support.HTML), err
+}
+
 func (migration Migration) Files() ([]models.File, error) {
 	return render("templates/migration", migration)
 }
@@ -198,6 +213,12 @@ func databaseName(project string) string {
 func withFormats(files []models.File, formats []models.Format) []models.File {
 	return slices.DeleteFunc(files, func(file models.File) bool {
 		return strings.HasPrefix(file.Path, "views/") && !isWanted(path.Base(file.Path), formats)
+	})
+}
+
+func withTempl(files []models.File, hasTempl bool) []models.File {
+	return slices.DeleteFunc(files, func(file models.File) bool {
+		return !hasTempl && strings.HasSuffix(file.Path, ".templ")
 	})
 }
 

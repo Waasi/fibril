@@ -4,6 +4,9 @@ import (
 [%- if .Pinger%]
 	"context"
 [% end%]
+[%- if .Mailer%]
+	"github.com/waasi/fibril/pkgs/mail/mailtest"
+[% end%]
 	"[%.Module%]/types"
 )
 [%- if .Pinger%]
@@ -24,6 +27,9 @@ func NewDeps() types.Deps {
 [%- end%]
 [%- if .Mongo%]
 		Models: NewModels(),
+[%- end%]
+[%- if .Mailer%]
+		Mailer: mailtest.New(),
 [%- end%]
 	}
 }

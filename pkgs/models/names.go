@@ -75,6 +75,14 @@ func checkIdentifier(kind, name string) error {
 	return nil
 }
 
+func checkBuildConstraint(kind, name string) error {
+	words := strings.Split(name, "_")
+	if last := words[len(words)-1]; len(words) > 1 && buildConstraintSuffixes[last] {
+		return fmt.Errorf("%w: %s %q would create %s.go, which Go only builds for %s", ErrInvalidName, kind, name, name, last)
+	}
+	return nil
+}
+
 func isPredeclared(name string) bool {
 	return types.Universe.Lookup(name) != nil
 }

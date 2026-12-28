@@ -1,0 +1,295 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/generator/scaffold"
+	"github.com/waasi/fibril/pkgs/models"
+	"github.com/waasi/fibril/pkgs/toolchain"
+)
+
+func seedWholeProject(t *testing.T, formats []models.Format, database models.Database) string {
+	t.Helper()
+	root := t.TempDir()
+	files, err := scaffold.Project{Name: "demo", Module: "demo", Formats: formats, Database: database, FibrilVersion: "v0.5.0"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := project.ConfigFile(models.Config{Formats: formats, Database: database})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range append(files, config) {
+		if file.Path != "cmd/server/generate.go" {
+			writeSeed(t, root, file.Path, string(file.Content))
+		}
+	}
+	t.Chdir(root)
+	return root
+}
+
+func readSeed(t *testing.T, root, name string) string {
+	t.Helper()
+	content, err := os.ReadFile(filepath.Join(root, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(content)
+}
+
+func generatePlan(t *testing.T, root, adapter string) mailerPlan {
+	t.Helper()
+	found, err := project.Find(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := planMailer(found, adapter, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan
+}
+
+func applyPlan(t *testing.T, root string, plan mailerPlan) {
+	t.Helper()
+	for _, file := range plan.files {
+		writeSeed(t, root, file.Path, string(file.Content))
+	}
+}
+
+func TestAnEmailIsWrittenAndConnected(t *testing.T) {
+	for name, test := range map[string]struct {
+		formats  []models.Format
+		database models.Database
+		hasHTML  bool
+	}{
+		"pages":               {[]models.Format{models.HTML, models.JSON}, models.Mongo, true},
+		"JSON only":           {[]models.Format{models.JSON}, models.Mongo, false},
+		"without a database":  {[]models.Format{models.JSON}, models.NoDatabase, false},
+		"pages, no database":  {[]models.Format{models.HTML}, models.NoDatabase, true},
+		"XML with a database": {[]models.Format{models.XML}, models.Mongo, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := seedWholeProject(t, test.formats, test.database)
+			output, err := execute(t, "", "g", "mailer", "password_reset")
+			if isUncompiled := err != nil && strings.Contains(err.Error(), "not compiled"); isUncompiled != test.hasHTML || (err != nil && !isUncompiled) {
+				t.Fatalf("%v\n%s", err, output)
+			}
+			for file, want := range map[string]string{
+				"types/types.go":                       "Mailer mail.Mailer",
+				"types/typestest/deps.go":              "mailtest.New()",
+				"cmd/server/main.go":                   "Mailer: newMailer()",
+				"cmd/server/mailer.go":                 "func newMailer()",
+				"views/mailers/password_reset.go":      "func SendPasswordReset(",
+				"views/mailers/password_reset_test.go": "TestSendPasswordReset",
+			} {
+				if content := readSeed(t, root, file); strings.Count(content, want) != 1 {
+					t.Errorf("%s should have %q once:\n%s", file, want, content)
+				}
+			}
+			for _, file := range []string{"views/mailers/password_reset.templ", "views/mailers/layout.templ"} {
+				if isFile(root, file) != test.hasHTML {
+					t.Errorf("%s exists: %v", file, !test.hasHTML)
+				}
+			}
+			if hasExample := isFile(root, ".env.example"); hasExample != (test.database == models.Mongo) || hasExample && !strings.HasSuffix(readSeed(t, root, ".env.example"), "\nMAILER=console\n") {
+				t.Error("the settings are wrong")
+			}
+			before := readSeed(t, root, "cmd/server/main.go") + readSeed(t, root, "types/types.go") + readSeed(t, root, "types/typestest/deps.go")
+			if output, err := execute(t, "", "g", "mailer", "welcome"); err != nil && !test.hasHTML {
+				t.Fatalf("%v\n%s", err, output)
+			}
+			if after := readSeed(t, root, "cmd/server/main.go") + readSeed(t, root, "types/types.go") + readSeed(t, root, "types/typestest/deps.go"); after != before {
+				t.Errorf("a second email changed the wiring:\n%s", after)
+			}
+		})
+	}
+}
+
+func TestSESIsAddedOnceAndSurvivesForce(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+	if output, err := execute(t, "", "g", "mailer", "welcome"); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	writeSeed(t, root, "cmd/server/mailer.go", strings.Replace(readSeed(t, root, "cmd/server/mailer.go"), "emails are printed here", "emails stay here", 1))
+	applyPlan(t, root, generatePlan(t, root, sesAdapter))
+	wired := readSeed(t, root, "cmd/server/mailer.go")
+	for _, want := range []string{`case "ses":`, `os.Getenv("MAIL_FROM")`, `"` + sesImport + `"`, `"context"`, "emails stay here"} {
+		if strings.Count(wired, want) != 1 {
+			t.Errorf("%q should be there once:\n%s", want, wired)
+		}
+	}
+	settings := readSeed(t, root, ".env.example")
+	if !strings.HasSuffix(settings, "MAILER=console\nMAIL_FROM=shop@example.com\nAWS_REGION=us-east-1\n") {
+		t.Errorf("settings:\n%s", settings)
+	}
+	if again := generatePlan(t, root, sesAdapter); len(again.files) != 0 || len(again.manual) != 0 {
+		t.Errorf("a second time changes %+v", again)
+	}
+	writeSeed(t, root, "views/mailers/welcome.go", "package mailers\n")
+	if output, err := execute(t, "", "g", "mailer", "welcome", "--force"); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	if readSeed(t, root, "cmd/server/mailer.go") != wired || !strings.Contains(readSeed(t, root, "views/mailers/welcome.go"), "SendWelcome") {
+		t.Error("--force changed the adapters or kept the email")
+	}
+}
+
+func TestSESCanBeTheFirstCommand(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
+	plan := generatePlan(t, root, sesAdapter)
+	applyPlan(t, root, plan)
+	if content := readSeed(t, root, "cmd/server/mailer.go"); !strings.Contains(content, `case "ses":`) || !strings.Contains(content, `case "console":`) || len(plan.manual) != 0 {
+		t.Errorf("%v\n%s", plan.manual, content)
+	}
+	if isFolder(root, "views", "mailers") || isFile(root, ".env.example") {
+		t.Error("the adapter alone wrote an email or settings that nothing reads")
+	}
+	output, err := execute(t, "", "g", "mailer", "--adapter", "ses", "--dry-run")
+	if err != nil || !strings.Contains(output, "MAIL_FROM=") || strings.Contains(output, ".env") {
+		t.Errorf("%v\n%s", err, output)
+	}
+}
+
+func TestExistingEmailsAndLayoutsAreKept(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.HTML}, models.NoDatabase)
+	if _, err := execute(t, "", "g", "mailer", "welcome"); err == nil || !strings.Contains(err.Error(), "not compiled") {
+		t.Fatal(err)
+	}
+	writeSeed(t, root, "views/mailers/layout.templ", "package mailers\n\ntempl layout(title string) {\n\t<p>mine</p>\n}\n")
+	writeSeed(t, root, "views/mailers/buttons.templ", "package mailers\n\ntempl button(label, link string) {\n}\n")
+	writeSeed(t, root, "views/mailers/welcome.go", "package mailers\n\ntype Welcome struct{ Mine string }\n")
+	output, err := execute(t, "", "g", "mailer", "welcome")
+	if err == nil || !strings.Contains(output, "already exists") || !strings.Contains(readSeed(t, root, "views/mailers/welcome.go"), "Mine") {
+		t.Errorf("%v\n%s", err, output)
+	}
+	if _, err := execute(t, "", "g", "mailer", "welcome", "--force"); err == nil || !strings.Contains(readSeed(t, root, "views/mailers/welcome.go"), "SendWelcome") {
+		t.Errorf("--force kept the email: %v", err)
+	}
+	if !strings.Contains(readSeed(t, root, "views/mailers/layout.templ"), "mine") {
+		t.Error("the layout was replaced")
+	}
+	if err := os.Remove(filepath.Join(root, "views/mailers/layout.templ")); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = execute(t, "", "g", "mailer", "goodbye")
+	if layout := readSeed(t, root, "views/mailers/layout.templ"); !strings.Contains(layout, "templ layout(") || strings.Contains(layout, "templ button(") {
+		t.Errorf("a view is declared twice or missing:\n%s", layout)
+	}
+}
+
+func TestMailersExplainWhatTheyCannotDo(t *testing.T) {
+	const ownMailer = "package types\n\ntype Mailer interface{ Deliver() }\n\ntype Deps struct {\n\tMailer Mailer\n}\n"
+	for name, test := range map[string]struct {
+		files map[string]string
+		args  []string
+		want  string
+	}{
+		"nothing to do":       {nil, nil, "name the email"},
+		"unknown adapter":     {nil, []string{"--adapter", "smtp"}, "choose console or ses"},
+		"bad name":            {nil, []string{"welcome_test"}, "only builds for"},
+		"own mailer":          {map[string]string{"types/types.go": ownMailer}, []string{"welcome"}, "another type"},
+		"no dependencies":     {map[string]string{"types/types.go": "package types\n"}, []string{"welcome"}, "no struct Deps"},
+		"a mailers resource":  {map[string]string{"handlers/mailers/types.go": "package mailers\n"}, []string{"welcome"}, "a resource called mailers"},
+		"other file in place": {map[string]string{"cmd/server/mailer.go": "package main\n"}, []string{"welcome"}, "doesn't declare newMailer"},
+		"taken type":          {map[string]string{"views/mailers/other.go": "package mailers\n\ntype Welcome struct{}\n"}, []string{"welcome"}, "already declares Welcome"},
+		"taken function":      {map[string]string{"views/mailers/other.go": "package mailers\n\nfunc SendWelcome() {}\n"}, []string{"welcome"}, "already declares SendWelcome"},
+		"an older fibril":     {map[string]string{"go.mod": "module demo\n\ngo 1.27.5\n\nrequire github.com/waasi/fibril v0.0.1\n"}, []string{"welcome"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
+			for file, content := range test.files {
+				writeSeed(t, root, file, content)
+			}
+			if test.want == "" {
+				found, err := project.Find(root)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := found.CheckMailVersion("v0.5.0"); err == nil || !strings.Contains(err.Error(), "go get") {
+					t.Errorf("got %v", err)
+				}
+				return
+			}
+			before := readSeed(t, root, "cmd/server/main.go") + readSeed(t, root, "types/types.go")
+			if output, err := execute(t, "", append([]string{"g", "mailer"}, test.args...)...); err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("got %v\n%s", err, output)
+			}
+			if after := readSeed(t, root, "cmd/server/main.go") + readSeed(t, root, "types/types.go"); after != before || isFile(root, "views/mailers/welcome.go") {
+				t.Error("something was written")
+			}
+		})
+	}
+}
+
+func TestUnusualWiringIsExplained(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
+	writeSeed(t, root, "cmd/server/main.go", "package main\n\nfunc main() { serve(buildDeps()) }\n")
+	writeSeed(t, root, "cmd/server/email.go", "package main\n\nfunc newMailer() mail.Mailer { return nil }\n")
+	writeSeed(t, root, "types/typestest/deps.go", "package typestest\n\nfunc NewDeps() types.Deps { var deps types.Deps; return deps }\n")
+	plan := generatePlan(t, root, sesAdapter)
+	explained := strings.Join(plan.manual, "\n")
+	for _, want := range []string{"Mailer: newMailer(),", `case "ses":`, sesImport, "Mailer: mailtest.New(),", mailtestImport} {
+		if !strings.Contains(explained, want) {
+			t.Errorf("%q is not explained:\n%s", want, explained)
+		}
+	}
+	if len(plan.files) != 1 || plan.files[0].Path != "types/types.go" {
+		t.Errorf("wrote %+v", plan.files)
+	}
+}
+
+func TestTestDependenciesCreatedLaterHaveAMailer(t *testing.T) {
+	for _, isFirst := range []bool{true, false} {
+		root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
+		if err := os.RemoveAll(filepath.Join(root, "types/typestest")); err != nil {
+			t.Fatal(err)
+		}
+		command := []string{"g", "mailer", "welcome"}
+		if !isFirst {
+			if output, err := execute(t, "", append(command, "--skip-tests")...); err != nil || isFolder(root, "types", "typestest") || isFile(root, "views/mailers/welcome_test.go") {
+				t.Fatalf("--skip-tests wrote tests: %v\n%s", err, output)
+			}
+			command = []string{"g", "handler", "order", "index"}
+		}
+		if output, err := execute(t, "", command...); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		if deps := readSeed(t, root, "types/typestest/deps.go"); !strings.Contains(deps, "Mailer: mailtest.New()") {
+			t.Errorf("%v:\n%s", command, deps)
+		}
+	}
+}
+
+func TestAnEmailCanBeRemoved(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
+	for _, name := range []string{"welcome", "goodbye"} {
+		if output, err := execute(t, "", "g", "mailer", name); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+	}
+	output, err := execute(t, "", "d", "mailer", "welcome", "--force")
+	if err != nil || strings.Contains(output, "edited") {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	if isFile(root, "views/mailers/welcome.go") || isFile(root, "views/mailers/welcome_test.go") || !isFile(root, "views/mailers/goodbye.go") || !isFile(root, "cmd/server/mailer.go") {
+		t.Error("removed the wrong files")
+	}
+	if _, err := execute(t, "", "d", "mailer", "welcome", "--force"); err == nil {
+		t.Error("removing it again succeeded")
+	}
+}
+
+func TestSeededProjectsHaveTemplOnlyWithPages(t *testing.T) {
+	for _, formats := range [][]models.Format{{models.HTML}, {models.JSON}} {
+		found, err := project.Find(seedWholeProject(t, formats, models.NoDatabase))
+		if err != nil || slices.Contains(found.Tools, toolchain.TemplTool) != (formats[0] == models.HTML) {
+			t.Errorf("%v: %v, %v", formats, found.Tools, err)
+		}
+	}
+}

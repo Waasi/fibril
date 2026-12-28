@@ -13,11 +13,7 @@ func ParseAction(resource Resource, name string) (Action, error) {
 	if reservedActions[action.name] {
 		return Action{}, fmt.Errorf("%w: action %q is reserved, choose another name such as %s_%s", ErrInvalidName, name, name, resource.name)
 	}
-	words := strings.Split(action.name, "_")
-	if last := words[len(words)-1]; len(words) > 1 && buildConstraintSuffixes[last] {
-		return Action{}, fmt.Errorf("%w: action %q would create %s.go, which Go only builds for %s", ErrInvalidName, name, action.name, last)
-	}
-	return action, nil
+	return action, checkBuildConstraint("action", action.name)
 }
 
 func (action Action) Name() string {

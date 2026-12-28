@@ -19,6 +19,31 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden files")
 
+func TestGeneratedEmailsMatchTheGoldenFiles(t *testing.T) {
+	email, err := models.ParseEmail("password_reset")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for folder, hasTempl := range map[string]bool{"emails": true, "textemails": false} {
+		files, err := Email{Email: email, Module: "demo", HTML: hasTempl}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		shared, err := EmailSupport{Name: "demo", HTML: hasTempl}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, shared...)
+		if want := map[bool]int{true: 5, false: 3}[hasTempl]; len(files) != want {
+			t.Errorf("%s: %d files", folder, len(files))
+		}
+		for index := range files {
+			files[index].Path = folder + "/" + files[index].Path
+		}
+		compare(t, files)
+	}
+}
+
 func TestGeneratedUsersMatchTheGoldenFiles(t *testing.T) {
 	for folder, hasClerkID := range map[string]bool{"password": false, "clerk": true} {
 		model, err := schema.NewUserModel(hasClerkID)

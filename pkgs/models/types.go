@@ -21,6 +21,10 @@ type Action struct {
 	resource Resource
 }
 
+type Email struct {
+	name string
+}
+
 type Route struct {
 	Method string
 	Path   string

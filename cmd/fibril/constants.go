@@ -6,4 +6,12 @@ const (
 	errorTypesPath   = errorPagesFolder + "/types.go"
 	errorFormatList  = "return []conventions.Format{\n"
 	skipTestsHelp    = "don't create tests"
+
+	consoleAdapter  = "console"
+	sesAdapter      = "ses"
+	adapterPath     = "cmd/server/mailer.go"
+	exampleSettings = ".env.example"
+	mailtestImport  = "github.com/waasi/fibril/pkgs/mail/mailtest"
+	sesImport       = "github.com/waasi/fibril/pkgs/mail/ses"
+	sesCase         = "mailer, err := ses.New(context.Background(), os.Getenv(\"MAIL_FROM\"))\nif err != nil {\n\tlog.Fatal(err)\n}\nreturn mailer"
 )

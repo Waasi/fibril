@@ -85,7 +85,7 @@ func TestProjectCommandsExplainMissingProject(t *testing.T) {
 }
 
 func TestGenerateAndDestroyListTheirKinds(t *testing.T) {
-	for command, kinds := range map[string][]string{"generate": {"handler", "resource", "model", "migration"}, "destroy": {"handler", "resource", "model"}} {
+	for command, kinds := range map[string][]string{"generate": {"handler", "resource", "model", "migration", "mailer"}, "destroy": {"handler", "resource", "model", "mailer"}} {
 		output, err := execute(t, "", command, "--help")
 		if err != nil {
 			t.Fatal(err)

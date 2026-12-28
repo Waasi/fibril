@@ -42,7 +42,7 @@ func newGenerateCommand(shared *engine.Options) *cobra.Command {
 	handler.Flags().BoolVar(&options.skipViews, "skip-views", false, "don't create views")
 	handler.Flags().BoolVar(&options.skipRoutes, "skip-routes", false, "don't create a router")
 	handler.Flags().BoolVar(&options.skipTests, "skip-tests", false, skipTestsHelp)
-	group.AddCommand(handler, newGenerateModelCommand(shared), newGenerateResourceCommand(shared), newGenerateMigrationCommand(shared))
+	group.AddCommand(handler, newGenerateModelCommand(shared), newGenerateResourceCommand(shared), newGenerateMigrationCommand(shared), newGenerateMailerCommand(shared))
 	return group
 }
 

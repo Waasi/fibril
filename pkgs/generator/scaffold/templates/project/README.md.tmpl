@@ -33,6 +33,7 @@ fibril server
 - `fibril db:rollback [n]`: undoes the last migration, or the last n
 - `fibril db:status`: lists applied and pending migrations
 [%- end%]
+- `fibril g mailer <name>`: adds an email to `views/mailers/`. `fibril d mailer <name>` removes it.
 - `fibril routes`: lists every route
 - `make generate`: regenerates the root files[%if .HTML%] and the templ views[%end%]
 - `make lint`: runs golangci-lint and fibrillint
@@ -43,3 +44,7 @@ fibril server
 
 The app connects with `MONGO_URI` and `MONGO_DB`. `.env` fills in the ones that aren't set. It isn't committed; `.env.example` is.
 [%- end%]
+
+## Emails
+
+`fibril g mailer <name>` adds an email and the function that sends it. Emails are printed in the console, not sent, until `MAILER` names another adapter. `fibril g mailer --adapter ses` adds Amazon SES and lists its settings.[%if not .Mongo%] Export them in the shell that starts the server.[%end%]

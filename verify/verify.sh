@@ -549,6 +549,76 @@ hot_reload() {
 	step "hot reload passed"
 }
 
+mailers() {
+	local name=$1 port=$2 before server
+	step "fibril g mailer"
+	before=$(snapshot)
+	fibril g mailer password_reset --dry-run
+	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
+	fibril g mailer password_reset
+	fibril g mailer welcome | tee "$TMPDIR/mailer.txt"
+	grep -q '^3 created\|^2 created' "$TMPDIR/mailer.txt" || fail "a second email changed the wiring"
+	make lint
+	make verify
+
+	step "a handler sends an email to the console"
+	sed -i 's/_ types.Deps/deps types.Deps/; s/return func(ctx fiber.Ctx) error {/&\n\t\tif err := mailers.SendWelcome(ctx.Context(), deps.Mailer, "ada@example.com", mailers.Welcome{Name: "Ada", Link: "https:\/\/example.com\/?a=1\&b=2"}); err != nil {\n\t\t\treturn err\n\t\t}/' handlers/home/get_home.go
+	sed -i "s|\"$name/types\"|&\n\t\"$name/views/mailers\"|" handlers/home/get_home.go
+	make lint
+	make verify
+	go build -o "$TMPDIR/server" ./cmd/server
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/emails.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"'
+	expect "$port" / application/json 200 ''
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	cat "$TMPDIR/emails.txt"
+	grep -q 'MAILER is not set' "$TMPDIR/emails.txt" || fail "nothing says that emails are not sent"
+	grep -qF 'https://example.com/?a=1&b=2' "$TMPDIR/emails.txt" || fail "the email was not printed"
+
+	step "fibril g mailer --adapter ses"
+	fibril g mailer --adapter ses | tee "$TMPDIR/mailer.txt"
+	grep -q 'MAIL_FROM=' "$TMPDIR/mailer.txt" || fail "the settings were not printed"
+	before=$(snapshot)
+	fibril g mailer --adapter ses
+	[[ $(snapshot) == "$before" ]] || fail "adding SES twice changed files"
+	make lint
+	make verify
+	go build -o "$TMPDIR/server" ./cmd/server
+	refuse_to_start "$port" 'MAILER is "nope"' MAILER=nope
+	refuse_to_start "$port" 'not a sender address' MAILER=ses MAIL_FROM=
+	refuse_to_start "$port" 'set AWS_REGION' MAILER=ses MAIL_FROM=shop@example.com AWS_REGION= AWS_DEFAULT_REGION= AWS_CONFIG_FILE=/dev/null
+	fibril d mailer password_reset --force
+	make lint
+	make verify
+}
+
+refuse_to_start() {
+	local port=$1 reason=$2
+	shift 2
+	if env "$@" ADDRESS="127.0.0.1:$port" timeout 20 "$TMPDIR/server" 2>"$TMPDIR/refused.txt"; then fail "the server started with $*"; fi
+	cat "$TMPDIR/refused.txt"
+	grep -qF "$reason" "$TMPDIR/refused.txt" || fail "the server did not say why it refused $*"
+}
+
+mail_pages() {
+	export TMPDIR=$work/tmp-mailpages
+	mkdir -p "$TMPDIR" "$work/mailpages-parent" && cd "$work/mailpages-parent"
+	create mailpages html,json
+	mailers mailpages "$1"
+	step "mail pages passed"
+}
+
+mail_api() {
+	create_with_mongo mailapi json
+	mailers mailapi "$1"
+	if grep -rl templ go.mod views; then fail "templ was added without html"; fi
+	grep -q '^MAIL_FROM=' .env.example || fail "the settings are not in .env.example"
+	drop_database
+	step "mail api passed"
+}
+
 rm -rf "$evidence" && mkdir -p "$evidence" "$bin"
 cd "$repo"
 go build -o "$bin/" ./cmd/...
@@ -581,10 +651,12 @@ scenario api lifecycle api json $((base_port + 2))
 scenario full lifecycle full html,json,xml $((base_port + 3))
 scenario violations violations
 scenario reload hot_reload $((base_port + 4))
+scenario mail-pages mail_pages $((base_port + 8))
 if [[ -n $has_mongo ]]; then
 	scenario mongo-pages mongo_pages $((base_port + 5))
 	scenario mongo-api mongo_api $((base_port + 6))
 	scenario mongo-html mongo_html
+	scenario mail-api mail_api $((base_port + 9))
 fi
 
 report() {

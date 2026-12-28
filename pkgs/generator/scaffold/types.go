@@ -23,6 +23,18 @@ type Support struct {
 	CrossOrigin bool
 	Components  bool
 	Pinger      bool
+	Mailer      bool
+}
+
+type Email struct {
+	models.Email
+	Module string
+	HTML   bool
+}
+
+type EmailSupport struct {
+	Name string
+	HTML bool
 }
 
 type Resource struct {

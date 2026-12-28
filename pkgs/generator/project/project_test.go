@@ -6,6 +6,14 @@ import (
 	"testing"
 )
 
+func TestEmailsNeedAFibrilThatCanSendThem(t *testing.T) {
+	for version, isOld := range map[string]bool{"v0.4.0": true, "v0.5.0": false, "v0.4.1-0.20270101000000-abcdefabcdef": true, "v0.5.1": false, "": false} {
+		if err := (Project{FibrilVersion: version}).CheckMailVersion("v0.5.0"); errors.Is(err, ErrOldFibril) != isOld {
+			t.Errorf("%s: got %v", version, err)
+		}
+	}
+}
+
 func TestOldProjectsAreToldToUpdateFibril(t *testing.T) {
 	for _, test := range []struct {
 		name, project, current string

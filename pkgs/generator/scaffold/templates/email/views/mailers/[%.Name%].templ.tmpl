@@ -1,0 +1,8 @@
+package mailers
+
+templ [%.View%](data [%.Type%]) {
+	@layout("[%.Subject%]") {
+		<p style="margin: 0 0 16px;">Hello { data.Name },</p>
+		@button("Continue", data.Link)
+	}
+}

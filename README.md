@@ -51,11 +51,13 @@ The app uses the MongoDB at `MONGO_URI` in `.env`, `mongodb://127.0.0.1:27017` a
 | `generate resource`, `g resource` | Adds a model with pages to list, show, create, edit and delete it | `fibril g resource invoice title:string! company:ref` |
 | `generate model`, `g model` | Adds a model, its store and its indexes | `fibril g model invoice title:string! total:int` |
 | `generate migration`, `g migration` | Adds a migration | `fibril g migration add_currency` |
+| `generate mailer`, `g mailer` | Adds an email and the function that sends it, or an adapter that sends emails | `fibril g mailer welcome` |
 | `db:migrate` | Applies pending migrations and creates missing indexes | `fibril db:migrate` |
 | `db:rollback` | Undoes the last migration, or the last few | `fibril db:rollback 2` |
 | `db:status` | Lists applied and pending migrations | `fibril db:status` |
 | `destroy handler`, `d handler` | Removes a resource, after asking | `fibril d handler user` |
 | `destroy resource`, `destroy model` | Removes one, but not its data | `fibril d resource invoice` |
+| `destroy mailer`, `d mailer` | Removes an email | `fibril d mailer welcome` |
 | `server`, `s` | Runs the app and restarts it on changes | `fibril server` |
 | `routes` | Lists every route, its handler and middlewares | `fibril routes --json` |
 | `lint` | Runs the project's `make lint` | `fibril lint` |
@@ -85,6 +87,18 @@ app.SubmitForm("/invoices", url.Values{"title": {""}}).Expect(422).Shows("Title 
 - `pkgs/conventions/conventionstest` sends requests as a browser on the same site would, and reads the answers
 - `pkgs/data/datatest` has the in-memory store, which passes the same tests as the MongoDB one
 - your project's `types/typestest` builds the dependencies
+
+### Emails
+
+`fibril g mailer welcome` adds `views/mailers/welcome.go`, with the email's data and plain text, and `welcome.templ`, with its HTML. Projects without HTML pages send plain text only. The first one also adds a `Mailer` to `Deps`, so any handler can send it:
+
+```go
+err := mailers.SendWelcome(ctx.Context(), deps.Mailer, user.Email, mailers.Welcome{Name: user.Name, Link: link})
+```
+
+Emails are printed in the console until you choose an adapter. `fibril g mailer --adapter ses` adds Amazon SES, which `MAILER=ses`, `MAIL_FROM` and `AWS_REGION` turn on. For another service, add a case to `newMailer` in `cmd/server/mailer.go`. In tests, `mailtest.New()` keeps the emails it's given, and `typestest.NewDeps()` already uses it.
+
+A project created before v0.5.0 needs a newer fibril first. The command says so and changes nothing.
 
 ### Routes
 

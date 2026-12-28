@@ -13,6 +13,7 @@ import (
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/resource"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
+	"github.com/waasi/fibril/pkgs/generator/wiring"
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/toolchain"
 )
@@ -42,6 +43,10 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	if err != nil {
 		return nil, err
 	}
+	hasMailer, err := declaresMailer(found.Root, written)
+	if err != nil {
+		return nil, err
+	}
 	app := appSource(routers)
 	hasComponents := isFolder(found.Root, "views", "components") ||
 		slices.ContainsFunc(written, func(file models.File) bool { return path.Dir(file.Path) == "views/components" })
@@ -53,6 +58,7 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 		CrossOrigin: isFolder(found.Root, "middlewares", "crossorigin"),
 		Components:  hasComponents,
 		Pinger:      pingerDependency.Match(declared),
+		Mailer:      hasMailer,
 	}
 	rendered, err := support.Files()
 	if err != nil {
@@ -76,6 +82,26 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	}
 	components, err := missingComponents(found)
 	return append(files, components...), err
+}
+
+func declaresMailer(root string, written []models.File) (bool, error) {
+	sources, err := readPackage(root, "types")
+	if err != nil {
+		return false, err
+	}
+	for _, source := range append(sources, written...) {
+		if path.Dir(source.Path) != "types" {
+			continue
+		}
+		isDeclared, err := wiring.IsDeclared(source.Content, mailerDependency)
+		if errors.Is(err, wiring.ErrConflict) || errors.Is(err, wiring.ErrUnexpectedShape) {
+			continue
+		}
+		if err != nil || isDeclared {
+			return isDeclared, err
+		}
+	}
+	return false, nil
 }
 
 func undeclaredSupport(root string, rendered []models.File, app []byte) ([]models.File, error) {

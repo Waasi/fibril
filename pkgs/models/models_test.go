@@ -123,3 +123,21 @@ func TestParseFormats(t *testing.T) {
 		}
 	}
 }
+
+func TestEmailNames(t *testing.T) {
+	email, err := ParseEmail("PasswordReset")
+	if err != nil || email.Name() != "password_reset" || email.Type() != "PasswordReset" || email.Function() != "SendPasswordReset" || email.View() != "passwordResetHTML" {
+		t.Errorf("got %+v, %v", email, err)
+	}
+	if want := []string{"views/mailers/password_reset.go", "views/mailers/password_reset.templ", "views/mailers/password_reset_templ.go", "views/mailers/password_reset_test.go"}; !slices.Equal(email.Paths(), want) {
+		t.Errorf("got %v", email.Paths())
+	}
+	for _, name := range []string{"", "9lives", "a/b", "../up", "layout", "Layout", "welcome_test", "welcome_templ", "WelcomeTempl", "release-windows", "type", "é"} {
+		if _, err := ParseEmail(name); !errors.Is(err, ErrInvalidName) {
+			t.Errorf("%q: got %v", name, err)
+		}
+	}
+	if _, err := ParseResource("mailers"); !errors.Is(err, ErrInvalidName) {
+		t.Errorf("a resource could write into the emails: %v", err)
+	}
+}

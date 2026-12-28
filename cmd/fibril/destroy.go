@@ -18,7 +18,7 @@ import (
 
 func newDestroyCommand(options *engine.Options) *cobra.Command {
 	group := &cobra.Command{Use: "destroy", Aliases: []string{"d"}, Short: "Remove generated code"}
-	group.AddCommand(newDestroyModelCommand(options), newDestroyResourceCommand(options), &cobra.Command{
+	group.AddCommand(newDestroyModelCommand(options), newDestroyResourceCommand(options), newDestroyMailerCommand(options), &cobra.Command{
 		Use:   "handler <resource>",
 		Short: "Remove a resource's handler, views and routes",
 		Args:  cobra.ExactArgs(1),

@@ -31,6 +31,11 @@ One entry per feature. Update this file when a feature is added, changed or remo
 - **How to reach it**: `fibril g model <name> <field>...` in a `--db mongo` project, with `--collection` and `--skip-tests`
 - **What it does**: adds a plain struct, its MongoDB store and an index per reference, and makes it available as `deps.Models.<Models>()`. Its tests check each rule and, with a database, the store. A custom query gets a skipped test to fill in.
 
+## Emails
+
+- **How to reach it**: `fibril g mailer <name>`, with `--adapter console|ses` and `--skip-tests`, `fibril d mailer <name>`, and `github.com/waasi/fibril/pkgs/mail` with `mail/console`, `mail/ses` and `mail/mailtest` under it
+- **What it does**: adds an email with plain text and, in projects with pages, HTML. The first one connects a `Mailer` to `Deps`, the server and the tests, or prints the lines to add if those files have another shape. `MAILER` picks the adapter; without it, emails are printed in the console and the server says so. A server with an unknown adapter or missing settings doesn't start.
+
 ## Migrations
 
 - **How to reach it**: `fibril g migration <name>`, `fibril db:migrate`, `fibril db:rollback [n]`, `fibril db:status`
@@ -78,7 +83,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Upgrade check
 
-- **How to reach it**: `fibril g handler`, `g resource` or `g model` in a project with an older fibril
+- **How to reach it**: `fibril g handler`, `g resource`, `g model` or `g mailer` in a project with an older fibril
 - **What it does**: refuses when the new code needs a newer library and prints the command that updates it. Adds the shared files an older project is missing.
 
 ## Runtime conventions

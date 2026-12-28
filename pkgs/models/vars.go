@@ -17,6 +17,7 @@ var (
 		"fiber":       true,
 		"handlers":    true,
 		"internal":    true,
+		"mailers":     true,
 		"main":        true,
 		"middlewares": true,
 		"routers":     true,

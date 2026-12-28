@@ -1,0 +1,28 @@
+package mailers
+
+templ layout(title string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ title }</title>
+		</head>
+		<body style="margin: 0; padding: 32px 16px; background: #FBF8F6; color: #1F1714; font: 400 16px/24px ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;">
+			<div style="max-width: 560px; margin: 0 auto;">
+				<p style="margin: 0 0 24px; color: #6B5D57; font-weight: 600;">demo</p>
+				<div style="padding: 32px; border: 1px solid #E6DAD4; border-radius: 8px; background: #FFFFFF;">
+					<h1 style="margin: 0 0 16px; font-size: 22px; line-height: 30px;">{ title }</h1>
+					{ children... }
+				</div>
+			</div>
+		</body>
+	</html>
+}
+
+templ button(label, link string) {
+	<p style="margin: 24px 0;">
+		<a href={ link } style="display: inline-block; padding: 8px 16px; border-radius: 8px; background: #BA3A25; color: #FFFFFF; font-weight: 600; text-decoration: none;">{ label }</a>
+	</p>
+	<p style="margin: 0; color: #6B5D57; font-size: 14px; line-height: 20px; overflow-wrap: anywhere;">If the button doesn't work, open this address: { link }</p>
+}

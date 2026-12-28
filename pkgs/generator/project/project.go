@@ -51,8 +51,16 @@ func (project Project) ParseResource(name string) (models.Resource, error) {
 }
 
 func (project Project) CheckVersion(current string) error {
+	return project.checkVersion(oldestSupported, current)
+}
+
+func (project Project) CheckMailVersion(current string) error {
+	return project.checkVersion(firstWithMail, current)
+}
+
+func (project Project) checkVersion(oldest, current string) error {
 	version := project.FibrilVersion
-	if version == "" || semver.Compare(version, oldestSupported) >= 0 || semver.Compare(version, current) >= 0 {
+	if version == "" || semver.Compare(version, oldest) >= 0 || semver.Compare(version, current) >= 0 {
 		return nil
 	}
 	return fmt.Errorf("%w: it has %s. Run go get %s@%s && go mod tidy, then run this again", ErrOldFibril, version, modulePath, semver.Canonical(current))

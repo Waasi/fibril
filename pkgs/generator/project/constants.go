@@ -5,4 +5,5 @@ const (
 
 	modulePath      = "github.com/waasi/fibril"
 	oldestSupported = "v0.4.0"
+	firstWithMail   = "v0.5.0"
 )

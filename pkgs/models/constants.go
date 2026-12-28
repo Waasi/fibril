@@ -10,5 +10,9 @@ const (
 
 	versionLayout = "20060102150405"
 
-	sharedViews = "components"
+	EmailFolder = "views/mailers"
+
+	emailLayout    = "layout"
+	compiledSuffix = "_templ"
+	sharedViews    = "components"
 )
