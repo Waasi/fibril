@@ -7,6 +7,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/analyzers/fiberimports"
 	"github.com/waasi/fibril/pkgs/analyzers/handlershape"
+	"github.com/waasi/fibril/pkgs/analyzers/layout"
 	"github.com/waasi/fibril/pkgs/analyzers/lintertest"
 	"github.com/waasi/fibril/pkgs/analyzers/pureviews"
 	"github.com/waasi/fibril/pkgs/analyzers/routed"
@@ -48,6 +49,27 @@ func TestAnalyzers(t *testing.T) {
 		}},
 		{"handlershape flags middlewares without New", handlershape.Analyzer, map[string]string{
 			"middlewares/logging/logging.go": "package logging // want `new.go must define New.*LoggingMiddleware`\n\n" + fiberImport + "type LoggingMiddleware struct{ LogRequest fiber.Handler }\n",
+		}},
+		{"layout allows the layout", layout.Analyzer, nil},
+		{"layout flags packages in the wrong folder", layout.Analyzer, map[string]string{
+			"services/billing.go":   "package services // want `Code goes under pkgs/. Only cmd/, types/, handlers/`\n",
+			"tool/main.go":          "package main // want `main packages go in cmd/<name>`\n\nfunc main() {}\n",
+			"cmd/tool/main.go":      "package main\n\nimport _ \"demo/pkgs/store\"\n\nfunc main() {}\n",
+			"models/user.go":        "package models // want `Models go in pkgs/models`\n",
+			"utils/text.go":         "package utils // want `Utils go in pkgs/utils`\n",
+			"pkgs/types/types.go":   "package types // want `Global types go in types/`\n",
+			"pkgs/handlers/user.go": "package handlers // want `go at the module root, not under pkgs/`\n",
+		}},
+		{"layout flags imports between layers", layout.Analyzer, map[string]string{
+			"handlers/order/order.go":     "package order\n\nimport _ \"demo/pkgs/store\" // want `Depend on the interface in types/`\n",
+			"handlers/order/x_test.go":    "package order_test\n\nimport _ \"demo/pkgs/store\" // want `Depend on the interface in types/`\n",
+			"pkgs/mailer/mailer.go":       "package mailer\n\nimport _ \"demo/pkgs/store\" // want `Take it as an interface from types/`\n",
+			"pkgs/search/search.go":       "package search\n\nimport _ \"demo/views/user\" // want `Implementations must not depend on handlers/`\n",
+			"pkgs/store/internal/disk.go": "package internal\n\nimport _ \"demo/types\"\n",
+			"types/extra.go":              "package types\n\nimport _ \"demo/pkgs/utils\" // want `types/ may only depend on pkgs/models`\n",
+			"pkgs/utils/utils.go":         "package utils\n",
+			"pkgs/utils/deep/deep.go":     "package deep\n\nimport _ \"demo/pkgs/models\" // want `pkgs/utils must not depend`\n",
+			"pkgs/models/deep/deep.go":    "package deep\n\nimport _ \"demo/pkgs/store\" // want `pkgs/models may only depend on pkgs/utils`\n",
 		}},
 		{"routershape allows the layout", routershape.Analyzer, nil},
 		{"routershape flags a missing struct", routershape.Analyzer, map[string]string{

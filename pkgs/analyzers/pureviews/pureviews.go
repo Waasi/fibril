@@ -7,7 +7,6 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/waasi/fibril/pkgs/analyzers/location"
-	"github.com/waasi/waasi-stack/golint-rules/pkgs/utils"
 )
 
 func run(pass *analysis.Pass) (any, error) {
@@ -16,7 +15,7 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, err
 	}
 	for _, file := range pass.Files {
-		if utils.IsTestFile(pass, file) {
+		if location.IsTestFile(pass, file) {
 			continue
 		}
 		for _, spec := range file.Imports {
@@ -34,11 +33,11 @@ func importProblem(module string, spec *ast.ImportSpec) string {
 	if err != nil {
 		return ""
 	}
-	if utils.IsUnder(path, fiberPath) {
+	if location.IsUnder(path, fiberPath) {
 		return fiberMessage
 	}
-	inModule, ok := utils.RelativePath(module, path)
-	if ok && utils.IsUnder(inModule, "pkgs") && !utils.IsUnder(inModule, "pkgs/models") && !utils.IsUnder(inModule, "pkgs/utils") {
+	inModule, ok := location.RelativePath(module, path)
+	if ok && location.IsUnder(inModule, "pkgs") && !location.IsUnder(inModule, "pkgs/models") && !location.IsUnder(inModule, "pkgs/utils") {
 		return implementationMessage
 	}
 	return ""

@@ -12,17 +12,17 @@ import (
 	"github.com/waasi/fibril/pkgs/toolchain"
 )
 
-func newMakeCommand(target, short string) *cobra.Command {
+func newLintCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   target,
-		Short: short,
+		Use:   "lint",
+		Short: "Run the project's lint checks",
 		Args:  cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			found, err := project.Find(".")
 			if err != nil {
 				return err
 			}
-			return alreadyReported(runnerFor(command, found.Root).Run(command.Context(), "make", "--no-print-directory", target))
+			return alreadyReported(runnerFor(command, found.Root).Run(command.Context(), "make", "--no-print-directory", "lint"))
 		},
 	}
 }

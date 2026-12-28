@@ -48,6 +48,11 @@ create() {
 	git config user.name verify && git config user.email verify@example.com
 }
 
+reject_waasi_stack() {
+	if grep -rIn --exclude-dir=.git -e waasi-stack -e golint-rules .; then fail "the project mentions waasi-stack"; fi
+	if git config --local core.hooksPath; then fail "git hooks were set"; fi
+}
+
 check_formats() {
 	local port=$1 formats=$2
 	for path in /health:ok /orders:Index /orders/7:7; do
@@ -66,8 +71,9 @@ lifecycle() {
 	create "$name" "$formats"
 	if [[ $formats != *html* ]] && grep templ go.mod; then fail "templ was added without html"; fi
 
-	step "make lint on the fresh project"
-	make lint
+	step "fibril lint on the fresh project"
+	fibril lint
+	reject_waasi_stack
 
 	step "fibril g handler orders index show"
 	before=$(snapshot)
@@ -75,6 +81,7 @@ lifecycle() {
 	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
 	fibril g handler orders index show
 	make lint
+	reject_waasi_stack
 
 	step "routes answer in every format"
 	go build -o "$TMPDIR/server" ./cmd/server
@@ -116,10 +123,13 @@ violations() {
 	printf 'package heartbeat\n\nimport _ "github.com/gofiber/fiber/v3"\n' >pkgs/heartbeat/fiber.go
 	printf 'package health\n\nimport "broken/types"\n\nfunc Leak(_ types.Deps) {}\n' >views/health/leak.go
 	mkdir routers/empty && printf 'package empty\n' >routers/empty/empty.go
+	mkdir services && printf 'package services\n' >services/services.go
+	printf 'package health\n\nimport _ "broken/pkgs/heartbeat"\n' >handlers/health/direct.go
 	go tool fibrillint ./... 2>&1 | tee "$TMPDIR/lint.txt" && fail "fibrillint accepted a broken project"
 	for message in 'Only handlers/, middlewares/' 'must be a fiber.Handler' 'Missing: Orphan, Name' \
 		'must be a value, not a pointer' 'HealthHandler.Orphan has no route' 'must not use types.Deps' \
-		'<Resource>Router' 'Render JSON from a view'; do
+		'<Resource>Router' 'Render JSON from a view' \
+		'Code goes under pkgs/.' 'Depend on the interface in types/'; do
 		grep -qF "$message" "$TMPDIR/lint.txt" || fail "fibrillint did not report: $message"
 	done
 	step "violations passed"

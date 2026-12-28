@@ -25,8 +25,7 @@ func newRootCommand() *cobra.Command {
 		newDestroyCommand(options),
 		newServerCommand(),
 		newRoutesCommand(),
-		newMakeCommand("lint", "Run the project's lint checks"),
-		newMakeCommand("verify", "Run the project's verification"),
+		newLintCommand(),
 		newDoctorCommand(),
 		newVersionCommand(),
 	)

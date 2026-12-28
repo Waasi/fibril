@@ -1,14 +1,12 @@
-.PHONY: setup lint verify
+ORGLINT := github.com/waasi/waasi-stack/golint-rules/cmd/orglint@v0.4.0
 
-setup:
-	chmod +x .githooks/*
-	git config core.hooksPath .githooks
+.PHONY: lint verify
 
 lint:
 	@if [ -z "$$(find . -name '*.go' -not -path './vendor/*' -print -quit)" ]; then \
 		echo "lint: no .go files yet, nothing to check"; \
 	else \
-		golangci-lint run ./... && go run ./cmd/fibrillint ./...; \
+		golangci-lint run ./... && go run ./cmd/fibrillint ./... && go run $(ORGLINT) ./...; \
 	fi
 
 verify:

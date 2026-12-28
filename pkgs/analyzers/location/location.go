@@ -5,17 +5,15 @@ import (
 	"strings"
 
 	"golang.org/x/tools/go/analysis"
-
-	"github.com/waasi/waasi-stack/golint-rules/pkgs/utils"
 )
 
 func Of(pass *analysis.Pass) (Location, bool, error) {
-	module, err := utils.ModulePath(pass)
+	module, err := ModulePath(pass)
 	if err != nil {
 		return Location{}, false, err
 	}
-	path, inModule := utils.RelativePath(module, pass.Pkg.Path())
-	if !inModule || utils.IsTestMain(pass) || utils.IsExternalTest(pass) {
+	path, inModule := RelativePath(module, pass.Pkg.Path())
+	if !inModule || IsTestMain(pass) || IsExternalTest(pass) {
 		return Location{}, false, nil
 	}
 	return split(module, path), true, nil
@@ -25,7 +23,7 @@ func OfPackage(module string, pkg *types.Package) (Location, bool) {
 	if pkg == nil {
 		return Location{}, false
 	}
-	path, inModule := utils.RelativePath(module, pkg.Path())
+	path, inModule := RelativePath(module, pkg.Path())
 	return split(module, path), inModule
 }
 
@@ -57,7 +55,7 @@ func IsFiberHandler(candidate types.Type) bool {
 
 func Report(pass *analysis.Pass, format string, args ...any) {
 	for _, file := range pass.Files {
-		if !utils.IsTestFile(pass, file) {
+		if !IsTestFile(pass, file) {
 			pass.ReportRangef(file.Name, format, args...)
 			return
 		}

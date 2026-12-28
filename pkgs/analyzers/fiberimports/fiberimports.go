@@ -6,7 +6,6 @@ import (
 	"golang.org/x/tools/go/analysis"
 
 	"github.com/waasi/fibril/pkgs/analyzers/location"
-	"github.com/waasi/waasi-stack/golint-rules/pkgs/utils"
 )
 
 func run(pass *analysis.Pass) (any, error) {
@@ -15,11 +14,11 @@ func run(pass *analysis.Pass) (any, error) {
 		return nil, err
 	}
 	for _, file := range pass.Files {
-		if utils.IsTestFile(pass, file) {
+		if location.IsTestFile(pass, file) {
 			continue
 		}
 		for _, spec := range file.Imports {
-			if path, err := strconv.Unquote(spec.Path.Value); err == nil && utils.IsUnder(path, fiberPath) {
+			if path, err := strconv.Unquote(spec.Path.Value); err == nil && location.IsUnder(path, fiberPath) {
 				pass.ReportRangef(spec, "%s", message)
 			}
 		}

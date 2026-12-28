@@ -5,7 +5,6 @@ go 1.27.5
 require (
 	github.com/gofiber/fiber/v3 v3.8.0
 	github.com/spf13/cobra v1.10.2
-	github.com/waasi/waasi-stack/golint-rules v0.4.0
 	golang.org/x/mod v0.44.0
 	golang.org/x/tools v0.54.0
 )

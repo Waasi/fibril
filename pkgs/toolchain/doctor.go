@@ -16,7 +16,7 @@ func Diagnose(ctx context.Context, requirements Requirements) []Check {
 		checks = append(checks, checkTempl(requirements.Tools))
 	}
 	if requirements.Root != "" {
-		checks = append(checks, checkFiber(requirements.Tools), checkHooks(ctx, requirements.Root))
+		checks = append(checks, checkFiber(requirements.Tools))
 	}
 	return checks
 }
@@ -59,11 +59,4 @@ func checkTempl(tools []string) Check {
 		return Check{Name: "templ", Detail: "not a tool in go.mod", Fix: templInstall}
 	}
 	return Check{Name: "templ", Detail: "tool in go.mod"}
-}
-
-func checkHooks(ctx context.Context, root string) Check {
-	if output(ctx, root, "git", "config", "core.hooksPath") != hooksPath {
-		return Check{Name: "git hooks", Detail: "not set", Fix: hooksInstall}
-	}
-	return Check{Name: "git hooks", Detail: "set"}
 }

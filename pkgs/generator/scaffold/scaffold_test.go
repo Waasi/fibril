@@ -32,8 +32,20 @@ func TestProjectOnlyHasChosenFormats(t *testing.T) {
 		if strings.Contains(string(file.Content), "a-h/templ") {
 			t.Errorf("%s mentions templ", file.Path)
 		}
-		if strings.HasPrefix(file.Path, ".githooks/") && !file.Executable {
-			t.Errorf("%s is not executable", file.Path)
+	}
+}
+
+func TestProjectsDoNotDependOnWaasiStack(t *testing.T) {
+	formats := []models.Format{models.HTML, models.JSON, models.XML}
+	files, err := Project{Name: "api", Module: "api", Formats: formats, FibrilVersion: "v0.1.0"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		for _, name := range []string{"waasi-stack", "golint-rules", "make verify", "make setup", ".githooks", "FEATURES.md"} {
+			if strings.Contains(string(file.Content), name) || strings.Contains(file.Path, name) {
+				t.Errorf("%s mentions %s", file.Path, name)
+			}
 		}
 	}
 }

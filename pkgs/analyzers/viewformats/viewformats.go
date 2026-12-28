@@ -9,7 +9,6 @@ import (
 	"golang.org/x/tools/go/types/typeutil"
 
 	"github.com/waasi/fibril/pkgs/analyzers/location"
-	"github.com/waasi/waasi-stack/golint-rules/pkgs/utils"
 )
 
 func run(pass *analysis.Pass) (any, error) {
@@ -19,7 +18,7 @@ func run(pass *analysis.Pass) (any, error) {
 	}
 	views := current.Module + "/views/" + current.Resource
 	for _, file := range pass.Files {
-		if utils.IsTestFile(pass, file) {
+		if location.IsTestFile(pass, file) {
 			continue
 		}
 		ast.Inspect(file, func(node ast.Node) bool {

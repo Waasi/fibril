@@ -32,8 +32,7 @@ fibril server
 | `server`, `s` | Runs the app and restarts it on changes | `fibril server` |
 | `routes` | Lists every route, its handler and middlewares | `fibril routes --json` |
 | `lint` | Runs the project's `make lint` | `fibril lint` |
-| `verify` | Runs the project's `make verify` | `fibril verify` |
-| `doctor` | Checks the tools and git hooks | `fibril doctor` |
+| `doctor` | Checks the tools | `fibril doctor` |
 | `version` | Prints the version | `fibril version` |
 
 `--dry-run` shows what `new`, `generate` and `destroy` would change. `--force` overwrites existing files and skips the confirmation.
@@ -75,8 +74,9 @@ HTML views use [templ](https://templ.guide), so a mistake in a template fails th
 
 ## fibrillint
 
-Projects run it as `go tool fibrillint ./...`, with no flags. It includes the [golint-rules](https://github.com/waasi/waasi-stack/tree/main/golint-rules) analyzers and adds:
+Projects run it as `go tool fibrillint ./...`, with no flags. It checks:
 
+- `layout`: packages are in the right folder and only import the layers they may
 - `fiberimports`: only handlers, middlewares, routers and `cmd/` import Fiber
 - `handlershape`, `routershape`: resource structs and their constructors have the standard shape
 - `values`: `Deps`, `Handlers`, `Middlewares`, `Routers` and resource structs hold no pointers
@@ -91,7 +91,6 @@ Generators for anything other than handlers, and a data layer.
 ## Developing fibril
 
 ```sh
-make setup
 make lint
 make verify
 ```

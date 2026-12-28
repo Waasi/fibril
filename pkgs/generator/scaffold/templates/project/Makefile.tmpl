@@ -1,8 +1,4 @@
-.PHONY: setup generate lint verify
-
-setup:
-	chmod +x .githooks/*
-	git config core.hooksPath .githooks
+.PHONY: generate lint
 
 generate:
 	go generate ./...
@@ -13,11 +9,3 @@ lint:
 [%- end%]
 	golangci-lint run ./...
 	go tool fibrillint ./...
-
-verify:
-	@if [ -f verify/verify.sh ]; then \
-		./verify/verify.sh; \
-	else \
-		echo "verify/verify.sh not found: write verify/verify.sh for this project" >&2; \
-		exit 1; \
-	fi

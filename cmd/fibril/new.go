@@ -75,7 +75,7 @@ func createProject(command *cobra.Command, folder string, options newOptions) er
 	report.Created = append(report.Created, lockfile.Filename)
 	printReport(command, report, options.DryRun)
 	if !options.DryRun {
-		printLine(command, "\nNext steps:\n  cd "+folder+"\n  fibril server\n\nWhen you open the project in Claude Code, accept the trust prompt to enable its hooks.")
+		printLine(command, "\nNext steps:\n  cd "+folder+"\n  fibril server")
 	}
 	return nil
 }
@@ -138,7 +138,6 @@ func prepareProject(ctx context.Context, runner toolchain.Runner) error {
 		{"go", "mod", "tidy"},
 		{"go", "generate", "./..."},
 		{"git", "init", "--quiet", "--initial-branch=main"},
-		{"git", "config", "core.hooksPath", ".githooks"},
 	}
 	runner.Stdout = runner.Stderr
 	for _, step := range steps {

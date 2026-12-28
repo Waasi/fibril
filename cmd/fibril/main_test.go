@@ -46,7 +46,7 @@ func TestHelpListsEveryCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"new", "generate", "destroy", "server", "routes", "lint", "verify", "doctor", "version", "--dry-run", "--force"} {
+	for _, name := range []string{"new", "generate", "destroy", "server", "routes", "lint", "doctor", "version", "--dry-run", "--force"} {
 		if !strings.Contains(output, name) {
 			t.Errorf("help misses %s", name)
 		}
@@ -55,7 +55,7 @@ func TestHelpListsEveryCommand(t *testing.T) {
 
 func TestProjectCommandsExplainMissingProject(t *testing.T) {
 	t.Chdir(t.TempDir())
-	for _, args := range [][]string{{"g", "handler", "user", "show"}, {"d", "handler", "user"}, {"s"}, {"routes"}, {"lint"}, {"verify"}} {
+	for _, args := range [][]string{{"g", "handler", "user", "show"}, {"d", "handler", "user"}, {"s"}, {"routes"}, {"lint"}} {
 		if _, err := execute(t, "", args...); err == nil || !strings.Contains(err.Error(), "fibril new") {
 			t.Errorf("%v: got %v", args, err)
 		}

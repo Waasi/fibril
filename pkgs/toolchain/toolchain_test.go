@@ -13,7 +13,6 @@ func TestDoctorNamesMissingToolsAndFixes(t *testing.T) {
 		"golangci-lint": "go install github.com/golangci",
 		"fiber":         "go get -tool github.com/gofiber/cli/fiber@latest",
 		"templ":         "go get -tool github.com/a-h/templ/cmd/templ",
-		"git hooks":     "make setup",
 	}
 	if len(checks) != len(wanted) {
 		t.Errorf("got %d checks", len(checks))

@@ -3,11 +3,10 @@
 ## Getting started
 
 ```sh
-make setup
 fibril server
 ```
 
-`make setup` turns on the git hooks. `fibril doctor` lists any missing tool and how to install it. The server listens on `:3000`; set `ADDRESS` to change it.
+`fibril doctor` lists any missing tool and how to install it. The server listens on `:3000`; set `ADDRESS` to change it.
 
 ## Commands
 
@@ -16,4 +15,3 @@ fibril server
 - `fibril routes`: lists every route
 - `make generate`: regenerates the root files[%if .HTML%] and the templ views[%end%]
 - `make lint`: runs golangci-lint and fibrillint
-- `make verify`: runs this project's `verify/verify.sh`
