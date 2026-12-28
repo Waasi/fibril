@@ -38,7 +38,7 @@ func (model Model) Required() []change {
 
 func (model Model) Invalid() []change {
 	return model.changes(model.Fields, "document.", "", func(field schema.Field) string {
-		wrong := map[schema.Kind]string{schema.ID: `data.ID("nope")`, schema.Ref: `data.ID("nope")`, schema.Number: `datatest.Decimal(strings.Repeat("9", 40))`}[field.Kind]
+		wrong := map[schema.Kind]string{schema.ID: `data.ID("nope")`, schema.Ref: `data.ID("nope")`, schema.Email: `"nope"`, schema.Number: `datatest.Decimal(strings.Repeat("9", 40))`}[field.Kind]
 		if wrong == "" {
 			return ""
 		}
@@ -77,7 +77,7 @@ func (model Model) zero(field schema.Field) string {
 		return "nil"
 	}
 	switch field.Kind {
-	case schema.String, schema.Text, schema.ID, schema.Ref:
+	case schema.String, schema.Text, schema.Email, schema.ID, schema.Ref:
 		return `""`
 	case schema.Integer, schema.Float:
 		return "0"
@@ -131,6 +131,8 @@ func sampleScalar(field schema.Field) string {
 		return "time.Date(2024, time.February, 29, 12, 30, 0, 0, time.UTC)"
 	case schema.ID, schema.Ref:
 		return `data.ID("65a000000000000000000001")`
+	case schema.Email:
+		return `"sample@example.com"`
 	case schema.Map:
 		return fmt.Sprintf(`map[string]any{"sample": %q}`, sampleText(field))
 	}

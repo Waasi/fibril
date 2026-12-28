@@ -17,5 +17,10 @@ func New[%.Name%]Store(database mongo.Database) [%.Name%]Store {
 }
 
 func (store [%.Name%]Store) CreateIndexes(ctx context.Context) error {
+[%- if .UniqueIndexes%]
+	if err := store.EnsureUniqueIndexes(ctx[%range .UniqueIndexes%], "[%.%]"[%end%]); err != nil {
+		return err
+	}
+[%- end%]
 	return store.EnsureIndexes(ctx[%range .Indexes%], "[%.%]"[%end%])
 }

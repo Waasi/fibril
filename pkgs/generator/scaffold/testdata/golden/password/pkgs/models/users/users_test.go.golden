@@ -1,0 +1,41 @@
+package users_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/users"
+	"demo/pkgs/models/users/userstest"
+)
+
+func TestUserAcceptsValidFields(t *testing.T) {
+	datatest.Seed(t, datatest.NewStore[users.User](), userstest.New())
+}
+
+func TestUserRequiresFields(t *testing.T) {
+	for field, empty := range map[string]func(document *users.User){
+		"email": func(document *users.User) { document.Email = "" },
+	} {
+		expectProblem(t, field, empty)
+	}
+}
+
+func TestUserRejectsInvalidValues(t *testing.T) {
+	for field, spoil := range map[string]func(document *users.User){
+		"email": func(document *users.User) { document.Email = "nope" },
+	} {
+		expectProblem(t, field, spoil)
+	}
+}
+
+func expectProblem(t *testing.T, field string, change func(document *users.User)) {
+	t.Helper()
+	document := userstest.New()
+	change(&document)
+	_, err := datatest.NewStore[users.User]().Create(t.Context(), document)
+	if errors, _ := data.FieldErrorsOf(err); errors[field] == "" {
+		t.Errorf("%s: got %v", field, err)
+	}
+}

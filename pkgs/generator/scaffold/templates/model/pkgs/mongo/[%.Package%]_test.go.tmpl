@@ -37,3 +37,17 @@ func Test[%.Name%]StoreIndexesReferences(t *testing.T) {
 	mongotest.ExpectIndexes(t, store.Collection()[%range .Indexes%], "[%.%]"[%end%])
 }
 [%- end%]
+[%- if .UniqueIndexes%]
+
+func Test[%.Name%]StoreRefusesRepeatedValues(t *testing.T) {
+	store := stores.New[%.Name%]Store(mongotest.Database(t))
+	if err := store.CreateIndexes(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	mongotest.ExpectIndexes(t, store.Collection()[%range .UniqueIndexes%], "[%.%]"[%end%])
+	datatest.Seed(t, store, [%.Package%]test.New())
+	if _, err := store.Create(t.Context(), [%.Package%]test.New()); err == nil {
+		t.Error("the same [%.Name%] was saved twice")
+	}
+}
+[%- end%]

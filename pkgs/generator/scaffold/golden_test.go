@@ -19,6 +19,23 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden files")
 
+func TestGeneratedUsersMatchTheGoldenFiles(t *testing.T) {
+	for folder, hasClerkID := range map[string]bool{"password": false, "clerk": true} {
+		model, err := schema.NewUserModel(hasClerkID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := Model{Model: model, Module: "demo"}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for index := range files {
+			files[index].Path = folder + "/" + files[index].Path
+		}
+		compare(t, files)
+	}
+}
+
 func TestGeneratedModelsMatchTheGoldenFiles(t *testing.T) {
 	for name, fields := range map[string][]string{
 		"note": nil,

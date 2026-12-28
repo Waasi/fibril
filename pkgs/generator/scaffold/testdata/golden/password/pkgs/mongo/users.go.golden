@@ -1,0 +1,24 @@
+package mongo
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/mongo"
+
+	"demo/pkgs/models/users"
+)
+
+type UserStore struct {
+	mongo.Store[users.User, *users.User]
+}
+
+func NewUserStore(database mongo.Database) UserStore {
+	return UserStore{mongo.NewStore[users.User](database, "users")}
+}
+
+func (store UserStore) CreateIndexes(ctx context.Context) error {
+	if err := store.EnsureUniqueIndexes(ctx, "email"); err != nil {
+		return err
+	}
+	return store.EnsureIndexes(ctx)
+}

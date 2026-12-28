@@ -1,0 +1,11 @@
+package userstest
+
+import (
+	"demo/pkgs/models/users"
+)
+
+func New() users.User {
+	return users.User{
+		Email: "sample@example.com",
+	}
+}

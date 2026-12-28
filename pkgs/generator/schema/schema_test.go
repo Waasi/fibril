@@ -91,6 +91,31 @@ func TestSubdocuments(t *testing.T) {
 	}
 }
 
+func TestUserModels(t *testing.T) {
+	for hasClerkID, want := range map[bool][]string{
+		false: {"Email string `json:\"email\" bson:\"email\" validate:\"required,email\"`"},
+		true: {
+			"Email string `json:\"email\" bson:\"email\" validate:\"omitempty,email\"`",
+			"ClerkID string `json:\"clerkId\" bson:\"clerkId\" validate:\"required\"`",
+		},
+	} {
+		model, err := NewUserModel(hasClerkID)
+		if err != nil || model.Name != "User" || model.Package != "users" || model.Collection != "users" {
+			t.Fatalf("got %+v, %v", model, err)
+		}
+		var fields []string
+		for _, field := range model.Fields {
+			fields = append(fields, field.Name+" "+field.Type+" "+field.Tag())
+		}
+		if !reflect.DeepEqual(fields, want) {
+			t.Errorf("got %v", fields)
+		}
+		if unique := map[bool]string{false: "email", true: "clerkId"}[hasClerkID]; !reflect.DeepEqual(model.UniqueIndexes(), []string{unique}) || model.Indexes() != nil {
+			t.Errorf("unique: %v, others: %v", model.UniqueIndexes(), model.Indexes())
+		}
+	}
+}
+
 func TestInvalidFields(t *testing.T) {
 	for _, specs := range [][]string{
 		{"title:strin"}, {"id:string"}, {"created_at:time"}, {"base:int"}, {"title", "title:text"}, {"9lives:int"}, {"x:int?!"}, {"x:int!?"},

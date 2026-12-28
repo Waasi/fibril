@@ -37,6 +37,18 @@ func NewModel(name, collection string, specs []string) (Model, error) {
 	return model, model.checkNames()
 }
 
+func NewUserModel(hasClerkID bool) (Model, error) {
+	model, err := NewModel("user", "", nil)
+	if err != nil {
+		return Model{}, err
+	}
+	model.Fields = []Field{{Name: "Email", Key: "email", Type: "string", Kind: Email, Required: !hasClerkID, Unique: !hasClerkID}}
+	if hasClerkID {
+		model.Fields = append(model.Fields, Field{Name: "ClerkID", Key: "clerkId", Type: "string", Kind: String, Required: true, Unique: true})
+	}
+	return model, nil
+}
+
 func typeNameOf(name string) string {
 	return inflect.Pascal(inflect.Canonical(inflect.Singular(name)))
 }

@@ -19,6 +19,16 @@ func (model Model) Indexes() []string {
 	return paths
 }
 
+func (model Model) UniqueIndexes() []string {
+	var keys []string
+	for _, field := range model.Fields {
+		if field.Unique {
+			keys = append(keys, field.Key)
+		}
+	}
+	return keys
+}
+
 func (model Model) References() []Reference {
 	return references(model.Fields, "")
 }
@@ -39,6 +49,12 @@ func (field Field) Tag() string {
 		if field.List || field.Kind == Map {
 			rules = append(rules, "min=1")
 		}
+	}
+	if field.Kind == Email {
+		if !field.Required {
+			rules = append(rules, "omitempty")
+		}
+		rules = append(rules, "email")
 	}
 	if field.List && field.Group != nil {
 		if !field.Required {

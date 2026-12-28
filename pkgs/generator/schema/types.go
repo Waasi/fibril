@@ -10,6 +10,7 @@ type Field struct {
 	Optional bool
 	Required bool
 	List     bool
+	Unique   bool
 	Target   string
 	Group    *Subdocument
 }

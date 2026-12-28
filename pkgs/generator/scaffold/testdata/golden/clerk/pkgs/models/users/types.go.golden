@@ -1,0 +1,9 @@
+package users
+
+import "github.com/waasi/fibril/pkgs/data"
+
+type User struct {
+	data.Record `bson:",inline"`
+	Email       string `json:"email" bson:"email" validate:"omitempty,email"`
+	ClerkID     string `json:"clerkId" bson:"clerkId" validate:"required"`
+}
