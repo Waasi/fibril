@@ -47,6 +47,9 @@ func explain(problem validator.FieldError) string {
 	case "lt":
 		return "must be " + amount(problem.Kind(), "less than", bound)
 	case "min", "gte":
+		if bound == "1" && (problem.Kind() == reflect.Slice || problem.Kind() == reflect.Map) {
+			return "is required"
+		}
 		return "must be " + amount(problem.Kind(), "at least", bound)
 	case "max", "lte":
 		return "must be " + amount(problem.Kind(), "at most", bound)

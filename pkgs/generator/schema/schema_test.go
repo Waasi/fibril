@@ -13,6 +13,8 @@ func TestModelNames(t *testing.T) {
 		{"InvoiceItems", "InvoiceItem", "invoiceitems", "InvoiceItems", "invoiceItems"},
 		{"person", "Person", "people", "People", "people"},
 		{"api_key", "APIKey", "apikeys", "APIKeys", "apiKeys"},
+		{"api_url", "APIURL", "apiurls", "APIURLs", "apiUrls"},
+		{"a_b_test", "AbTest", "abtests", "AbTests", "abTests"},
 	} {
 		model, err := NewModel(test.input, "", nil)
 		if err != nil || model.Name != test.name || model.Package != test.folder || model.Plural != test.plural || model.Collection != test.collection {
@@ -44,9 +46,10 @@ func TestFields(t *testing.T) {
 		"company:ref":       "CompanyID data.ID `json:\"companyId\" bson:\"companyId\"`",
 		"company_id:ref!":   "CompanyID data.ID `json:\"companyId\" bson:\"companyId\" validate:\"required\"`",
 		"watchers:[]ref":    "WatcherIDs []data.ID `json:\"watcherIds\" bson:\"watcherIds,omitempty\"`",
-		"tags:[]string!":    "Tags []string `json:\"tags\" bson:\"tags,omitempty\" validate:\"required\"`",
+		"tags:[]string!":    "Tags []string `json:\"tags\" bson:\"tags,omitempty\" validate:\"required,min=1\"`",
 		"lines:[]{sku}":     "Lines []OrderLine `json:\"lines\" bson:\"lines,omitempty\" validate:\"omitempty,dive\"`",
-		"lines:[]{sku}!":    "Lines []OrderLine `json:\"lines\" bson:\"lines,omitempty\" validate:\"required,dive\"`",
+		"lines:[]{sku}!":    "Lines []OrderLine `json:\"lines\" bson:\"lines,omitempty\" validate:\"required,min=1,dive\"`",
+		"extra:map!":        "Extra map[string]any `json:\"extra\" bson:\"extra,omitempty\" validate:\"required,min=1\"`",
 		"address:{street}?": "Address *OrderAddress `json:\"address\" bson:\"address,omitempty\"`",
 	} {
 		model, err := NewModel("order", "", []string{spec})

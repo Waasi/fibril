@@ -25,11 +25,11 @@ type InvoiceItem struct {
 	CompanyID   data.ID              `json:"companyId" bson:"companyId" validate:"required"`
 	ParentID    *data.ID             `json:"parentId" bson:"parentId,omitempty"`
 	Tags        []string             `json:"tags" bson:"tags,omitempty"`
-	Scores      []int                `json:"scores" bson:"scores,omitempty" validate:"required"`
+	Scores      []int                `json:"scores" bson:"scores,omitempty" validate:"required,min=1"`
 	WatcherIDs  []data.ID            `json:"watcherIds" bson:"watcherIds,omitempty"`
 	Address     InvoiceItemAddress   `json:"address" bson:"address"`
 	Billing     *InvoiceItemBilling  `json:"billing" bson:"billing,omitempty"`
-	Lines       []InvoiceItemLine    `json:"lines" bson:"lines,omitempty" validate:"required,dive"`
+	Lines       []InvoiceItemLine    `json:"lines" bson:"lines,omitempty" validate:"required,min=1,dive"`
 	Comments    []InvoiceItemComment `json:"comments" bson:"comments,omitempty" validate:"omitempty,dive"`
 }
 

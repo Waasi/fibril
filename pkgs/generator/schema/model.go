@@ -3,6 +3,8 @@ package schema
 import (
 	"fmt"
 	"strings"
+
+	"github.com/waasi/fibril/pkgs/utils/inflect"
 )
 
 func (model Model) Subdocuments() []Subdocument {
@@ -34,6 +36,9 @@ func (field Field) Tag() string {
 	var rules []string
 	if field.Required {
 		rules = append(rules, "required")
+		if field.List || field.Kind == Map {
+			rules = append(rules, "min=1")
+		}
 	}
 	if field.List && field.Group != nil {
 		if !field.Required {
@@ -56,12 +61,13 @@ func (field Field) Element() string {
 }
 
 func (model Model) checkNames() error {
-	taken := map[string]bool{model.Name: true, "Store": true}
+	taken := map[string]bool{inflect.Camel(model.Name): true, "store": true}
 	for _, group := range model.Subdocuments() {
-		if taken[group.Name] {
+		name := inflect.Camel(group.Name)
+		if taken[name] {
 			return fmt.Errorf("%w: two types would be called %s, rename a field", ErrInvalidModel, group.Name)
 		}
-		taken[group.Name] = true
+		taken[name] = true
 	}
 	return nil
 }

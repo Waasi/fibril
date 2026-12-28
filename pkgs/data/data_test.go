@@ -130,6 +130,19 @@ func TestValidationErrorsBecomeFieldErrors(t *testing.T) {
 	}
 }
 
+func TestEmptyRequiredListsAreMissing(t *testing.T) {
+	type basket struct {
+		Tags  []string       `json:"tags" validate:"required,min=1"`
+		Extra map[string]any `json:"extra" validate:"required,min=1"`
+		Pairs []string       `json:"pairs" validate:"omitempty,min=2"`
+	}
+	problems, _ := FieldErrorsOf(Validate(basket{Tags: []string{}, Extra: map[string]any{}, Pairs: []string{"a"}}))
+	want := FieldErrors{"tags": "Tags is required.", "extra": "Extra is required.", "pairs": "Pairs must be at least 2 items long."}
+	if !reflect.DeepEqual(problems, want) {
+		t.Errorf("got %v", problems)
+	}
+}
+
 func TestTimestampsSurviveStorage(t *testing.T) {
 	var record Record
 	created := time.Date(2026, 12, 28, 1, 2, 3, 456_789_123, time.FixedZone("AST", -4*60*60))
