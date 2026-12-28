@@ -1,0 +1,39 @@
+package forms
+
+import (
+	"reflect"
+
+	"github.com/waasi/fibril/pkgs/data"
+)
+
+type State struct {
+	values entries
+	errors data.FieldErrors
+}
+
+type Option struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
+
+type Problem struct {
+	Field   string
+	Message string
+}
+
+type field struct {
+	name  string
+	index []int
+}
+
+type entries struct {
+	texts  map[string][]string
+	counts map[string]int
+}
+
+type decoder struct {
+	values entries
+	errors data.FieldErrors
+}
+
+type scalarDecoder func(value reflect.Value, text string) error

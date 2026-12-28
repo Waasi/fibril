@@ -1,0 +1,18 @@
+package forms
+
+import (
+	"reflect"
+	"regexp"
+	"time"
+
+	"github.com/waasi/fibril/pkgs/data"
+)
+
+var (
+	recordType  = reflect.TypeFor[data.Record]()
+	decimalType = reflect.TypeFor[data.Decimal]()
+	timeType    = reflect.TypeFor[time.Time]()
+
+	listItem    = regexp.MustCompile(`^([^\[]*)\[(\d{1,9})\](.*)$`)
+	timeLayouts = []string{shortInputLayout, timeInputLayout, time.RFC3339Nano}
+)

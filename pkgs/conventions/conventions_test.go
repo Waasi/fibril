@@ -191,3 +191,75 @@ func TestHandlerNameSkipsClosures(t *testing.T) {
 		}
 	}
 }
+
+func TestRedirectsCarryANoticeOnce(t *testing.T) {
+	app := fiber.New(fiber.Config{ErrorHandler: ErrorHandler})
+	app.Post("/", func(ctx fiber.Ctx) error {
+		return Render(ctx.Status(fiber.StatusCreated), Redirect("/next", "Saved é."), JSON(greeting{"Ada"}))
+	})
+	app.Delete("/", func(ctx fiber.Ctx) error { return Render(ctx, NoContent()) })
+	app.Get("/next", func(ctx fiber.Ctx) error { return ctx.SendString("[" + Notice(ctx) + "]") })
+	send := func(method, path, accept, cookie string) *http.Response {
+		t.Helper()
+		request := httptest.NewRequest(method, path, nil)
+		request.Header.Set("Accept", accept)
+		request.Header.Set("Cookie", cookie)
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = response.Body.Close() })
+		return response
+	}
+	saved := send(http.MethodPost, "/", "text/html", "")
+	if saved.StatusCode != http.StatusSeeOther || saved.Header.Get("Location") != "/next" || len(saved.Cookies()) != 1 {
+		t.Fatalf("got %d %v", saved.StatusCode, saved.Header)
+	}
+	shown := send(http.MethodGet, "/next", "text/html", saved.Cookies()[0].Name+"="+saved.Cookies()[0].Value)
+	if body, _ := io.ReadAll(shown.Body); string(body) != "[Saved é.]" || len(shown.Cookies()) != 1 || shown.Cookies()[0].Value != "" {
+		t.Errorf("got %s %v", body, shown.Cookies())
+	}
+	if body, _ := io.ReadAll(send(http.MethodGet, "/next", "text/html", "").Body); string(body) != "[]" {
+		t.Errorf("without a notice: %s", body)
+	}
+	if created := send(http.MethodPost, "/", "application/json", ""); created.StatusCode != http.StatusCreated || len(created.Cookies()) != 0 {
+		t.Errorf("json: %d %v", created.StatusCode, created.Cookies())
+	}
+	if deleted := send(http.MethodDelete, "/", "application/json", ""); deleted.StatusCode != http.StatusNoContent {
+		t.Errorf("delete: %d", deleted.StatusCode)
+	}
+}
+
+func TestOnlyTheSameOriginMayChangeThings(t *testing.T) {
+	app := fiber.New(fiber.Config{ErrorHandler: ErrorHandler})
+	app.Use(SameOrigin())
+	app.All("/", func(ctx fiber.Ctx) error { return ctx.SendString("done") })
+	for _, test := range []struct {
+		method, origin, site string
+		status               int
+	}{
+		{"POST", "http://example.com", "same-origin", 200},
+		{"POST", "http://example.com", "", 200},
+		{"POST", "", "", 200},
+		{"GET", "https://evil.test", "cross-site", 200},
+		{"POST", "https://evil.test", "cross-site", 403},
+		{"POST", "https://evil.test", "", 403},
+		{"POST", "null", "", 403},
+		{"DELETE", "https://other.example.com", "same-site", 403},
+	} {
+		request := httptest.NewRequest(test.method, "http://example.com/", nil)
+		for name, value := range map[string]string{"Origin": test.origin, "Sec-Fetch-Site": test.site} {
+			if value != "" {
+				request.Header.Set(name, value)
+			}
+		}
+		response, err := app.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != test.status {
+			t.Errorf("%+v: got %d", test, response.StatusCode)
+		}
+	}
+}
