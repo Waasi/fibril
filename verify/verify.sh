@@ -338,7 +338,7 @@ mongo_pages() {
 	expect "$port" /invoices/new text/html 200 'enter the ID of another'
 	step "a form at the limit stays small, one over it is refused"
 	{ printf 'title='; for number in $(seq 0 999); do printf '&lines[%d].companyId=%s' "$number" "$company"; done; } >"$TMPDIR/full.txt"
-	submit "$port" /invoices 422 'Title is required.' --data-binary "@$TMPDIR/full.txt" --max-time 10 >"$TMPDIR/full.html"
+	submit "$port" /invoices 422 'Title is required.' --data-binary "@$TMPDIR/full.txt" --max-time 3 >"$TMPDIR/full.html"
 	printf '1000 rows render %s bytes, the server peaked at %s\n' "$(wc -c <"$TMPDIR/full.html")" "$(grep VmHWM "/proc/$server/status" 2>/dev/null || true)"
 	(($(wc -c <"$TMPDIR/full.html") < 100000000)) || fail "a form at the limit is too big"
 	printf '&lines[1000].qty=1' >>"$TMPDIR/full.txt"
@@ -397,6 +397,19 @@ mongo_api() {
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
 	drop_database
+
+	step "pages added to a project that started without them"
+	sed -i 's/"json"/"html", "json"/' fibril.json
+	local before
+	before=$(snapshot)
+	if fibril g resource note title:string! 2>"$TMPDIR/templ.txt"; then fail "pages were generated without templ"; fi
+	[[ $(snapshot) == "$before" ]] || fail "a refused command changed files"
+	grep '^  go get -tool' "$TMPDIR/templ.txt" | bash
+	if fibril g resource note title:string! 2>"$TMPDIR/templ.txt"; then fail "nothing says that the pages were not compiled"; fi
+	grep '^  //go:generate' "$TMPDIR/templ.txt" | sed 's/^  //' >>cmd/server/generate.go
+	make generate
+	make lint
+	go build ./...
 	step "mongo api passed"
 }
 

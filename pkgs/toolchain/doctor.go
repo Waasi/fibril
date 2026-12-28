@@ -69,7 +69,7 @@ func checkFiber(tools []string) Check {
 }
 
 func checkTempl(tools []string) Check {
-	if !slices.Contains(tools, templTool) {
+	if !slices.Contains(tools, TemplTool) {
 		return Check{Name: "templ", Detail: "not a tool in go.mod", Fix: templInstall}
 	}
 	return Check{Name: "templ", Detail: "tool in go.mod"}

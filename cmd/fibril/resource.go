@@ -21,6 +21,7 @@ import (
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/generator/schema"
 	"github.com/waasi/fibril/pkgs/models"
+	"github.com/waasi/fibril/pkgs/toolchain"
 )
 
 type resourceOptions struct {
@@ -86,6 +87,9 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if len(formats) == 0 {
 		return errors.New("resources answer in html and json: add one of them to the formats in fibril.json")
 	}
+	if slices.Contains(formats, models.HTML) && !slices.Contains(found.Tools, toolchain.TemplTool) {
+		return errors.New("html pages need templ, which this project doesn't have, so nothing was written: add this line to cmd/server/generate.go, below the other one\n  " + templDirective + "\nthen run\n  go get -tool " + toolchain.TemplTool)
+	}
 	model, err := schema.NewModel(name, options.collection, fields)
 	if err != nil {
 		return err
@@ -123,6 +127,9 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	for _, reference := range missing {
 		printLine(command, fmt.Sprintf("\nThere is no %s model yet, so %s asks for an ID. For a select, generate %s, then run this again with --force.",
 			reference.Target, reference.Path, reference.Target))
+	}
+	if crud.HTML() && !options.DryRun && !isFile(found.Root, "views", crud.Package(), "html_templ.go") {
+		return errors.New("the pages were written but not compiled: add this line to cmd/server/generate.go, below the other one\n  " + templDirective + "\nthen run make generate")
 	}
 	if !options.DryRun {
 		printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open "+crud.Path())
@@ -185,6 +192,13 @@ func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud
 			return nil, fmt.Errorf("there is no %s model to keep: leave out --skip-model to generate it", model.Name)
 		}
 	}
+	if crud.HTML() && !isFolder(found.Root, "views", "components") {
+		components, err := scaffold.Project{Name: filepath.Base(found.Root)}.ComponentFiles()
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, components...)
+	}
 	if options.Force {
 		return files, nil
 	}
@@ -214,6 +228,11 @@ func checkWholeResource(root string, model schema.Model, crud scaffold.Crud) err
 		return fmt.Errorf("%s has a handler but no model, so it isn't a resource: use fibril d handler %s", model.Name, crud.Resource.Name())
 	}
 	return nil
+}
+
+func isFile(root string, elements ...string) bool {
+	info, err := os.Stat(filepath.Join(append([]string{root}, elements...)...))
+	return err == nil && !info.IsDir()
 }
 
 func isFolder(root string, elements ...string) bool {

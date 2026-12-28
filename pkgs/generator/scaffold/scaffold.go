@@ -35,8 +35,12 @@ func (project Project) Files() ([]models.File, error) {
 	if err != nil || !values.HTML() {
 		return files, err
 	}
-	components, err := render("templates/components", values)
+	components, err := project.ComponentFiles()
 	return append(files, components...), err
+}
+
+func (project Project) ComponentFiles() ([]models.File, error) {
+	return render("templates/components", project)
 }
 
 func (model Model) Files() ([]models.File, error) {

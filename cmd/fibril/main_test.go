@@ -206,6 +206,32 @@ func TestForceRefusesToDeleteEditedFiles(t *testing.T) {
 	}
 }
 
+func TestResourcesWithPagesNeedTemplAndTheComponents(t *testing.T) {
+	root := seedDatabaseProject(t)
+	writeSeed(t, root, "fibril.json", `{"formats": ["html", "json"], "db": "mongo"}`)
+	_, err := execute(t, "", "g", "resource", "order", "title")
+	if err == nil || !strings.Contains(err.Error(), "go get -tool github.com/a-h/templ/cmd/templ") || !strings.Contains(err.Error(), templDirective) {
+		t.Errorf("got %v", err)
+	}
+	if isFolder(root, "pkgs", "models", "orders") || isFolder(root, "views") {
+		t.Error("files were written")
+	}
+	module, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeSeed(t, root, "go.mod", string(module)+"\ntool github.com/a-h/templ/cmd/templ\n")
+	output, err := execute(t, "", "g", "resource", "order", "title", "--dry-run")
+	if err != nil || !strings.Contains(output, "create  views/components/layout.templ\n") {
+		t.Errorf("the components are missing: %v\n%s", err, output)
+	}
+	writeSeed(t, root, "views/components/layout.templ", "package components\n")
+	output, err = execute(t, "", "g", "resource", "order", "title", "--dry-run")
+	if err != nil || strings.Contains(output, "views/components") {
+		t.Errorf("the components were written again: %v\n%s", err, output)
+	}
+}
+
 func TestComponentsCannotBeDestroyedInProjectsWithModels(t *testing.T) {
 	root := seedDatabaseProject(t)
 	writeSeed(t, root, "views/components/layout.templ", "package components\n")
