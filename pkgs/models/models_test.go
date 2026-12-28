@@ -49,8 +49,17 @@ func TestModelResourcesUseNaturalPlurals(t *testing.T) {
 	}
 }
 
+func TestComponentsAreReservedOnlyInProjectsWithModels(t *testing.T) {
+	if _, err := ParseResource("components"); err != nil {
+		t.Errorf("without models: %v", err)
+	}
+	if _, err := ParseModelResource("components"); !errors.Is(err, ErrInvalidName) {
+		t.Errorf("with models: %v", err)
+	}
+}
+
 func TestInvalidResources(t *testing.T) {
-	for _, name := range []string{"", "9lives", "../user", "a b", "type", "string", "types", "handlers", "components", "new", "go_to", "user_"} {
+	for _, name := range []string{"", "9lives", "../user", "a b", "type", "string", "types", "handlers", "new", "go_to", "user_"} {
 		if _, err := ParseResource(name); !errors.Is(err, ErrInvalidName) {
 			t.Errorf("%q: got %v", name, err)
 		}

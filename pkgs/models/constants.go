@@ -9,4 +9,6 @@ const (
 	Mongo      Database = "mongo"
 
 	versionLayout = "20060102150405"
+
+	sharedViews = "components"
 )

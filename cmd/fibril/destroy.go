@@ -14,7 +14,6 @@ import (
 	"github.com/waasi/fibril/pkgs/generator/lockfile"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/resource"
-	"github.com/waasi/fibril/pkgs/models"
 )
 
 func newDestroyCommand(options *engine.Options) *cobra.Command {
@@ -35,7 +34,7 @@ func destroyHandler(command *cobra.Command, name string, options engine.Options)
 	if err != nil {
 		return err
 	}
-	parsed, err := models.ParseResource(name)
+	parsed, err := found.ParseResource(name)
 	if err != nil {
 		return err
 	}

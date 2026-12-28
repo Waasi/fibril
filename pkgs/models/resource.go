@@ -25,6 +25,9 @@ func ParseModelResource(name string) (Resource, error) {
 	if err != nil {
 		return Resource{}, err
 	}
+	if resource.Package() == sharedViews {
+		return Resource{}, fmt.Errorf("%w: resource %q is reserved, views/%s holds the shared components", ErrInvalidName, name, sharedViews)
+	}
 	resource.collection = inflect.Plural(resource.name)
 	return resource, nil
 }
