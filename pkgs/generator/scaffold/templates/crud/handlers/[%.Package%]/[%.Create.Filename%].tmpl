@@ -23,8 +23,8 @@ func [%.Create.Function%](deps types.Deps) fiber.Handler {
 			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
 		}
 		created, err := deps.Models.[%.Model.Plural%]().Create(ctx.Context(), document)
-		if problems, ok := data.FieldErrorsOf(err); ok {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(problems))
+		if invalid, ok := data.FieldErrorsOf(err); ok {
+			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(invalid))
 		}
 		if err != nil {
 			return err

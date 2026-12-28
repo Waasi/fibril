@@ -21,5 +21,5 @@ var recordNames = map[string]bool{
 }
 
 var reservedPackages = map[string]bool{
-	"components": true, "context": true, "conventions": true, "data": true, "errors": true, "forms": true, "models": true, "mongo": true, "strings": true, "types": true, "views": true,
+	"components": true, "context": true, "conventions": true, "data": true, "deps": true, "errors": true, "forms": true, "models": true, "mongo": true, "strings": true, "types": true, "views": true,
 }

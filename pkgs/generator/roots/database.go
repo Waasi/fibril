@@ -1,6 +1,7 @@
 package roots
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
@@ -112,6 +113,31 @@ func ParseModel(folder, name string, content []byte) (Model, error) {
 	}
 	label, key := declared.label()
 	return Model{Package: folder, Type: name, Label: label, LabelKey: key}, nil
+}
+
+func ModelUsers(root, module, model string, removed []string) ([]string, error) {
+	var users []string
+	base := os.DirFS(root)
+	wanted := []byte(strconv.Quote(module + "/pkgs/models/" + model))
+	err := fs.WalkDir(base, ".", func(name string, entry fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case slices.Contains(removed, name) || slices.Contains(generatedLists, name) || name != "." && strings.HasPrefix(entry.Name(), "."):
+			if entry.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		case entry.IsDir() || strings.HasSuffix(name, "_templ.go") || path.Ext(name) != ".go" && path.Ext(name) != ".templ":
+			return nil
+		}
+		content, err := fs.ReadFile(base, name)
+		if err == nil && bytes.Contains(content, wanted) {
+			users = append(users, name)
+		}
+		return err
+	})
+	return users, err
 }
 
 func declaredTypes(folder string) (map[string]declaration, error) {

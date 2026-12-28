@@ -66,7 +66,11 @@ func newDestroyResourceCommand(options *engine.Options) *cobra.Command {
 			if err := checkWholeResource(found.Root, model, crud); err != nil {
 				return err
 			}
-			return destroyFiles(command, found.Root, model.Name, append(resource.Paths(crud.Resource), modelPaths(model)...), *options)
+			paths := append(resource.Paths(crud.Resource), modelPaths(model)...)
+			if err := warnAboutUsers(command, found, model, paths); err != nil {
+				return err
+			}
+			return destroyFiles(command, found.Root, model.Name, paths, *options)
 		},
 	}
 }

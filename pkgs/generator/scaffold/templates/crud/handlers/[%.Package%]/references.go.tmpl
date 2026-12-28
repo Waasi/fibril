@@ -12,22 +12,22 @@ import (
 	views "[%.Module%]/views/[%.Package%]"
 )
 
-func findOptions(ctx context.Context, deps types.Deps, document [%.Document%]) (options views.Options, err error) {
+func findOptions(ctx context.Context, deps types.Deps, document [%.Document%]) (found views.Options, err error) {
 [%- range .References%]
-	if options.[%.Plural%], err = forms.Options(ctx, deps.Models.[%.Plural%](), "[%.LabelKey%]", [%.Function%], forms.References([][%$.Document%]{document}[%range .Paths%], "[%.%]"[%end%])); err != nil {
-		return options, err
+	if found.[%.Plural%], err = forms.Options(ctx, deps.Models.[%.Plural%](), "[%.LabelKey%]", [%.Function%], forms.References([][%$.Document%]{document}[%range .Paths%], "[%.%]"[%end%])); err != nil {
+		return found, err
 	}
 [%- end%]
-	return options, nil
+	return found, nil
 }
 
-func findNames(ctx context.Context, deps types.Deps, documents ...[%.Document%]) (names views.Names, err error) {
+func findNames(ctx context.Context, deps types.Deps, documents ...[%.Document%]) (found views.Names, err error) {
 [%- range .References%]
-	if names.[%.Plural%], err = forms.Names(ctx, deps.Models.[%.Plural%](), [%.Function%], forms.References(documents[%range .Paths%], "[%.%]"[%end%])); err != nil {
-		return names, err
+	if found.[%.Plural%], err = forms.Names(ctx, deps.Models.[%.Plural%](), [%.Function%], forms.References(documents[%range .Paths%], "[%.%]"[%end%])); err != nil {
+		return found, err
 	}
 [%- end%]
-	return names, nil
+	return found, nil
 }
 [%- range .References%]
 

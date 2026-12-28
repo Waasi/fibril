@@ -29,8 +29,8 @@ func updateOrderLine(deps types.Deps) fiber.Handler {
 			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state)
 		}
 		updated, err := deps.Models.OrderLines().UpdateByID(ctx.Context(), current.ID, document)
-		if problems, ok := data.FieldErrorsOf(err); ok {
-			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(problems))
+		if invalid, ok := data.FieldErrorsOf(err); ok {
+			return renderForm(ctx.Status(fiber.StatusUnprocessableEntity), deps, document, state.WithErrors(invalid))
 		}
 		if errors.Is(err, data.ErrNotFound) {
 			return renderMissing(ctx)

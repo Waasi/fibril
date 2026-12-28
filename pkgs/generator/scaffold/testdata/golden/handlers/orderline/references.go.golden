@@ -11,24 +11,24 @@ import (
 	"github.com/waasi/fibril/pkgs/data/forms"
 )
 
-func findOptions(ctx context.Context, deps types.Deps, document orderlines.OrderLine) (options views.Options, err error) {
-	if options.Companies, err = forms.Options(ctx, deps.Models.Companies(), "name", companyLabel, forms.References([]orderlines.OrderLine{document}, "companyId", "parts.companyId")); err != nil {
-		return options, err
+func findOptions(ctx context.Context, deps types.Deps, document orderlines.OrderLine) (found views.Options, err error) {
+	if found.Companies, err = forms.Options(ctx, deps.Models.Companies(), "name", companyLabel, forms.References([]orderlines.OrderLine{document}, "companyId", "parts.companyId")); err != nil {
+		return found, err
 	}
-	if options.Watchers, err = forms.Options(ctx, deps.Models.Watchers(), "id", watcherLabel, forms.References([]orderlines.OrderLine{document}, "watcherIds")); err != nil {
-		return options, err
+	if found.Watchers, err = forms.Options(ctx, deps.Models.Watchers(), "id", watcherLabel, forms.References([]orderlines.OrderLine{document}, "watcherIds")); err != nil {
+		return found, err
 	}
-	return options, nil
+	return found, nil
 }
 
-func findNames(ctx context.Context, deps types.Deps, documents ...orderlines.OrderLine) (names views.Names, err error) {
-	if names.Companies, err = forms.Names(ctx, deps.Models.Companies(), companyLabel, forms.References(documents, "companyId", "parts.companyId")); err != nil {
-		return names, err
+func findNames(ctx context.Context, deps types.Deps, documents ...orderlines.OrderLine) (found views.Names, err error) {
+	if found.Companies, err = forms.Names(ctx, deps.Models.Companies(), companyLabel, forms.References(documents, "companyId", "parts.companyId")); err != nil {
+		return found, err
 	}
-	if names.Watchers, err = forms.Names(ctx, deps.Models.Watchers(), watcherLabel, forms.References(documents, "watcherIds")); err != nil {
-		return names, err
+	if found.Watchers, err = forms.Names(ctx, deps.Models.Watchers(), watcherLabel, forms.References(documents, "watcherIds")); err != nil {
+		return found, err
 	}
-	return names, nil
+	return found, nil
 }
 
 func companyLabel(document companies.Company) string {

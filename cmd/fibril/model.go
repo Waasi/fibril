@@ -3,6 +3,7 @@ package main
 import (
 	"path"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -50,7 +51,11 @@ func newDestroyModelCommand(options *engine.Options) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return destroyFiles(command, found.Root, model.Name, modelPaths(model), *options)
+			paths := modelPaths(model)
+			if err := warnAboutUsers(command, found, model, paths); err != nil {
+				return err
+			}
+			return destroyFiles(command, found.Root, model.Name, paths, *options)
 		},
 	}
 }
@@ -79,6 +84,15 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 	if len(report.Skipped) > 0 {
 		printLine(command, "\nThe model already exists. Edit it, or pass --force to replace it.")
 	}
+	return nil
+}
+
+func warnAboutUsers(command *cobra.Command, found project.Project, model schema.Model, removed []string) error {
+	users, err := roots.ModelUsers(found.Root, found.Module, model.Package, removed)
+	if err != nil || len(users) == 0 {
+		return err
+	}
+	printLine(command, "Warning: these files use the "+model.Name+" model and will stop compiling:\n  "+strings.Join(users, "\n  ")+"\n")
 	return nil
 }
 

@@ -147,6 +147,22 @@ func TestDestroyResourceRefusesHalfAResource(t *testing.T) {
 	}
 }
 
+func TestDestroyModelNamesTheFilesThatUseIt(t *testing.T) {
+	root := seedDatabaseProject(t)
+	writeSeed(t, root, "pkgs/models/guests/types.go", "package guests\n")
+	writeSeed(t, root, "pkgs/mongo/guests.go", "package mongo\n\nimport \"demo/pkgs/models/guests\"\n")
+	writeSeed(t, root, "types/models.go", "package types\n\nimport \"demo/pkgs/models/guests\"\n")
+	output, err := execute(t, "", "d", "model", "guest", "--dry-run")
+	if err != nil || strings.Contains(output, "stop compiling") {
+		t.Errorf("unused: %v\n%s", err, output)
+	}
+	writeSeed(t, root, "handlers/visit/references.go", "package visit\n\nimport \"demo/pkgs/models/guests\"\n")
+	output, err = execute(t, "", "d", "model", "guest", "--dry-run")
+	if err != nil || !strings.Contains(output, "stop compiling:\n  handlers/visit/references.go\n") {
+		t.Errorf("used: %v\n%s", err, output)
+	}
+}
+
 func TestResourcesCanReferToThemselves(t *testing.T) {
 	seedDatabaseProject(t)
 	for field, isMissing := range map[string]bool{"category:ref?": false, "owner:ref?": true} {

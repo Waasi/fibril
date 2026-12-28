@@ -179,6 +179,7 @@ submit() {
 	printf 'POST %s\n%s\n' "$path" "$answer"
 	[[ $(tail -n 1 <<<"$answer") == "$status "* ]] || fail "POST $path did not answer $status"
 	[[ $answer == *"$text"* ]] || fail "POST $path does not contain $text"
+	response=$answer
 	location=$(tail -n 1 <<<"$answer")
 	location=${location#* }
 	location=${location#http://127.0.0.1:$port}
@@ -226,6 +227,9 @@ mongo_pages() {
 	fibril db:status | tee "$TMPDIR/status.txt"
 	grep -q '^applied .* add_currency' "$TMPDIR/status.txt" && grep -q '^pending .* backfill' "$TMPDIR/status.txt" || fail "wrong status after a failure"
 	sed -i 's/context.Canceled/nil/' "$migration"
+	fibril db:migrate --dry-run | tee "$TMPDIR/status.txt"
+	grep -q '1 would be migrated' "$TMPDIR/status.txt" || fail "--dry-run did not list the migration"
+	fibril db:status | grep '^pending .* backfill' || fail "--dry-run migrated"
 	fibril db:migrate | tee "$TMPDIR/status.txt"
 	grep -q '^1 migrated' "$TMPDIR/status.txt" || fail "the failed migration was not retried"
 	if fibril db:rollback; then fail "a migration without Down was rolled back"; fi
@@ -241,9 +245,14 @@ mongo_pages() {
 	if fibril g resource ticket title; then fail "a resource was mixed with a handler"; fi
 	if fibril d resource guests --force; then fail "a model was destroyed as a resource"; fi
 	[[ $(snapshot) == "$mixed" ]] || fail "a refused command changed files"
+	fibril d model guest --dry-run | tee "$TMPDIR/users.txt"
+	grep -q "stop compiling" "$TMPDIR/users.txt" && fail "a model nobody uses has a warning"
 	fibril g resource visit guest:ref --force
+	fibril d model guest --dry-run | grep "handlers/visit/references.go" || fail "no warning about the resource that uses a model"
+	fibril g resource option name:string! guest:ref
 	make lint
 	fibril d resource visits --force
+	fibril d resource option --force
 	fibril d model guest --force
 	fibril d handler ticket --force
 
@@ -282,6 +291,9 @@ mongo_pages() {
 	submit "$port" "$invoice/delete" 303 /invoices -X POST
 	expect "$port" "$invoice" text/html 404 'Invoice not found'
 	expect "$port" "$invoice" application/json 404 'Invoice not found'
+
+	step "crafted names and wrong types"
+	submit "$port" /invoices 422 'Title is required.' -d 'lines[9999999999].qty=1' -d 'lines[+999999999].qty=1' -d title= --max-time 5
 
 	step "pages of 30 records"
 	for number in $(seq 30); do
@@ -334,6 +346,8 @@ mongo_api() {
 	wait_for "$port" /health '"ok"'
 	local json=(-H 'Accept: application/json' -H 'Content-Type: application/json')
 	submit "$port" /orders 422 '"title":"Title is required."' "${json[@]}" -d '{"lines":[{"qty":1}]}'
+	submit "$port" /orders 422 '"lines":"Lines has the wrong type."' "${json[@]}" -d '{"title":"One","lines":"none"}'
+	[[ $response != *'Title is required'* ]] || fail "a field that was sent is reported as missing"
 	submit "$port" /orders 201 '"title":"One"' "${json[@]}" -d '{"title":"One","lines":[{"qty":1}]}'
 	answer=$(curl -sS "http://127.0.0.1:$port/orders" "${json[@]}" | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
 	submit "$port" "/orders/$answer" 200 '"qty":1' "${json[@]}" -X PUT -d '{"title":"Two"}'

@@ -3,6 +3,9 @@ package scaffold
 import (
 	"errors"
 	"flag"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,6 +92,61 @@ func TestResourcesWithoutHTMLHaveNoPages(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestGeneratedVariablesNeverHideAModelPackage(t *testing.T) {
+	hidden := map[string]bool{}
+	for _, file := range crudFor(t, models.HTML, models.JSON) {
+		if !strings.HasSuffix(file.Path, ".go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file.Path, file.Content, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, declared := range parsed.Decls {
+			function, ok := declared.(*ast.FuncDecl)
+			if !ok || !strings.Contains(source(file, function.Body), "orderlines.") {
+				continue
+			}
+			for _, name := range declaredIn(function) {
+				hidden[name] = true
+			}
+		}
+	}
+	for name := range hidden {
+		model, err := schema.NewModel(name, "", nil)
+		if err == nil && model.Package == name {
+			t.Errorf("a model in package %s is hidden by a variable: rename the variable or reserve the name", name)
+		}
+	}
+	if !hidden["deps"] {
+		t.Errorf("found no variables: %v", hidden)
+	}
+}
+
+func source(file models.File, node ast.Node) string {
+	return string(file.Content[node.Pos()-1 : node.End()-1])
+}
+
+func declaredIn(function *ast.FuncDecl) []string {
+	var names []string
+	ast.Inspect(function, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.Field:
+			for _, name := range node.Names {
+				names = append(names, name.Name)
+			}
+		case *ast.AssignStmt:
+			for _, target := range node.Lhs {
+				if name, ok := target.(*ast.Ident); ok && node.Tok == token.DEFINE {
+					names = append(names, name.Name)
+				}
+			}
+		}
+		return true
+	})
+	return names
 }
 
 func TestReservedResourcesAreRejected(t *testing.T) {

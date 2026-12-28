@@ -22,7 +22,7 @@ func TestModelNames(t *testing.T) {
 	if model, err := NewModel("invoice", "bills", nil); err != nil || model.Collection != "bills" {
 		t.Errorf("got %+v, %v", model, err)
 	}
-	for _, name := range []string{"", "9lives", "a/b", "model", "type", "error", "data", "form", "view", "component", "convention", "é"} {
+	for _, name := range []string{"", "9lives", "a/b", "model", "type", "error", "data", "dep", "form", "view", "component", "convention", "é"} {
 		if _, err := NewModel(name, "", nil); !errors.Is(err, ErrInvalidModel) {
 			t.Errorf("%q: got %v", name, err)
 		}
