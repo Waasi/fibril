@@ -17,13 +17,13 @@ import (
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 [%- end%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
-	"[%.Module%]/routers"
+	[%.RoutersImport%]
 	"[%.Module%]/types/typestest"
 )
 [%- if .HTML%]
 
 func Test[%.Create.Field%](t *testing.T) {
-	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
 	created := app.SubmitForm("[%.Path%]", forms.Fill([%.Model.Package%]test.New()).Form()).Expect(303)
 	app.Follow(created).Expect(200).Shows("[%.Title%] created.", [%.ShownTexts%])
 	app.Follow(created).Expect(200).Hides("[%.Title%] created.")
@@ -33,7 +33,7 @@ func Test[%.Create.Field%](t *testing.T) {
 
 func Test[%.Create.Field%]AsJSON(t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	var created [%.Document%]
 	app.SendJSON("POST", "[%.Path%]", [%.Model.Package%]test.New()).Expect(201).Decode(&created)
 	saved, err := deps.Models.[%.Model.Plural%]().FindByID(t.Context(), created.ID)
@@ -49,13 +49,13 @@ func Test[%.Create.Field%]AsJSON(t *testing.T) {
 
 func Test[%.Create.Field%]RefusesWhatItCannotSave(t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 [%- if .HTML%]
 	form := forms.Fill([%.Model.Package%]test.New()).Form()
 	app.From("https://elsewhere.example").SubmitForm("[%.Path%]", form).Expect(403)
 [%- if $required%]
 	form.Set("[%$required.Name%]", "")
-	app.SubmitForm("[%.Path%]", form).Expect(422).Shows("[%$required.Label%] is required").Keeps(form)
+	app.SubmitForm("[%.Path%]", form).Expect(422).Shows("[%$required.Label%] is required")[%if not .IsPartial%].Keeps(form)[%end%]
 [%- end%]
 [%- else%]
 	app.From("https://elsewhere.example").SendJSON("POST", "[%.Path%]", [%.Model.Package%]test.New()).Expect(403)

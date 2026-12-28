@@ -111,6 +111,16 @@ lifecycle() {
 		rm handlers/home/get_home_test.go handlers/health/get_health_test.go
 		write_missing_tests 2
 		make verify
+		step "actions with their own names and files get tests that fit"
+		fibril g handler report export_csv login raw --formats json
+		mv handlers/report/login.go handlers/report/session.go
+		sed -i 's/ExportCsv/ExportCSV/g; s/exportCsv/exportCSV/g' handlers/report/*.go routers/report/*.go views/report/*.go
+		sed -i 's|/reports/:id/raw|/raw|' routers/report/routes.go
+		perl -0pi -e 's/\t\tdata := .*?\n\t\t\)\n/\t\treturn ctx.SendString("raw")\n/s; s/\t"[^"]*(conventions|views[^"]*)"\n//g; s/\tviews "[^"]*"\n//' handlers/report/raw.go
+		rm handlers/report/*_test.go
+		write_missing_tests 1
+		[[ ! -e handlers/report/login.go ]] || fail "a handler in another file was generated again"
+		make verify
 	)
 
 	step "routes answer in every format"
@@ -237,7 +247,7 @@ drop_database() {
 }
 
 mongo_pages() {
-	local port=$1 server before migration
+	local port=$1 server before migration mixed
 	create_with_mongo shop html,json
 	before=$(snapshot)
 
@@ -266,12 +276,21 @@ mongo_pages() {
 	grep -q '^1 migrated' "$TMPDIR/status.txt" || fail "the failed migration was not retried"
 	if fibril db:rollback; then fail "a migration without Down was rolled back"; fi
 
+	step "a model that is kept gets no tests for other fields"
+	fibril g model kept name:string! --skip-tests
+	mixed=$(snapshot)
+	fibril g model kept name:string! total:int | tee "$TMPDIR/kept.txt"
+	grep -q 'exists with other fields' "$TMPDIR/kept.txt" || fail "nothing says that the model was kept"
+	[[ $(snapshot) == "$mixed" ]] || fail "a kept model got tests"
+	fibril g model kept name:string!
+	go vet ./... && go test ./pkgs/models/...
+	fibril d model kept --force
+
 	step "resources that would mix with other files are refused"
 	fibril g resource visit guest:ref
 	fibril g resource visit guest:ref | grep '^0 created' || fail "the same resource twice changed files"
 	fibril g model guest name:string!
 	fibril g handler ticket list_tickets
-	local mixed
 	mixed=$(snapshot)
 	if fibril g resource visit guest:ref; then fail "a select was added to half a resource"; fi
 	if fibril g resource ticket title; then fail "a resource was mixed with a handler"; fi
@@ -283,7 +302,12 @@ mongo_pages() {
 	fibril d model guest --dry-run | grep "handlers/visit/references.go" || fail "no warning about the resource that uses a model"
 	fibril g resource option name:string! guest:ref
 	fibril g resource api_url name:string! guest:ref
+	fibril g resource router name:string!
+	fibril g resource slice name:string!
 	make lint
+	go test ./handlers/... ./views/... ./pkgs/models/...
+	fibril d resource router --force
+	fibril d resource slice --force
 	step "--force leaves nothing stale behind"
 	fibril g resource visit name:string! --force | tee "$TMPDIR/force.txt"
 	grep -q 'delete  handlers/visit/references.go' "$TMPDIR/force.txt" || fail "a stale file was kept"

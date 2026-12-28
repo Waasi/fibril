@@ -120,6 +120,25 @@ func (action Action) HasID() bool {
 	return action.Route.HasID()
 }
 
+func (action Action) Field() string {
+	return cmp.Or(action.Spelling, action.Action.Field())
+}
+
+func (action Action) Function() string {
+	return cmp.Or(action.Builder, action.Action.Function())
+}
+
+func (action Action) View() string {
+	if view := action.Action.View(); view != action.Action.Field() {
+		return view
+	}
+	return action.Field()
+}
+
+func (action Action) IsUnknown() bool {
+	return action.NeedsTest || !action.Route.HasExample()
+}
+
 func (action Action) ExpectedStatus(success int) int {
 	return cmp.Or(action.Status, success)
 }

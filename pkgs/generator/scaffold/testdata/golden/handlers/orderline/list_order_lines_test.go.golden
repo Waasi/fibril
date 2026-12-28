@@ -1,7 +1,6 @@
 package orderline_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
@@ -18,7 +17,9 @@ func TestListOrderLines(t *testing.T) {
 	deps := typestest.NewDeps()
 	app := conventionstest.New(t, routers.NewApp(deps))
 	app.Get("/order_lines", conventionstest.HTML).Expect(200).Shows("No order lines yet")
-	datatest.Seed(t, deps.Models.OrderLines(), slices.Repeat([]orderlines.OrderLine{orderlinestest.New()}, data.DefaultPageSize+1)...)
+	for range data.DefaultPageSize + 1 {
+		datatest.Seed(t, deps.Models.OrderLines(), orderlinestest.New())
+	}
 	app.Get("/order_lines", conventionstest.HTML).Expect(200).Shows("Order lines", "Sample title", "1 to 25 of 26")
 	app.Get("/order_lines?page=2", conventionstest.HTML).Expect(200).Shows("26 to 26 of 26")
 	var page data.Page[orderlines.OrderLine]

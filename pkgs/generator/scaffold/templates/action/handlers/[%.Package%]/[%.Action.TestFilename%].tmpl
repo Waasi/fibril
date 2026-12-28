@@ -1,4 +1,12 @@
 package [%.Package%]_test
+[%- if .Action.IsUnknown%]
+
+import "testing"
+
+func Test[%.Action.Field%](t *testing.T) {
+	t.Skip("write a test for [%.Action.Field%] with conventionstest")
+}
+[%- else%]
 
 import (
 	"testing"
@@ -22,3 +30,4 @@ func Test[%.Action.Field%](t *testing.T) {
 	app.Send("[%.Action.Route.Method%]", "[%.Action.Route.Example%]", "").Expect([%.Action.ExpectedStatus 204%])
 [%- end%]
 }
+[%- end%]

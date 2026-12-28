@@ -112,6 +112,12 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err != nil {
 		return err
 	}
+	if options.skipModel {
+		if crud.IsPartial, err = hasOtherFields(found, model); err != nil {
+			return err
+		}
+	}
+	isUntested := crud.IsPartial && !hasSample(found, model)
 	files, err := resourceFiles(found, model, crud, options)
 	if err != nil {
 		return err
@@ -132,6 +138,9 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	printReport(command, report, options.DryRun)
 	if err := printForceWarnings(command, found, model, crud, report, leftovers.Kept); err != nil {
 		return err
+	}
+	if isUntested && !options.skipTests {
+		printLine(command, "\nThe "+model.Name+" model has other fields than these pages and no sample record, so they got no tests. make lint prints the command that writes starting ones.")
 	}
 	if err := printAppHint(command, found, report); err != nil {
 		return err
@@ -208,7 +217,11 @@ func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud
 		if _, err := os.Stat(filepath.Join(found.Root, "pkgs", "models", model.Package)); err != nil {
 			return nil, fmt.Errorf("there is no %s model to keep: leave out --skip-model to generate it", model.Name)
 		}
-		if !isFolder(found.Root, "pkgs", "models", model.Package, model.Package+"test") {
+		switch {
+		case hasSample(found, model):
+		case crud.IsPartial:
+			files = scaffold.WithoutTests(pages)
+		default:
 			if modelFiles, err = described.SampleFiles(); err != nil {
 				return nil, err
 			}
@@ -242,6 +255,10 @@ func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud
 		return nil, fmt.Errorf("%s exists and is different, so nothing was written: pass --force to replace every file of the resource", file.Path)
 	}
 	return files, nil
+}
+
+func hasSample(found project.Project, model schema.Model) bool {
+	return isFolder(found.Root, "pkgs", "models", model.Package, model.Package+"test")
 }
 
 func checkWholeResource(root string, model schema.Model, crud scaffold.Crud) error {

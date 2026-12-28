@@ -58,6 +58,21 @@ func (crud Crud) Path() string {
 	return "/" + crud.Resource.Collection()
 }
 
+func (crud Crud) Routers() string {
+	if crud.Model.Package == "routers" {
+		return "approuters"
+	}
+	return "routers"
+}
+
+func (crud Crud) RoutersImport() string {
+	path := fmt.Sprintf("%q", crud.Module+"/routers")
+	if crud.Routers() == "routers" {
+		return path
+	}
+	return crud.Routers() + " " + path
+}
+
 func (crud Crud) Document() string {
 	return crud.Model.Package + "." + crud.Model.Name
 }

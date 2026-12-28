@@ -5,19 +5,21 @@ import (
 
 	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
 	"github.com/waasi/fibril/pkgs/data/datatest"
+[%- if not .IsPartial%]
 	"github.com/waasi/fibril/pkgs/data/forms"
+[%- end%]
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
-	"[%.Module%]/routers"
+	[%.RoutersImport%]
 	"[%.Module%]/types/typestest"
 )
 
 func Test[%.Edit.Field%](t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String() + "/edit"
-	app.Get(path, conventionstest.HTML).Expect(200).Shows("Save [%.Item%]").Keeps(forms.Fill(saved).Form())
+	app.Get(path, conventionstest.HTML).Expect(200).Shows("Save [%.Item%]")[%if not .IsPartial%].Keeps(forms.Fill(saved).Form())[%end%]
 [%- if .JSON%]
 	app.Get(path, conventionstest.JSON).Expect(200).Shows(saved.ID.String())
 [%- end%]

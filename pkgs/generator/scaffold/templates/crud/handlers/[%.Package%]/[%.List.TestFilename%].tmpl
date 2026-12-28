@@ -1,7 +1,6 @@
 package [%.Package%]_test
 
 import (
-	"slices"
 	"testing"
 
 	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
@@ -10,17 +9,19 @@ import (
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
-	"[%.Module%]/routers"
+	[%.RoutersImport%]
 	"[%.Module%]/types/typestest"
 )
 
 func Test[%.List.Field%](t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 [%- if .HTML%]
 	app.Get("[%.Path%]", conventionstest.HTML).Expect(200).Shows("No [%.PluralItem%] yet")
 [%- end%]
-	datatest.Seed(t, deps.Models.[%.Model.Plural%](), slices.Repeat([][%.Document%]{[%.Model.Package%]test.New()}, data.DefaultPageSize+1)...)
+	for range data.DefaultPageSize + 1 {
+		datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())
+	}
 [%- if .HTML%]
 	app.Get("[%.Path%]", conventionstest.HTML).Expect(200).Shows([%.ListedTexts%], "1 to 25 of 26")
 	app.Get("[%.Path%]?page=2", conventionstest.HTML).Expect(200).Shows("26 to 26 of 26")

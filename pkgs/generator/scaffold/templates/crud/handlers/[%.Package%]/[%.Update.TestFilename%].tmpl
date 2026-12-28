@@ -15,14 +15,14 @@ import (
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 [%- end%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
-	"[%.Module%]/routers"
+	[%.RoutersImport%]
 	"[%.Module%]/types/typestest"
 )
 [%- if .HTML%]
 
 func Test[%.Update.Field%](t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
 	form := forms.Fill(saved).Form()
@@ -33,7 +33,7 @@ func Test[%.Update.Field%](t *testing.T) {
 	app.SubmitForm("[%.Path%]/65a0000000000000000000ff", form).Expect(404)
 [%- if $required%]
 	form.Set("[%$required.Name%]", "")
-	app.SubmitForm(path, form).Expect(422).Shows("[%$required.Label%] is required").Keeps(form)
+	app.SubmitForm(path, form).Expect(422).Shows("[%$required.Label%] is required")[%if not .IsPartial%].Keeps(form)[%end%]
 [%- end%]
 }
 [%- end%]
@@ -41,7 +41,7 @@ func Test[%.Update.Field%](t *testing.T) {
 
 func Test[%.Update.Field%]AsJSON(t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
 	var updated [%.Document%]

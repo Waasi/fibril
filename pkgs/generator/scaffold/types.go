@@ -34,9 +34,12 @@ type Resource struct {
 
 type Action struct {
 	models.Action
-	Resource models.Resource
-	Route    models.Route
-	Status   int
+	Resource  models.Resource
+	Route     models.Route
+	Status    int
+	Spelling  string
+	Builder   string
+	NeedsTest bool
 }
 
 type Model struct {
@@ -49,6 +52,7 @@ type Migration struct {
 }
 
 type Crud struct {
+	IsPartial  bool
 	Module     string
 	Model      schema.Model
 	Resource   models.Resource

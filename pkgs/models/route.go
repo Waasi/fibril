@@ -18,7 +18,18 @@ func (route Route) HasID() bool {
 }
 
 func (route Route) Example() string {
-	return routeParameter.ReplaceAllString(route.Path, "/1")
+	return routeParameter.ReplaceAllString(route.Path, "1")
+}
+
+func (route Route) HasExample() bool {
+	for _, parameter := range routeParameter.FindAllStringSubmatch(route.Path, -1) {
+		switch parameter[2] {
+		case "", "int", "float", "bool":
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func (route Route) Line(resource Resource, action Action) string {

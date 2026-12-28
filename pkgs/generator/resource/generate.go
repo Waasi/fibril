@@ -23,7 +23,8 @@ func (request Request) Plan() (Plan, error) {
 		return Plan{}, err
 	}
 	added := slices.DeleteFunc(slices.Clone(request.Actions), func(action models.Action) bool {
-		return slices.Contains(existing, action.Field())
+		_, exists := existingField(existing, action)
+		return exists
 	})
 	if err := checkViews(added); err != nil && len(request.Formats) > 0 {
 		return Plan{}, err

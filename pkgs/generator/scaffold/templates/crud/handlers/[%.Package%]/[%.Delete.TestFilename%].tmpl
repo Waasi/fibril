@@ -7,14 +7,14 @@ import (
 	"github.com/waasi/fibril/pkgs/data/datatest"
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
-	"[%.Module%]/routers"
+	[%.RoutersImport%]
 	"[%.Module%]/types/typestest"
 )
 [%- if .HTML%]
 
 func Test[%.Delete.Field%](t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
 	app.Send("POST", path+"/delete", "image/png").Expect(406)
@@ -28,7 +28,7 @@ func Test[%.Delete.Field%](t *testing.T) {
 
 func Test[%.Delete.Field%]AsJSON(t *testing.T) {
 	deps := typestest.NewDeps()
-	app := conventionstest.New(t, routers.NewApp(deps))
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
 	app.Send("DELETE", path, conventionstest.JSON).Expect(204)

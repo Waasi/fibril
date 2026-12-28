@@ -84,7 +84,12 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 	if err != nil {
 		return err
 	}
-	if skipTests {
+	isDifferent, err := hasOtherFields(found, model)
+	if err != nil {
+		return err
+	}
+	isKept := isDifferent && !options.Force
+	if skipTests || isKept {
 		files = scaffold.WithoutTests(files)
 	}
 	report, err := writeGenerated(command, found.Root, files, options)
@@ -95,10 +100,30 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 		report.Updated = append(report.Updated, slices.DeleteFunc(roots.DatabasePaths(found.Config.Database), isMigrationList)...)
 	}
 	printReport(command, report, options.DryRun)
-	if len(report.Skipped) > 0 {
+	switch {
+	case isKept:
+		printLine(command, "\nThe model already exists with other fields, so it was kept and got no tests. Edit it, or pass --force to replace it.")
+	case len(report.Skipped) > 0:
 		printLine(command, "\nThe model already exists. Edit it, or pass --force to replace it.")
 	}
 	return warnAboutChangedModel(command, found, model, report, nil)
+}
+
+func hasOtherFields(found project.Project, model schema.Model) (bool, error) {
+	files, err := scaffold.Model{Model: model, Module: found.Module}.Files()
+	if err != nil {
+		return false, err
+	}
+	declaration := path.Join("pkgs", "models", model.Package, "types.go")
+	current, err := readProjectFile(found.Root, declaration)
+	if err != nil || current == nil {
+		return false, err
+	}
+	generated := files[slices.IndexFunc(files, func(file models.File) bool { return file.Path == declaration })].Content
+	_, structs, _ := strings.Cut(string(generated), "\ntype ")
+	return slices.ContainsFunc(strings.Split(strings.TrimSpace(structs), "\n}\n"), func(declared string) bool {
+		return !strings.Contains(string(current), strings.TrimSpace(declared))
+	}), nil
 }
 
 func warnAboutUsers(command *cobra.Command, found project.Project, model schema.Model, removed []string) error {

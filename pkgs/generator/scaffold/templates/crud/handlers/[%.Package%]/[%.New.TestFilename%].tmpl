@@ -5,12 +5,12 @@ import (
 
 	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
 
-	"[%.Module%]/routers"
+	[%.RoutersImport%]
 	"[%.Module%]/types/typestest"
 )
 
 func Test[%.New.Field%](t *testing.T) {
-	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
 	app.Get("[%.Path%]/new", conventionstest.HTML).Expect(200).Shows("New [%.Item%]", "Create [%.Item%]")
 [%- if .JSON%]
 	app.Get("[%.Path%]/new", conventionstest.JSON).Expect(200).Shows(`"document":`)

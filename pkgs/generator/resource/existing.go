@@ -1,7 +1,6 @@
 package resource
 
 import (
-	"bytes"
 	"errors"
 	"go/ast"
 	"go/parser"
@@ -30,45 +29,138 @@ func (request Request) actionFiles(existing []string) ([]models.File, error) {
 	}
 	var files []models.File
 	for _, action := range request.Actions {
-		described, err := request.describe(action, routed, slices.Contains(existing, action.Field()))
-		if err != nil {
-			return nil, err
+		field, exists := existingField(existing, action)
+		described, isElsewhere := request.scaffold([]models.Action{action}), false
+		if exists {
+			if described, isElsewhere, err = request.describe(action, field, routed); err != nil {
+				return nil, err
+			}
 		}
 		rendered, err := described.ActionFiles()
 		if err != nil {
 			return nil, err
 		}
-		if slices.ContainsFunc(tests, func(name string) bool { return inflect.Mentions(name, action.Field()) }) {
-			rendered = slices.DeleteFunc(rendered, func(file models.File) bool {
-				return strings.HasSuffix(file.Path, "_test.go") && !request.hasFile(file.Path)
-			})
-		}
-		files = append(files, rendered...)
+		hasTest := slices.ContainsFunc(tests, func(name string) bool { return inflect.Mentions(name, field) })
+		files = append(files, slices.DeleteFunc(rendered, func(file models.File) bool {
+			if strings.HasSuffix(file.Path, "_test.go") {
+				return hasTest && !request.hasFile(file.Path)
+			}
+			return isElsewhere
+		})...)
 	}
 	return files, nil
 }
 
-func (request Request) describe(action models.Action, routed map[string]models.Route, exists bool) (scaffold.Resource, error) {
-	if route, ok := routed[action.Field()]; ok && exists && request.Route == nil {
+func existingField(existing []string, action models.Action) (string, bool) {
+	index := slices.IndexFunc(existing, func(field string) bool { return strings.EqualFold(field, action.Field()) })
+	if index < 0 {
+		return action.Field(), false
+	}
+	return existing[index], true
+}
+
+func (request Request) describe(action models.Action, field string, routed map[string]models.Route) (scaffold.Resource, bool, error) {
+	route, isRouted := routed[field]
+	if isRouted && request.Route == nil {
 		request.Route = &route
 	}
 	described := request.scaffold([]models.Action{action})
-	if !exists || request.Overwrite {
-		return described, nil
+	details := &described.Actions[0]
+	details.Spelling = field
+	builder, err := request.builder(field)
+	if err != nil {
+		return described, false, err
 	}
-	handler, err := request.read("handlers", action.Filename())
-	if err != nil || handler == nil {
-		return described, err
+	details.Builder = builder
+	handler, filename, err := request.implementation(builder)
+	isElsewhere := filename != action.Filename()
+	if filename == "" {
+		isElsewhere = builder != action.Function()
+	}
+	if err != nil || (request.Overwrite && !isElsewhere) {
+		return described, isElsewhere, err
 	}
 	shared, err := request.read("handlers", "render.go")
 	if err != nil {
-		return described, err
+		return described, isElsewhere, err
 	}
-	described.Formats = renderedFormats(append(slices.Clone(handler), shared...))
-	if bytes.Contains(handler, []byte("deps.Models.")) {
-		described.Actions[0].Status = statusWithoutRecords(described.Actions[0].Route)
+	described.Formats = renderedFormats(handler + string(shared))
+	isRendered := len(described.Formats) > 0 && (strings.Contains(handler, "conventions.Render(") || strings.Contains(handler, "renderForm("))
+	hasKnownAnswer := isRendered || strings.Contains(handler, "StatusNoContent")
+	details.NeedsTest = !hasKnownAnswer || (!isRouted && request.Route == nil)
+	if strings.Contains(handler, "deps.Models.") {
+		details.Status = statusWithoutRecords(details.Route)
 	}
-	return described, nil
+	return described, isElsewhere, nil
+}
+
+func (request Request) builder(field string) (string, error) {
+	constructor, err := request.read("handlers", "new.go")
+	if err != nil {
+		return "", err
+	}
+	return builderOf(constructor, request.handlerType(), field)
+}
+
+func (request Request) implementation(name string) (source, filename string, err error) {
+	paths, err := filepath.Glob(filepath.Join(request.Root, request.path("handlers", "*.go")))
+	if err != nil {
+		return "", "", err
+	}
+	for _, path := range paths {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			return "", "", err
+		}
+		body, err := functionIn(source, name)
+		if err != nil {
+			return "", "", err
+		}
+		if body != "" {
+			return body, filepath.Base(path), nil
+		}
+	}
+	return "", "", nil
+}
+
+func builderOf(source []byte, typeName, field string) (string, error) {
+	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.SkipObjectResolution)
+	if err != nil {
+		return "", err
+	}
+	literal := findLiteral(file, typeName)
+	if literal == nil {
+		return "", nil
+	}
+	for _, element := range literal.Elts {
+		pair, ok := element.(*ast.KeyValueExpr)
+		if !ok {
+			continue
+		}
+		if key, ok := pair.Key.(*ast.Ident); !ok || key.Name != field {
+			continue
+		}
+		if call, ok := pair.Value.(*ast.CallExpr); ok {
+			if function, ok := call.Fun.(*ast.Ident); ok {
+				return function.Name, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+func functionIn(source []byte, name string) (string, error) {
+	files := token.NewFileSet()
+	file, err := parser.ParseFile(files, "", source, parser.SkipObjectResolution)
+	if err != nil {
+		return "", err
+	}
+	for _, declaration := range file.Decls {
+		if function, ok := declaration.(*ast.FuncDecl); ok && function.Recv == nil && function.Name.Name == name {
+			return string(source[files.Position(function.Pos()).Offset:files.Position(function.End()).Offset]), nil
+		}
+	}
+	return "", nil
 }
 
 func (request Request) routes() (map[string]models.Route, error) {
@@ -141,9 +233,9 @@ func (request Request) hasFile(path string) bool {
 	return err == nil
 }
 
-func renderedFormats(source []byte) []models.Format {
+func renderedFormats(source string) []models.Format {
 	return slices.DeleteFunc([]models.Format{models.HTML, models.JSON, models.XML}, func(format models.Format) bool {
-		return !bytes.Contains(source, []byte("conventions."+format.Suffix()+"("))
+		return !strings.Contains(source, "conventions."+format.Suffix()+"(")
 	})
 }
 

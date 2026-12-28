@@ -330,6 +330,58 @@ func TestAResourceCanBringTheErrorPagesOfANewFormat(t *testing.T) {
 	}
 }
 
+func TestAModelThatIsKeptOnlyGetsTestsThatFitIt(t *testing.T) {
+	root := seedDatabaseProject(t)
+	model, err := schema.NewModel("bill", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := scaffold.Model{Model: model, Module: "demo"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range scaffold.WithoutTests(files) {
+		writeSeed(t, root, file.Path, string(file.Content)+"\ntype Extra struct{}\n")
+	}
+	output, err := execute(t, "", "g", "model", "bill", "--dry-run")
+	if err != nil || !strings.Contains(output, "create  pkgs/models/bills/billstest/new.go\n") {
+		t.Errorf("a model with the same fields got no tests: %v\n%s", err, output)
+	}
+	output, err = execute(t, "", "g", "model", "bill", "total:int", "--dry-run")
+	if err != nil || strings.Contains(output, "create") && !strings.Contains(output, "0 created") || !strings.Contains(output, "exists with other fields") {
+		t.Errorf("a model with other fields got tests: %v\n%s", err, output)
+	}
+}
+
+func TestPagesWithSomeFieldsOnlyGetTestsWithASampleRecord(t *testing.T) {
+	root := seedDatabaseProject(t)
+	model, err := schema.NewModel("bill", "", []string{"title:string!", "total:int!"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := scaffold.Model{Model: model, Module: "demo"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range scaffold.WithoutTests(files) {
+		writeSeed(t, root, file.Path, string(file.Content))
+	}
+	for _, test := range []struct {
+		fields   []string
+		isTested bool
+	}{{[]string{"title:string!", "total:int!"}, true}, {[]string{"title:string!"}, false}} {
+		output, err := execute(t, "", append([]string{"g", "resource", "bill", "--skip-model", "--dry-run"}, test.fields...)...)
+		if err != nil || strings.Contains(output, "billstest/new.go") != test.isTested || strings.Contains(output, "get_bill_test.go") != test.isTested || strings.Contains(output, "got no tests") == test.isTested {
+			t.Errorf("%v: %v\n%s", test.fields, err, output)
+		}
+	}
+	writeSeed(t, root, "pkgs/models/bills/billstest/new.go", "package billstest\n")
+	output, err := execute(t, "", "g", "resource", "bill", "title:string!", "--skip-model", "--dry-run")
+	if err != nil || !strings.Contains(output, "create  handlers/bill/get_bill_test.go\n") || strings.Contains(output, "billstest/new.go") {
+		t.Errorf("pages of a model with a sample got no tests: %v\n%s", err, output)
+	}
+}
+
 func TestSkippingTestsKeepsTheOnesThatExist(t *testing.T) {
 	root := seedDatabaseProject(t)
 	writeSeed(t, root, "handlers/order/get_order.go", "package order\n")

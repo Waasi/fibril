@@ -7,7 +7,9 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,6 +125,54 @@ func TestGeneratedVariablesNeverHideAModelPackage(t *testing.T) {
 	if !hidden["deps"] {
 		t.Errorf("found no variables: %v", hidden)
 	}
+}
+
+func TestGeneratedImportsNeverClashWithAModelPackage(t *testing.T) {
+	names := []string{"routers", "slices"}
+	for _, file := range crudFor(t, models.HTML, models.JSON) {
+		names = append(names, importsOf(t, file)...)
+	}
+	for _, name := range names {
+		model, err := schema.NewModel(name, "", nil)
+		if err != nil || model.Package != name {
+			continue
+		}
+		crud, err := NewCrud("demo", model, []models.Format{models.HTML, models.JSON}, nil)
+		if err != nil {
+			continue
+		}
+		files, err := crud.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			imported := importsOf(t, file)
+			slices.Sort(imported)
+			if len(slices.Compact(slices.Clone(imported))) != len(imported) {
+				t.Errorf("a model in package %s clashes with an import of %s: %v", name, file.Path, imported)
+			}
+		}
+	}
+}
+
+func importsOf(t *testing.T, file models.File) []string {
+	t.Helper()
+	if !strings.HasSuffix(file.Path, ".go") {
+		return nil
+	}
+	parsed, err := parser.ParseFile(token.NewFileSet(), file.Path, file.Content, parser.ImportsOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := make([]string, 0, len(parsed.Imports))
+	for _, spec := range parsed.Imports {
+		if spec.Name != nil {
+			names = append(names, spec.Name.Name)
+			continue
+		}
+		names = append(names, path.Base(strings.Trim(spec.Path.Value, `"`)))
+	}
+	return names
 }
 
 func source(file models.File, node ast.Node) string {

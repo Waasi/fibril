@@ -74,7 +74,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Error pages
 
 - **How to reach it**: return an error from a handler, or open an address that doesn't exist
-- **What it does**: answers with a page from `views/errorpages/`, or JSON or XML, and the matching status. Unexpected errors and panics are logged and never shown. A format added to `fibril.json` later gets its pages with the next `fibril g`.
+- **What it does**: answers with a page from `views/errorpages/`, or JSON or XML, and the matching status. Unexpected errors and panics are logged and never shown. A format added to `fibril.json` later gets its pages with the next `fibril g handler` or `fibril g resource`.
 
 ## Upgrade check
 

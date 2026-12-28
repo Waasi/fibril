@@ -35,13 +35,13 @@ func (recorder *recorder) Errorf(format string, values ...any) {
 const form = page(`<!doctype html><html><head><title>Hidden</title><style>Hidden</style></head><body>
 	<h1>New   <b>note</b></h1><script>Hidden</script>
 	<form><input name="title" value="One &amp; two"><input type="hidden" name="paid" value="false"><input type="checkbox" name="paid" value="true" checked>
-	<input type="checkbox" name="sent" value="true"><textarea name="body">a
+	<input type="checkbox" name="sent" value="true"><input type="radio" name="size" value="S" checked><input type="radio" name="size" value="L"><textarea name="body">a
 b</textarea><select name="kind"><option value="1">One</option><option value="2" selected>Two</option></select><select name="none"><option value="">None</option></select>
 	<template><input name="rows[*]" value="Hidden"></template></form></body></html>`)
 
 func TestPagesAreReadLikeABrowser(t *testing.T) {
 	response := conventionstest.Page(t, form).Expect(200).Shows("New note", "Two").Hides("Hidden")
-	want := url.Values{"title": {"One & two"}, "paid": {"false", "true"}, "body": {"a\nb"}, "kind": {"2"}, "none": {""}}
+	want := url.Values{"title": {"One & two"}, "paid": {"false", "true"}, "body": {"a\nb"}, "kind": {"2"}, "none": {""}, "size": {"S"}}
 	if got := response.Form(); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
 	}

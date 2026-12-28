@@ -28,6 +28,6 @@ func TestFormHTML(t *testing.T) {
 	document := [%.Model.Package%]test.New()
 	state := forms.Fill(document).WithErrors(data.FieldErrors{"[%with $field%][%.Name%][%end%]": "Check this value."})
 	conventionstest.Page(t, views.FormHTML(views.FormData{Document: document, State: state})).
-		Shows("New [%.Item%]", "Check this value.").
-		Keeps(state.Form())
+		Shows("New [%.Item%]", "Check this value.")[%if not .IsPartial%].
+		Keeps(state.Form())[%end%]
 }

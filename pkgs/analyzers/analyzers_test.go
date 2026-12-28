@@ -125,6 +125,11 @@ func TestAnalyzers(t *testing.T) {
 			"handlers/invoiceitem/types.go": "package invoiceitem // want `InvoiceItemHandler has no test for ListInvoiceItems, Archive. Run fibril g handler invoice_item list_invoice_items archive to generate a starting test, or add TestListInvoiceItems yourself with conventionstest`\n\n" + fiberImport + "type InvoiceItemHandler struct {\n\tListInvoiceItems fiber.Handler\n\tArchive fiber.Handler\n}\n",
 			"handlers/user/user_test.go":    "package user\n\nimport \"testing\"\n\nfunc TestGetUser(t *testing.T) {}\n",
 		}},
+		{"tested prints commands only for names it can generate", tested.Analyzer, map[string]string{
+			"handlers/report/types.go":   "package report // want `ReportHandler has no test for ExportCSV, Get_All. Run fibril g handler report export_csv to generate`\n\n" + fiberImport + "type ReportHandler struct {\n\tExportCSV fiber.Handler\n\tGet_All fiber.Handler\n}\n",
+			"handlers/session/types.go":  "package session // want `SessionHandler has no test for Start_Now. Add TestStart_Now with conventionstest`\n\n" + fiberImport + "type SessionHandler struct {\n\tStart_Now fiber.Handler\n}\n",
+			"handlers/user/user_test.go": "package user\n\nimport \"testing\"\n\nfunc TestGetUser(t *testing.T) {}\n",
+		}},
 		{"tested flags an action without a test", tested.Analyzer, map[string]string{
 			"handlers/order/types.go":      "package order // want `OrderHandler has no test for Archive. Run fibril g handler order archive`\n\n" + fiberImport + "type OrderHandler struct {\n\tGetOrder fiber.Handler\n\tArchive fiber.Handler\n}\n",
 			"handlers/order/order_test.go": "package order_test\n\nimport \"testing\"\n\nfunc TestGetOrder(t *testing.T) {}\n\nfunc TestArchived(t *testing.T) {}\n\nfunc helpArchive() {}\n",

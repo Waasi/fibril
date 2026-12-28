@@ -101,7 +101,8 @@ func (response Response) Form() url.Values {
 		}
 		switch node.DataAtom {
 		case atom.Input:
-			if attribute(node, "type") != "checkbox" || hasAttribute(node, "checked") {
+			kind := attribute(node, "type")
+			if isChoice := kind == "checkbox" || kind == "radio"; !isChoice || hasAttribute(node, "checked") {
 				form.Add(name, attribute(node, "value"))
 			}
 		case atom.Textarea:
