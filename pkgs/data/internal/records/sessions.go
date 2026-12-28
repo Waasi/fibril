@@ -79,8 +79,8 @@ func CheckUser(userID data.ID) error {
 func undo(ctx context.Context, sessions auth.Sessions, id string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
 	defer cancel()
-	if err := sessions.Invalidate(ctx, id); !errors.Is(err, data.ErrNotFound) {
-		return err
+	if err := sessions.Invalidate(ctx, id); err != nil && !errors.Is(err, data.ErrNotFound) {
+		return fmt.Errorf("%w: %w", ErrNotUndone, err)
 	}
 	return nil
 }

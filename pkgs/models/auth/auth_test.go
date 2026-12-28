@@ -2,6 +2,7 @@ package auth_test
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"math"
 	"strings"
@@ -58,8 +59,17 @@ func TestSessionsEndWhenTheyExpireOrAreInvalidated(t *testing.T) {
 }
 
 func TestSessionsNeverShowTheirID(t *testing.T) {
-	content, err := json.Marshal(auth.Session{ID: "secret", FamilyID: "family", Kind: auth.PageSession})
-	if err != nil || strings.Contains(string(content), "secret") || !strings.Contains(string(content), `"familyId":"family"`) || strings.Contains(string(content), "invalidatedAt") {
+	for name, marshal := range map[string]func(any) ([]byte, error){"JSON": json.Marshal, "XML": xml.Marshal} {
+		content, err := marshal(auth.Session{ID: "secret", FamilyID: "family", Kind: auth.PageSession})
+		if err != nil || strings.Contains(string(content), "secret") || !strings.Contains(string(content), "family") {
+			t.Errorf("%s: got %s, %v", name, content, err)
+		}
+	}
+}
+
+func TestActiveSessionsShowNoInvalidation(t *testing.T) {
+	content, err := json.Marshal(auth.Session{FamilyID: "family"})
+	if err != nil || strings.Contains(string(content), "invalidatedAt") || !strings.Contains(string(content), `"familyId":"family"`) {
 		t.Errorf("got %s, %v", content, err)
 	}
 }

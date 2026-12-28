@@ -10,7 +10,7 @@ import (
 type Kind string
 
 type Session struct {
-	ID            string    `json:"-"`
+	ID            string    `json:"-" xml:"-"`
 	FamilyID      string    `json:"familyId"`
 	UserID        models.ID `json:"userId"`
 	Kind          Kind      `json:"kind"`
