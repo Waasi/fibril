@@ -1,9 +1,17 @@
 package forms
 
-import "github.com/waasi/fibril/pkgs/data"
+import (
+	"reflect"
 
-func newEntries(texts map[string][]string) entries {
-	return entries{texts: texts, counts: countItems(texts), filled: filledGroups(texts)}
+	"github.com/waasi/fibril/pkgs/data"
+)
+
+func newShape(document reflect.Type) shape {
+	return shape{document: document, checkboxes: map[string]bool{}}
+}
+
+func newEntries(texts map[string][]string, shape shape) entries {
+	return entries{texts: texts, counts: countItems(texts), filled: shape.filledGroups(texts)}
 }
 
 func newState(values entries, problems data.FieldErrors) State {

@@ -43,7 +43,13 @@ type decoder struct {
 	errors data.FieldErrors
 }
 
+type shape struct {
+	document   reflect.Type
+	checkboxes map[string]bool
+}
+
 type formReader struct {
+	shape     shape
 	decoder   decoder
 	unchanged entries
 	present   map[string]bool

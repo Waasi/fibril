@@ -14,6 +14,7 @@ var (
 	timeType    = reflect.TypeFor[time.Time]()
 
 	listItem       = regexp.MustCompile(`^([^\[]*)\[(\d{1,9})\](.*)$`)
+	listIndex      = regexp.MustCompile(`\[\d+\]`)
 	listItemSuffix = regexp.MustCompile(`\[\d+\]$`)
 	timeLayouts    = []string{shortInputLayout, timeInputLayout, time.RFC3339Nano}
 )

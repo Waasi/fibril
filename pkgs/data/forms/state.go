@@ -64,7 +64,7 @@ func encode(document reflect.Value) entries {
 	for _, field := range fieldsOf(document.Type()) {
 		encodeField(values, field.name, document.FieldByIndex(field.index))
 	}
-	return newEntries(values)
+	return newEntries(values, newShape(document.Type()))
 }
 
 func encodeField(values map[string][]string, name string, value reflect.Value) {

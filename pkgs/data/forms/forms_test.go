@@ -189,6 +189,47 @@ func TestRowsAreRenumberedAndBlankOnesDropped(t *testing.T) {
 	}
 }
 
+func TestAnsweringNoIsNotBlank(t *testing.T) {
+	type details struct {
+		Agreed *bool `json:"agreed"`
+		Shown  bool  `json:"shown"`
+	}
+	type answer struct {
+		Note    *string  `json:"note"`
+		Agreed  *bool    `json:"agreed"`
+		Shown   bool     `json:"shown"`
+		Flags   []bool   `json:"flags"`
+		Details *details `json:"details"`
+		Replies []answer `json:"replies"`
+	}
+	type switches struct {
+		On bool `json:"on"`
+	}
+	type survey struct {
+		data.Record
+		Answers  []answer   `json:"answers"`
+		Extra    *details   `json:"extra"`
+		Switches []switches `json:"switches"`
+	}
+	no := false
+	stored := survey{
+		Answers:  []answer{{Agreed: &no}, {Flags: []bool{false}}, {Details: &details{Agreed: &no}}, {Shown: true, Replies: []answer{{Agreed: &no}}}},
+		Extra:    &details{Agreed: &no},
+		Switches: []switches{{false}, {true}},
+	}
+	filled := url.Values(Fill(stored).values.texts)
+	for name, current := range map[string]survey{"unchanged": stored, "new": {}} {
+		received, _, err := Parse(formMediaType, []byte(filled.Encode()), current)
+		if err != nil || !reflect.DeepEqual(received, stored) {
+			t.Errorf("%s: %v\n got %+v\nwant %+v", name, err, received, stored)
+		}
+	}
+	blank := url.Values{"answers": {""}, "answers[0].note": {""}, "answers[0].agreed": {""}, "answers[0].shown": {"false"}, "answers[0].details.shown": {"false"}, "answers[0].flags": {""}, "extra.agreed": {""}, "extra.shown": {"false"}}
+	if received, _, err := Parse(formMediaType, []byte(blank.Encode()), survey{}); err != nil || received.Answers != nil || received.Extra != nil {
+		t.Errorf("blank rows stayed: %+v, %v", received, err)
+	}
+}
+
 func TestInvalidInputIsExplained(t *testing.T) {
 	for name, test := range map[string]struct{ text, message string }{
 		"title":          {"", "Title is required."},
@@ -258,7 +299,7 @@ func TestHostileFormsStayCheap(t *testing.T) {
 
 func TestRowsNeverOutnumberWhatWasSubmitted(t *testing.T) {
 	for _, name := range []string{"lines[9999999999].quantity", "lines[+999999999].quantity", "lines[0].options[9999999999].name", "lines[0].options[+99].name", "lines[99999999999999999999].quantity"} {
-		for list, count := range countItems(compact(map[string][]string{name: {"1"}, "title": {"x"}})) {
+		for list, count := range countItems(newShape(reflect.TypeFor[order]()).compact(map[string][]string{name: {"1"}, "title": {"x"}}, "")) {
 			if count > 1 {
 				t.Errorf("%s: %d rows in %s", name, count, list)
 			}

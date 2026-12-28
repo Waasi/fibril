@@ -271,7 +271,7 @@ mongo_pages() {
 	fibril d handler ticket --force
 
 	step "a resource with every field type"
-	fibril g resource trip 'delivery:{city:string,geo:{lat:float}}' 'stop:{city:string,note:string}?'
+	fibril g resource trip 'delivery:{city:string,geo:{lat:float}}' 'stop:{city:string,note:string}?' 'answers:[]{note:string?,agreed:bool?}'
 	fibril g resource demand text:text! count:int! rate:float! price:decimal! agreed:bool! at:time! key:id! extra:map! raw:any! owner:ref! \
 		'tags:[]string!' 'flags:[]bool!' 'owners:[]ref!' 'address:{street:string?,geo:{lat:float}!}!' 'rows:[]{name:string!}!'
 	fibril g resource company name:string! 'company:ref?' | tee "$TMPDIR/self.txt"
@@ -309,6 +309,8 @@ mongo_pages() {
 	local trip=$location
 	submit "$port" "$trip" 303 "$trip" -d delivery.geo.lat=2.5 -d stop.note=
 	expect "$port" "$trip" application/json 200 '"delivery":{"city":"Cusco","geo":{"lat":2.5}},"stop":{"city":"Lima","note":""}'
+	submit "$port" "$trip" 303 "$trip" -d answers= -d 'answers[0].note=' -d 'answers[0].agreed=false' -d 'answers[1].note=' -d 'answers[1].agreed='
+	expect "$port" "$trip" application/json 200 '"answers":[{"note":null,"agreed":false}]'
 	submit "$port" "$invoice/delete" 303 /invoices -X POST
 	expect "$port" "$invoice" text/html 404 'Invoice not found'
 	expect "$port" "$invoice" application/json 404 'Invoice not found'

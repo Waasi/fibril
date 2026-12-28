@@ -2,12 +2,13 @@ package forms
 
 import (
 	"maps"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-func compact(values map[string][]string) map[string][]string {
+func (shape shape) compact(values map[string][]string, parent string) map[string][]string {
 	result := map[string][]string{}
 	lists := map[string]map[int]map[string][]string{}
 	for name, entered := range values {
@@ -33,8 +34,8 @@ func compact(values map[string][]string) map[string][]string {
 	for prefix, rows := range lists {
 		position := 0
 		for _, index := range slices.Sorted(maps.Keys(rows)) {
-			row := compact(rows[index])
-			if isBlank(row) {
+			row := shape.compact(rows[index], parent+prefix)
+			if shape.isBlankRow(row, parent+prefix) {
 				continue
 			}
 			for rest, entered := range row {
@@ -68,10 +69,10 @@ func countItems(values map[string][]string) map[string]int {
 	return counts
 }
 
-func filledGroups(values map[string][]string) map[string]bool {
+func (shape shape) filledGroups(values map[string][]string) map[string]bool {
 	filled := map[string]bool{}
 	for name, entered := range values {
-		if isBlank(map[string][]string{name: entered}) {
+		if shape.isBlank(name, entered) {
 			continue
 		}
 		for index, char := range name {
@@ -83,15 +84,52 @@ func filledGroups(values map[string][]string) map[string]bool {
 	return filled
 }
 
-func isBlank(values map[string][]string) bool {
-	for _, entered := range values {
-		for _, text := range entered {
-			if text != "" && text != "false" {
-				return false
-			}
+func (shape shape) isBlankRow(row map[string][]string, list string) bool {
+	hasOnlyCheckboxes := len(row) > 0
+	for name, entered := range row {
+		if !shape.isBlank(list+name, entered) {
+			return false
+		}
+		hasOnlyCheckboxes = hasOnlyCheckboxes && shape.isCheckbox(list+name)
+	}
+	return !hasOnlyCheckboxes
+}
+
+func (shape shape) isBlank(name string, entered []string) bool {
+	for _, text := range entered {
+		if text != "" && (text != "false" || !shape.isCheckbox(name)) {
+			return false
 		}
 	}
 	return true
+}
+
+func (shape shape) isCheckbox(name string) bool {
+	path := listIndex.ReplaceAllString(name, "")
+	result, isKnown := shape.checkboxes[path]
+	if !isKnown {
+		result = isPlainBool(shape.document, path)
+		shape.checkboxes[path] = result
+	}
+	return result
+}
+
+func isPlainBool(target reflect.Type, path string) bool {
+	for name := range strings.SplitSeq(path, ".") {
+		for target.Kind() == reflect.Pointer || target.Kind() == reflect.Slice {
+			target = target.Elem()
+		}
+		if !isGroup(target) {
+			return false
+		}
+		fields := fieldsOf(target)
+		position := slices.IndexFunc(fields, func(field field) bool { return field.name == name })
+		if position < 0 {
+			return false
+		}
+		target = target.FieldByIndex(fields[position].index).Type
+	}
+	return target.Kind() == reflect.Bool
 }
 
 func itemName(list string, index int) string {

@@ -15,15 +15,17 @@ func readForm(body []byte, document any) (State, error) {
 		return State{}, ErrMalformed
 	}
 	maps.DeleteFunc(submitted, func(name string, _ []string) bool { return len(name) > maximumNameLength })
-	values := newEntries(compact(submitted))
+	target := reflect.ValueOf(document).Elem()
+	shape := newShape(target.Type())
+	values := newEntries(shape.compact(submitted, ""), shape)
 	rows := 0
 	for _, count := range values.counts {
 		if rows += count; rows > maximumRows {
 			return State{}, ErrTooManyRows
 		}
 	}
-	target := reflect.ValueOf(document).Elem()
 	form := formReader{
+		shape:     shape,
 		decoder:   decoder{values: values, errors: data.FieldErrors{}},
 		unchanged: encode(target),
 		present:   presentNames(submitted),
@@ -73,7 +75,7 @@ func (form *formReader) withUnsubmitted(target reflect.Value) entries {
 			texts[name] = stored
 		}
 	}
-	return newEntries(texts)
+	return newEntries(texts, form.shape)
 }
 
 func presentNames(submitted url.Values) map[string]bool {
