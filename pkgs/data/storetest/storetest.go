@@ -60,8 +60,8 @@ func checkQueries(t *testing.T, store data.Store[Invoice]) {
 	created := datatest.Seed(t, store,
 		Invoice{Title: "a", Total: 1, Rate: 0.5, Amount: datatest.Decimal("1.5"), Tags: []string{"m", "z"}, Lines: []Line{{ProductID: company, Quantity: 1}, {Quantity: 9}}},
 		Invoice{Title: "b", Total: 2, Rate: 2, Amount: datatest.Decimal("2.5"), CompanyID: company, Notes: &note, DueAt: &late, Paid: true},
-		Invoice{Title: "c", Total: 3, Rate: 2.5, Amount: datatest.Decimal("10"), Tags: []string{"b"}, DueAt: &early, Extra: map[string]any{"size": 4}},
-		Invoice{Title: "d", Total: 3, Rate: -1, Amount: datatest.Decimal("20"), Lines: []Line{{Quantity: 5}}, Extra: map[string]any{"size": "large"}},
+		Invoice{Title: "c", Total: 3, Rate: 2.5, Amount: datatest.Decimal("10"), Tags: []string{"b"}, DueAt: &early, Extra: map[string]any{"size": 4, "price": 0.1}},
+		Invoice{Title: "d", Total: 3, Rate: -1, Amount: datatest.Decimal("20"), Lines: []Line{{Quantity: 5}}, Extra: map[string]any{"size": "large", "price": datatest.Decimal("0.1")}},
 	)
 	for name, test := range map[string]struct {
 		query data.Query
@@ -78,6 +78,8 @@ func checkQueries(t *testing.T, store data.Store[Invoice]) {
 		"equals another type":        {data.Where(data.Equal("total", "3")), ""},
 		"equals nested":              {data.Where(data.Equal("lines.productId", company)), "a"},
 		"equals by position":         {data.Where(data.Equal("lines.0.quantity", 9)), ""},
+		"equals nothing by position": {data.Where(data.Equal("tags.0", nil)), "b d"},
+		"sort by position":           {data.Query{}.SortByDescending("tags.1"), "a d c b"},
 		"equals list element":        {data.Where(data.Equal("tags", "z")), "a"},
 		"equals whole list":          {data.Where(data.Equal("tags", []string{"m", "z"})), "a"},
 		"equals reordered list":      {data.Where(data.Equal("tags", []string{"z", "m"})), ""},
@@ -97,6 +99,10 @@ func checkQueries(t *testing.T, store data.Store[Invoice]) {
 		"less than time":             {data.Where(data.LessThan("dueAt", late)), "c"},
 		"decimals compare":           {data.Where(data.GreaterThan("amount", datatest.Decimal("2.50"))), "c d"},
 		"decimals equal":             {data.Where(data.Equal("amount", datatest.Decimal("2.500"))), "b"},
+		"floats are exact":           {data.Where(data.Equal("extra.price", 0.1)), "c"},
+		"floats aren't decimals":     {data.Where(data.Equal("extra.price", datatest.Decimal("0.1"))), "d"},
+		"floats pass their decimal":  {data.Where(data.GreaterThan("extra.price", datatest.Decimal("0.1"))), "c"},
+		"nothing passes no number":   {data.Where(data.GreaterThan("extra.price", math.NaN())), ""},
 		"text ignores no case":       {data.Where(data.Equal("title", "B")), ""},
 		"in":                         {data.Where(data.In("title", "a", "d", "z")), "a d"},
 		"in ids":                     {data.Where(data.In("id", created[0].ID, created[3].ID)), "a d"},

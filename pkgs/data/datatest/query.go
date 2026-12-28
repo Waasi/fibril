@@ -3,7 +3,6 @@ package datatest
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -67,7 +66,7 @@ func hasEqual(document bson.Raw, path string, wanted bson.RawValue) bool {
 func ordered(path string, wanted bson.RawValue, direction int) match {
 	return func(document bson.Raw) bool {
 		return slices.ContainsFunc(candidates(document, path), func(value bson.RawValue) bool {
-			return rankOf(value) == rankOf(wanted) && compareValues(value, wanted) == direction
+			return rankOf(value) == rankOf(wanted) && !isNaN(value) && !isNaN(wanted) && compareValues(value, wanted) == direction
 		})
 	}
 }
@@ -100,11 +99,15 @@ func valuesAt(document bson.Raw, path string) []bson.RawValue {
 			found = append(found, valuesAt(element.Document(), rest)...)
 		}
 	}
-	index, _, _ := strings.Cut(rest, ".")
-	if _, err := strconv.ParseUint(index, 10, 32); err == nil {
+	index, _, isDeeper := strings.Cut(rest, ".")
+	if element, err := bson.Raw(value.Value).LookupErr(index); err == nil && (!isDeeper || isContainer(element)) {
 		found = append(found, valuesAt(bson.Raw(value.Value), rest)...)
 	}
 	return found
+}
+
+func isContainer(value bson.RawValue) bool {
+	return value.Type == bson.TypeEmbeddedDocument || value.Type == bson.TypeArray
 }
 
 func elementsOf(value bson.RawValue) []bson.RawValue {

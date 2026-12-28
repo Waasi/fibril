@@ -46,7 +46,7 @@ func compareDocuments(left, right bson.Raw, keys []sortKey) int {
 
 func representative(document bson.Raw, key sortKey) bson.RawValue {
 	var options []bson.RawValue
-	for _, value := range valuesAt(document, key.path) {
+	for _, value := range sortValuesAt(document, key.path) {
 		switch elements := elementsOf(value); {
 		case value.Type != bson.TypeArray:
 			options = append(options, value)
@@ -63,6 +63,38 @@ func representative(document bson.Raw, key sortKey) bson.RawValue {
 		return slices.MaxFunc(options, compareValues)
 	}
 	return slices.MinFunc(options, compareValues)
+}
+
+func sortValuesAt(document bson.Raw, path string) []bson.RawValue {
+	name, rest, isNested := strings.Cut(path, ".")
+	value, err := document.LookupErr(name)
+	switch {
+	case err != nil:
+		return []bson.RawValue{missing}
+	case !isNested:
+		return []bson.RawValue{value}
+	case value.Type == bson.TypeEmbeddedDocument:
+		return sortValuesAt(value.Document(), rest)
+	case value.Type != bson.TypeArray:
+		return []bson.RawValue{missing}
+	}
+	if index, _, _ := strings.Cut(rest, "."); hasPosition(value, index) {
+		return sortValuesAt(bson.Raw(value.Value), rest)
+	}
+	var found []bson.RawValue
+	for _, element := range elementsOf(value) {
+		if element.Type == bson.TypeEmbeddedDocument {
+			found = append(found, sortValuesAt(element.Document(), rest)...)
+		} else {
+			found = append(found, missing)
+		}
+	}
+	return found
+}
+
+func hasPosition(list bson.RawValue, index string) bool {
+	_, err := bson.Raw(list.Value).LookupErr(index)
+	return err == nil
 }
 
 func rankOf(value bson.RawValue) int {
@@ -112,6 +144,14 @@ func compareNumbers(left, right bson.RawValue) int {
 	return leftNumber.Cmp(rightNumber)
 }
 
+func isNaN(value bson.RawValue) bool {
+	if rankOf(value) != ranks[bson.TypeDouble] {
+		return false
+	}
+	_, limit := numberOf(value)
+	return limit == notANumber
+}
+
 func numberOf(value bson.RawValue) (number decimal.Decimal, limit int) {
 	switch value.Type {
 	case bson.TypeInt32:
@@ -119,20 +159,24 @@ func numberOf(value bson.RawValue) (number decimal.Decimal, limit int) {
 	case bson.TypeInt64:
 		return decimal.NewFromInt(value.Int64()), 0
 	case bson.TypeDecimal128:
-		coefficient, exponent, err := value.Decimal128().BigInt()
+		stored := value.Decimal128()
+		if sign := stored.IsInf(); sign != 0 {
+			return decimal.Decimal{}, sign
+		}
+		coefficient, exponent, err := stored.BigInt()
 		if err != nil {
-			return decimal.Decimal{}, -2
+			return decimal.Decimal{}, notANumber
 		}
 		return decimal.NewFromBigInt(coefficient, int32(exponent)), 0
 	}
 	switch float := value.Double(); {
 	case math.IsNaN(float):
-		return decimal.Decimal{}, -2
+		return decimal.Decimal{}, notANumber
 	case math.IsInf(float, -1):
 		return decimal.Decimal{}, -1
 	case math.IsInf(float, 1):
 		return decimal.Decimal{}, 1
 	default:
-		return decimal.NewFromFloat(float), 0
+		return decimal.NewFromFloatWithExponent(float, smallestExponent), 0
 	}
 }

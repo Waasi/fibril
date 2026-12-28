@@ -3,10 +3,14 @@ package mongo_test
 import (
 	"cmp"
 	"errors"
+	"fmt"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +19,7 @@ import (
 	driver "go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
 	"github.com/waasi/fibril/pkgs/data/mongo"
 	"github.com/waasi/fibril/pkgs/data/mongo/mongotest"
 	"github.com/waasi/fibril/pkgs/data/storetest"
@@ -150,6 +155,57 @@ func TestConnectExplainsWhyItFailed(t *testing.T) {
 	if !errors.Is(err, mongo.ErrUnreachable) || !strings.Contains(err.Error(), "auth") || strings.Contains(err.Error(), "secret") {
 		t.Errorf("got %v", err)
 	}
+}
+
+func TestTheInMemoryStoreAnswersLikeMongoDB(t *testing.T) {
+	day := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	values := []any{
+		nil, 0, 1, -1, int64(9007199254740993), float64(9007199254740992), int64(math.MaxInt64), float64(math.MaxInt64), 1.0, 0.1, 9.99, 0.5, math.Copysign(0, -1), math.NaN(), math.Inf(1), math.Inf(-1), 1e300, 5e-324,
+		datatest.Decimal("0.1"), datatest.Decimal("9.99"), datatest.Decimal("0.50"), datatest.Decimal("9007199254740993"), datatest.Decimal("0.1000000000000000055511151231257827"), datatest.Decimal("0.1000000000000000055511151231257828"),
+		"", "a", "B", "1", true, false, day, day.Add(time.Hour), bson.NewObjectIDFromTimestamp(day),
+		[]any{}, []any{1, 2}, []any{0.1, "a"}, []any{[]any{1}}, []any{nil}, map[string]any{}, map[string]any{"a": 1}, map[string]any{"a": 1.0}, map[string]any{"b": 1},
+	}
+	stored := mongo.NewStore[storetest.Invoice](mongotest.Database(t), "invoices")
+	inMemory := datatest.NewStore[storetest.Invoice]()
+	for index, value := range values {
+		next := values[(index+1)%len(values)]
+		first, second := map[string]any{"value": value}, map[string]any{"value": next}
+		rows := []any{[]any{first, second, 1}, []any{first, second}, []any{}, []any{first}, []any{[]any{first}, second}, first, []any{value, next}, []any{map[string]any{"value": []any{value, next}}}}[index%8]
+		invoice := storetest.Invoice{Title: strconv.Itoa(index), Extra: map[string]any{"value": value, "rows": rows}}
+		invoice.ID = data.ID(bson.NewObjectID().Hex())
+		datatest.Seed(t, stored, invoice)
+		datatest.Seed(t, inMemory, invoice)
+	}
+	compare := func(name string, query data.Query) {
+		want, got := titlesOf(t, stored, query), titlesOf(t, inMemory, query)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: in memory %v, in MongoDB %v", name, got, want)
+		}
+	}
+	for _, field := range []string{"extra.value", "extra.rows.value", "extra.rows.1.value", "extra.rows.0.value", "extra.rows.1", "extra.rows"} {
+		compare("sort by "+field, data.Query{}.SortBy(field))
+		compare("sort descending by "+field, data.Query{}.SortByDescending(field))
+		for _, value := range values {
+			for name, condition := range map[string]data.Condition{
+				"equal to": data.Equal(field, value), "not equal to": data.NotEqual(field, value), "greater than": data.GreaterThan(field, value), "less than": data.LessThan(field, value), "in": data.In(field, value, "a"),
+			} {
+				compare(fmt.Sprintf("%s %s %T(%v)", field, name, value, value), data.Where(condition))
+			}
+		}
+	}
+}
+
+func titlesOf(t *testing.T, store data.Store[storetest.Invoice], query data.Query) []string {
+	t.Helper()
+	page, err := store.Find(t.Context(), query.PageSize(100))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var titles []string
+	for _, invoice := range page.Items {
+		titles = append(titles, invoice.Title)
+	}
+	return titles
 }
 
 func TestErrorsNameTheAddressWithoutCredentials(t *testing.T) {
