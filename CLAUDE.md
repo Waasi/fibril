@@ -18,6 +18,7 @@
 - `pkgs/conventions/`: the runtime package that generated projects import
 - `pkgs/toolchain/`: runs external commands and backs `fibril doctor`
 - `verify/`: the end-to-end test
+- `tools/`: a separate `go.mod` for lint tools only this repo uses, so generated projects don't inherit them
 - `assets/`: the logo files the README shows
 
 Templates end in `.tmpl` and use `[%` and `%]` as delimiters.

@@ -49,7 +49,10 @@ create() {
 }
 
 reject_waasi_stack() {
-	if grep -rIn --exclude-dir=.git -e waasi-stack -e golint-rules .; then fail "the project mentions waasi-stack"; fi
+	local modules
+	if grep -rIn --exclude-dir=.git -e waasi-stack -e wastack -e golint-rules .; then fail "the project mentions wastack"; fi
+	modules=$(go list -m all) || fail "go list -m all failed"
+	if grep -e waasi-stack -e wastack <<<"$modules"; then fail "wastack is in the project's module list"; fi
 	if git config --local core.hooksPath; then fail "git hooks were set"; fi
 }
 

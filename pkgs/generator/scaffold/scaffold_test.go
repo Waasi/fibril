@@ -43,7 +43,7 @@ func TestProjectsDoNotDependOnWaasiStack(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		for _, name := range []string{"waasi-stack", "golint-rules", "make verify", "make setup", ".githooks", "FEATURES.md"} {
+		for _, name := range []string{"waasi-stack", "golint-rules", "make verify", "make setup", ".githooks", "FEATURES.md", "Restate the task", "When corrected"} {
 			if strings.Contains(string(file.Content), name) || strings.Contains(file.Path, name) {
 				t.Errorf("%s mentions %s", file.Path, name)
 			}
