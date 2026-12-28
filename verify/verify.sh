@@ -494,6 +494,24 @@ mongo_api() {
 	step "mongo api passed"
 }
 
+mongo_html() {
+	create_with_mongo shophtml html
+	local before
+	before=$(snapshot)
+	fibril g resource company name:string!
+	fibril g resource order title:string! 'note:text?' total:int! company:ref 'lines:[]{qty:int!}'
+	fibril g model bill title:string! total:int! --skip-tests
+	fibril g resource bill title:string! --skip-model | tee "$TMPDIR/partial.txt"
+	grep -q 'got no tests' "$TMPDIR/partial.txt" || fail "nothing says that partial pages have no tests"
+	write_missing_tests 1
+	make verify
+	fibril d resource bill --force
+	fibril d resource order --force
+	fibril d resource company --force
+	[[ $(snapshot) == "$before" ]] || fail "generate then destroy left changes"
+	step "mongo html passed"
+}
+
 hot_reload() {
 	local port=$1 server
 	export TMPDIR=$work/tmp-reload
@@ -556,6 +574,7 @@ scenario reload hot_reload $((base_port + 4))
 if [[ -n $has_mongo ]]; then
 	scenario mongo-pages mongo_pages $((base_port + 5))
 	scenario mongo-api mongo_api $((base_port + 6))
+	scenario mongo-html mongo_html
 fi
 
 report() {

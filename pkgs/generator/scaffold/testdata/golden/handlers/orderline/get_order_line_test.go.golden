@@ -3,12 +3,13 @@ package orderline_test
 import (
 	"testing"
 
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
 	"demo/pkgs/models/orderlines"
 	"demo/pkgs/models/orderlines/orderlinestest"
 	"demo/routers"
 	"demo/types/typestest"
-	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
-	"github.com/waasi/fibril/pkgs/data/datatest"
 )
 
 func TestGetOrderLine(t *testing.T) {

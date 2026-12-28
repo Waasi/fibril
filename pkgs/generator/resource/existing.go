@@ -73,14 +73,16 @@ func (request Request) describe(action models.Action, field string, routed map[s
 		return described, false, err
 	}
 	details.Builder = builder
+	details.NeedsTest = !isRouted || !route.IsPlain
 	handler, filename, err := request.implementation(builder)
+	if err != nil {
+		return described, false, err
+	}
+	isMissing := filename == "" && builder == action.Function()
+	if isMissing || (request.Overwrite && filename == action.Filename()) {
+		return described, false, nil
+	}
 	isElsewhere := filename != action.Filename()
-	if filename == "" {
-		isElsewhere = builder != action.Function()
-	}
-	if err != nil || (request.Overwrite && !isElsewhere) {
-		return described, isElsewhere, err
-	}
 	shared, err := request.read("handlers", "render.go")
 	if err != nil {
 		return described, isElsewhere, err
@@ -92,7 +94,7 @@ func (request Request) describe(action models.Action, field string, routed map[s
 	if err != nil {
 		return described, isElsewhere, err
 	}
-	details.NeedsTest = !isGenerated || !isRouted || !route.IsPlain
+	details.NeedsTest = details.NeedsTest || !isGenerated
 	details.IsUnchecked = !checksFormats
 	if readsModels {
 		details.Status = statusWithoutRecords(details.Route)
@@ -170,6 +172,9 @@ func functionIn(source []byte, name string) (string, error) {
 }
 
 func (request Request) isGenerated(filename string) (bool, error) {
+	if filename == "" {
+		return false, nil
+	}
 	lock, err := lockfile.Read(request.Root)
 	if err != nil {
 		return false, err
@@ -183,7 +188,7 @@ func (request Request) isGenerated(filename string) (bool, error) {
 			return false, nil
 		}
 	}
-	return filename != "", nil
+	return true, nil
 }
 
 func (request Request) routes() (map[string]registration, error) {

@@ -13,7 +13,7 @@ import (
 	"github.com/waasi/fibril/pkgs/data/forms"
 [%- end%]
 
-[%- if .JSON%]
+[% if .JSON%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 [%- end%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"

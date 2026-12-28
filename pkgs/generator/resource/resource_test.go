@@ -249,7 +249,7 @@ func (router UserRouter) Register(app fiber.Router) {
 		t.Errorf("a format is refused before the handler checks it: %v\n%s", err, source)
 	}
 	requireText(t, root, "handlers/user/checked_test.go", `app.Send("GET", "/checked/1", "image/png").Expect(406)`)
-	request := newRequest(t, root, formats, "export_csv", "login")
+	request := newRequest(t, root, formats, "export_csv", "login", "guarded", "unrouted")
 	request.Overwrite = true
 	forced, err := request.Plan()
 	if err != nil {
@@ -259,8 +259,33 @@ func (router UserRouter) Register(app fiber.Router) {
 	for _, file := range forced.Files {
 		written[file.Path] = string(file.Content)
 	}
+	for _, name := range []string{"guarded", "unrouted"} {
+		if !strings.Contains(written["handlers/user/"+name+"_test.go"], "t.Skip(") {
+			t.Errorf("--force guesses what %s answers:\n%s", name, written["handlers/user/"+name+"_test.go"])
+		}
+	}
 	if handler := written["handlers/user/export_csv.go"]; !strings.Contains(handler, "func exportCSV(") || !strings.Contains(handler, "views.ExportCSVData") || written["handlers/user/login.go"] != "" {
 		t.Errorf("--force writes %v", written)
+	}
+}
+
+func TestActionsWithoutTheirOwnHandlerFile(t *testing.T) {
+	root := t.TempDir()
+	formats := []models.Format{models.HTML, models.JSON}
+	writeHandlers(t, root, map[string]string{
+		"handlers/user/types.go": "package user\n\ntype UserHandler struct {\n\tArchive, Login, Inline, Unset fiber.Handler\n}\n",
+		"handlers/user/new.go":   "package user\n\nfunc New(deps types.Deps) UserHandler {\n\treturn UserHandler{Archive: archive(deps), Login: limiter.Wrap(login(deps)), Inline: func(ctx fiber.Ctx) error { return nil }}\n}\n",
+		"routers/user/routes.go": "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\tapp.Post(\"/users/:id/archive\", router.handlers.User.Archive)\n\tapp.Post(\"/login\", router.handlers.User.Login)\n\tapp.Get(\"/inline\", router.handlers.User.Inline)\n\tapp.Get(\"/unset\", router.handlers.User.Unset)\n}\n",
+	})
+	_, report := apply(t, newRequest(t, root, formats, "archive", "login", "inline", "unset"))
+	want := []string{"handlers/user/archive.go", "handlers/user/archive_test.go", "handlers/user/login_test.go", "handlers/user/inline_test.go", "handlers/user/unset_test.go"}
+	if slices.Sort(report.Created); !slices.Equal(report.Created, slices.Sorted(slices.Values(want))) {
+		t.Errorf("created %v", report.Created)
+	}
+	requireText(t, root, "handlers/user/archive.go", "func archive(", "conventions.HTML(", "conventions.JSON(")
+	requireText(t, root, "handlers/user/archive_test.go", `app.Send("POST", "/users/1/archive", conventionstest.HTML).Expect(200)`)
+	for _, name := range []string{"login", "inline", "unset"} {
+		requireText(t, root, "handlers/user/"+name+"_test.go", "t.Skip(")
 	}
 }
 

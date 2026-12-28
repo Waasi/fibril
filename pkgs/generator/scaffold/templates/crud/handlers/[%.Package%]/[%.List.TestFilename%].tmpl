@@ -7,7 +7,9 @@ import (
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/datatest"
 
+[% if .JSON%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+[%- end%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
 	[%.RoutersImport%]
 	"[%.Module%]/types/typestest"

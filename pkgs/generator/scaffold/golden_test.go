@@ -155,6 +155,89 @@ func TestGeneratedImportsNeverClashWithAModelPackage(t *testing.T) {
 	}
 }
 
+func TestGeneratedFilesUseEveryImport(t *testing.T) {
+	order, err := models.ParseResource("order")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var actions []Action
+	for _, name := range []string{"list", "show", "archive"} {
+		action, err := models.ParseAction(order, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		actions = append(actions, Action{Action: action, Resource: order, Route: action.Route()})
+	}
+	fieldSets := [][]string{
+		nil, {"title:string!"}, {"note:text?"}, {"total:int!"}, {"price:decimal"}, {"due_at:time?"}, {"paid:bool!"}, {"token:id!"}, {"extra:map!"}, {"raw:any"}, {"tags:[]string!"},
+		{"owner:ref!"}, {"owners:[]ref"}, {"address:{street:string!}?"}, {"rows:[]{at:time!,price:decimal!}!"}, {"title:string!", "owner:ref!", "price:decimal!", "at:time!"},
+	}
+	for _, formats := range [][]models.Format{nil, {models.HTML}, {models.JSON}, {models.XML}, {models.HTML, models.JSON}, {models.HTML, models.XML}, {models.JSON, models.XML}, {models.HTML, models.JSON, models.XML}} {
+		resource := Resource{Module: "demo", Resource: order, Formats: formats, Actions: actions}
+		checkImports(t, resource.SharedFiles)
+		checkImports(t, resource.ActionFiles)
+		if formats == nil {
+			continue
+		}
+		for _, database := range []models.Database{models.NoDatabase, models.Mongo} {
+			checkImports(t, Project{Name: "demo", Module: "demo", Formats: formats, FibrilVersion: "v0.1.0", Database: database}.Files)
+		}
+		for _, hasPinger := range []bool{true, false} {
+			checkImports(t, Support{Name: "demo", Module: "demo", Formats: formats, Pinger: hasPinger, Mongo: !hasPinger}.Files)
+		}
+		for _, fields := range fieldSets {
+			model, err := schema.NewModel("order", "", fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkImports(t, Model{Model: model, Module: "demo"}.Files)
+			if formats[0] == models.XML {
+				continue
+			}
+			for _, references := range [][]Reference{nil, {{Type: "Owner", Package: "owners", Plural: "Owners", Label: "Name", LabelKey: "name", Paths: []string{"ownerId"}}}} {
+				crud, err := NewCrud("demo", model, formats, references)
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkImports(t, crud.Files)
+				crud.IsPartial = true
+				checkImports(t, crud.Files)
+			}
+		}
+	}
+}
+
+func checkImports(t *testing.T, render func() ([]models.File, error)) {
+	t.Helper()
+	files, err := render()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if !strings.HasSuffix(file.Path, ".go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file.Path, file.Content, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		used := map[string]bool{"v3": true, "_": true}
+		ast.Inspect(parsed, func(node ast.Node) bool {
+			if selector, ok := node.(*ast.SelectorExpr); ok {
+				if name, ok := selector.X.(*ast.Ident); ok {
+					used[name.Name] = true
+				}
+			}
+			return true
+		})
+		for _, name := range importsOf(t, file) {
+			if !used[name] {
+				t.Errorf("%s imports %s and doesn't use it:\n%s", file.Path, name, file.Content)
+			}
+		}
+	}
+}
+
 func importsOf(t *testing.T, file models.File) []string {
 	t.Helper()
 	if !strings.HasSuffix(file.Path, ".go") {

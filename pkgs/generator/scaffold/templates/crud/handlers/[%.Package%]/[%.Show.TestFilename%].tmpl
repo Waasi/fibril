@@ -6,7 +6,7 @@ import (
 	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
 	"github.com/waasi/fibril/pkgs/data/datatest"
 
-[%- if .JSON%]
+[% if .JSON%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 [%- end%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
