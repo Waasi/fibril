@@ -4,6 +4,7 @@ import (
 	driver "go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 type Store[T any, PT data.Model[T]] struct {
@@ -12,6 +13,11 @@ type Store[T any, PT data.Model[T]] struct {
 
 type History struct {
 	collection *driver.Collection
+}
+
+type Sessions struct {
+	collection *driver.Collection
+	settings   auth.Settings
 }
 
 type Database struct {

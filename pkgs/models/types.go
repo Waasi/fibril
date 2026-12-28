@@ -4,6 +4,8 @@ type Format string
 
 type Database string
 
+type ID string
+
 type Migration struct {
 	Version int64
 	Name    string

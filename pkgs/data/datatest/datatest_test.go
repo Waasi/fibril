@@ -7,12 +7,17 @@ import (
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/datatest"
 	"github.com/waasi/fibril/pkgs/data/storetest"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 func TestTheInMemoryStoreBehavesLikeAnyStore(t *testing.T) {
 	storetest.Run(t, func(*testing.T) data.Store[storetest.Invoice] {
 		return datatest.NewStore[storetest.Invoice]()
 	})
+}
+
+func TestInMemorySessionsBehaveLikeAnySessions(t *testing.T) {
+	storetest.RunSessions(t, func(*testing.T) auth.Sessions { return datatest.NewSessions() })
 }
 
 func TestTheInMemoryStoreCanBeSharedBetweenRequests(t *testing.T) {

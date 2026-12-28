@@ -15,14 +15,6 @@ func (record *Record) StampUpdated(now time.Time) {
 	record.UpdatedAt = timestamp(now)
 }
 
-func (id ID) IsZero() bool {
-	return id == ""
-}
-
-func (id ID) String() string {
-	return string(id)
-}
-
 func timestamp(now time.Time) time.Time {
 	return now.UTC().Truncate(timestampPrecision)
 }

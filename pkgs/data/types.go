@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/shopspring/decimal"
+
+	"github.com/waasi/fibril/pkgs/models"
 )
 
 type Store[T any] interface {
@@ -28,7 +30,7 @@ type Record struct {
 	UpdatedAt time.Time `json:"updatedAt" bson:"updatedAt"`
 }
 
-type ID string
+type ID = models.ID
 
 type Decimal struct {
 	value decimal.Decimal

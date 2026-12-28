@@ -8,5 +8,8 @@ const (
 
 	environmentFilename = ".env"
 	historyCollection   = "schema_migrations"
+	sessionsCollection  = "sessions"
 	pingTimeout         = 2 * time.Second
+
+	indexOptionsConflict = 85
 )

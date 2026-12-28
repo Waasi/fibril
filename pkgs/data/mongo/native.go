@@ -19,15 +19,19 @@ func (store Store[T, PT]) Collection() *driver.Collection {
 }
 
 func (store Store[T, PT]) EnsureIndexes(ctx context.Context, fields ...string) error {
-	if len(fields) == 0 {
-		return nil
-	}
 	var indexes []driver.IndexModel
 	for _, field := range fields {
-		indexes = append(indexes, driver.IndexModel{Keys: bson.D{{Key: field, Value: 1}}})
+		indexes = append(indexes, index(field, options.Index()))
 	}
-	_, err := store.collection.Indexes().CreateMany(ctx, indexes)
-	return err
+	return createIndexes(ctx, store.collection, indexes...)
+}
+
+func (store Store[T, PT]) EnsureUniqueIndexes(ctx context.Context, fields ...string) error {
+	var indexes []driver.IndexModel
+	for _, field := range fields {
+		indexes = append(indexes, index(field, options.Index().SetUnique(true)))
+	}
+	return createIndexes(ctx, store.collection, indexes...)
 }
 
 func (store Store[T, PT]) Aggregate(ctx context.Context, pipeline driver.Pipeline) ([]bson.M, error) {
@@ -80,4 +84,16 @@ func convert(source any, target *bson.D) error {
 		return err
 	}
 	return bson.Unmarshal(content, target)
+}
+
+func index(field string, settings *options.IndexOptionsBuilder) driver.IndexModel {
+	return driver.IndexModel{Keys: bson.D{{Key: field, Value: 1}}, Options: settings}
+}
+
+func createIndexes(ctx context.Context, collection *driver.Collection, indexes ...driver.IndexModel) error {
+	if len(indexes) == 0 {
+		return nil
+	}
+	_, err := collection.Indexes().CreateMany(ctx, indexes)
+	return err
 }

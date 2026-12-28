@@ -1,0 +1,65 @@
+package auth_test
+
+import (
+	"encoding/json"
+	"errors"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/waasi/fibril/pkgs/models/auth"
+)
+
+const day = 24 * time.Hour
+
+func TestSettingsKeepInvalidatedSessionsAsLongAsTheirTokens(t *testing.T) {
+	for _, test := range []struct{ given, want auth.Settings }{
+		{auth.Settings{}, auth.Settings{RefreshLifetime: 30 * day, Retention: 30 * day}},
+		{auth.Settings{RefreshLifetime: day}, auth.Settings{RefreshLifetime: day, Retention: 30 * day}},
+		{auth.Settings{RefreshLifetime: 60 * day}, auth.Settings{RefreshLifetime: 60 * day, Retention: 60 * day}},
+		{auth.Settings{RefreshLifetime: day, Retention: day}, auth.Settings{RefreshLifetime: day, Retention: day}},
+		{auth.Settings{RefreshLifetime: 1500 * time.Millisecond, Retention: 1500 * time.Millisecond}, auth.Settings{RefreshLifetime: 1500 * time.Millisecond, Retention: 2 * time.Second}},
+	} {
+		if got, err := test.given.Complete(); err != nil || got != test.want {
+			t.Errorf("%+v: got %+v, %v", test.given, got, err)
+		}
+	}
+	for _, wrong := range []auth.Settings{
+		{RefreshLifetime: 2 * day, Retention: day},
+		{Retention: day},
+		{RefreshLifetime: -1},
+		{Retention: -1},
+		{Retention: math.MaxInt64},
+		{RefreshLifetime: math.MaxInt64},
+	} {
+		if got, err := wrong.Complete(); !errors.Is(err, auth.ErrInvalidSettings) {
+			t.Errorf("%+v: got %+v, %v", wrong, got, err)
+		}
+	}
+}
+
+func TestSessionsEndWhenTheyExpireOrAreInvalidated(t *testing.T) {
+	now := time.Now()
+	for name, test := range map[string]struct {
+		session auth.Session
+		want    bool
+	}{
+		"nobody":       {auth.Session{}, false},
+		"active":       {auth.Session{ExpiresAt: now.Add(time.Second)}, true},
+		"expiring now": {auth.Session{ExpiresAt: now}, false},
+		"expired":      {auth.Session{ExpiresAt: now.Add(-time.Second)}, false},
+		"invalidated":  {auth.Session{ExpiresAt: now.Add(time.Second), InvalidatedAt: now}, false},
+	} {
+		if got := test.session.IsActive(now); got != test.want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+}
+
+func TestSessionsNeverShowTheirID(t *testing.T) {
+	content, err := json.Marshal(auth.Session{ID: "secret", FamilyID: "family", Kind: auth.PageSession})
+	if err != nil || strings.Contains(string(content), "secret") || !strings.Contains(string(content), `"familyId":"family"`) || strings.Contains(string(content), "invalidatedAt") {
+		t.Errorf("got %s, %v", content, err)
+	}
+}

@@ -198,10 +198,10 @@ start_mongo() {
 	[[ -z ${FIBRIL_TEST_MONGO_URI:-} ]] || return 0
 	if command -v "$mongod" >/dev/null; then
 		mkdir "$work/mongo"
-		"$mongod" --dbpath "$work/mongo" --port "$port" --bind_ip 127.0.0.1 >"$evidence/mongod.txt" 2>&1 &
+		"$mongod" --dbpath "$work/mongo" --port "$port" --bind_ip 127.0.0.1 --setParameter ttlMonitorSleepSecs=1 >"$evidence/mongod.txt" 2>&1 &
 		is_ready() { (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; }
 	elif command -v docker >/dev/null; then
-		docker run -d --rm --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 >"$evidence/mongod.txt" 2>&1 || return 1
+		docker run -d --rm --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 --setParameter ttlMonitorSleepSecs=1 >"$evidence/mongod.txt" 2>&1 || return 1
 		is_ready() { docker exec "$mongo_container" mongosh --quiet --eval 'db.runCommand({ping: 1})' >/dev/null 2>&1; }
 	else
 		return 1

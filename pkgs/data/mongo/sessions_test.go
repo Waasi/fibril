@@ -1,0 +1,152 @@
+package mongo_test
+
+import (
+	"context"
+	"errors"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	driver "go.mongodb.org/mongo-driver/v2/mongo"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+	"github.com/waasi/fibril/pkgs/data/mongo/mongotest"
+	"github.com/waasi/fibril/pkgs/data/storetest"
+	"github.com/waasi/fibril/pkgs/models/auth"
+)
+
+const (
+	member         data.ID = "65a00000000000000000000a"
+	removalTimeout         = 20 * time.Second
+)
+
+func openSessions(t *testing.T, database mongo.Database, settings auth.Settings) mongo.Sessions {
+	t.Helper()
+	sessions, err := mongo.NewSessions(database, settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sessions.CreateIndexes(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return sessions
+}
+
+func createSession(t *testing.T, sessions mongo.Sessions, lifetime time.Duration) auth.Session {
+	t.Helper()
+	created, err := sessions.Create(t.Context(), auth.Session{UserID: member, Kind: auth.PageSession, ExpiresAt: time.Now().Add(lifetime)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return created
+}
+
+func TestMongoSessionsBehaveLikeAnySessions(t *testing.T) {
+	storetest.RunSessions(t, func(t *testing.T) auth.Sessions {
+		return openSessions(t, mongotest.Database(t), auth.Settings{})
+	})
+}
+
+func TestSessionSettingsAreChecked(t *testing.T) {
+	if _, err := mongo.NewSessions(mongo.Database{}, auth.Settings{Retention: -1}); !errors.Is(err, auth.ErrInvalidSettings) {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestTheDatabaseHoldsNoUsableSessionIDs(t *testing.T) {
+	database := mongotest.Database(t)
+	created := createSession(t, openSessions(t, database, auth.Settings{}), time.Hour)
+	stored, err := database.Collection("sessions").FindOne(t.Context(), bson.D{}).Raw()
+	if err != nil || strings.Contains(stored.String(), created.ID) || !strings.Contains(stored.String(), created.FamilyID) {
+		t.Errorf("got %s, %v", stored, err)
+	}
+}
+
+func TestChangingTheRetentionUpdatesTheIndex(t *testing.T) {
+	database := mongotest.Database(t)
+	for _, retention := range []time.Duration{48 * time.Hour, 48 * time.Hour, 72 * time.Hour, 24 * time.Hour} {
+		openSessions(t, database, auth.Settings{RefreshLifetime: time.Hour, Retention: retention})
+		indexes, err := database.Collection("sessions").Indexes().ListSpecifications(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		removals := map[string]int32{}
+		for _, index := range indexes {
+			if index.ExpireAfterSeconds != nil {
+				removals[index.Name] = *index.ExpireAfterSeconds
+			}
+		}
+		if len(indexes) != 5 || len(removals) != 2 || removals["expiresAt_1"] != 0 || removals["invalidatedAt_1"] != int32(retention.Seconds()) {
+			t.Errorf("%s: %d indexes, %v", retention, len(indexes), removals)
+		}
+	}
+	mongotest.ExpectIndexes(t, database.Collection("sessions"), "familyId", "userId")
+}
+
+func TestSessionsAreRemovedAfterTheirRetention(t *testing.T) {
+	database, shortDatabase := mongotest.Database(t), mongotest.Database(t)
+	expectFastRemoval(t, database)
+	sessions := openSessions(t, database, auth.Settings{})
+	short := openSessions(t, shortDatabase, auth.Settings{RefreshLifetime: time.Second, Retention: time.Second})
+	live := createSession(t, sessions, time.Hour)
+	invalidated := createSession(t, sessions, 1500*time.Millisecond)
+	outdated := createSession(t, short, time.Second)
+	if err := errors.Join(sessions.Invalidate(t.Context(), invalidated.ID), short.Invalidate(t.Context(), outdated.ID)); err != nil {
+		t.Fatal(err)
+	}
+	expired := createSession(t, sessions, 1600*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), removalTimeout)
+	defer cancel()
+	waitUntilRemoved(ctx, t, sessions, expired)
+	waitUntilRemoved(ctx, t, short, outdated)
+	for name, kept := range map[string]auth.Session{"live": live, "recently invalidated": invalidated} {
+		if _, err := sessions.Find(t.Context(), kept.ID); err != nil {
+			t.Errorf("the %s session: %v", name, err)
+		}
+	}
+}
+
+func expectFastRemoval(t *testing.T, database mongo.Database) {
+	t.Helper()
+	var settings struct {
+		Seconds int `bson:"ttlMonitorSleepSecs"`
+	}
+	command := bson.D{{Key: "getParameter", Value: 1}, {Key: "ttlMonitorSleepSecs", Value: 1}}
+	err := database.Client().Database("admin").RunCommand(t.Context(), command).Decode(&settings)
+	if err == nil && settings.Seconds == 1 {
+		return
+	}
+	reason := "start mongod with --setParameter ttlMonitorSleepSecs=1 to see it remove sessions"
+	if os.Getenv(mongotest.RequiredVariable) != "" {
+		t.Fatal(reason, err)
+	}
+	t.Skip(reason)
+}
+
+func waitUntilRemoved(ctx context.Context, t *testing.T, sessions mongo.Sessions, session auth.Session) {
+	t.Helper()
+	ticks := time.NewTicker(100 * time.Millisecond)
+	defer ticks.Stop()
+	for {
+		if _, err := sessions.Find(ctx, session.ID); errors.Is(err, data.ErrNotFound) {
+			return
+		} else if err != nil {
+			t.Fatalf("the session was not removed: %v", err)
+		}
+		<-ticks.C
+	}
+}
+
+func TestUniqueIndexesRefuseRepeatedValues(t *testing.T) {
+	store := open(t)
+	if err := errors.Join(store.EnsureUniqueIndexes(t.Context()), store.EnsureUniqueIndexes(t.Context(), "title"), store.EnsureUniqueIndexes(t.Context(), "title")); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, store, invoice{Title: "one"}, invoice{Title: "two"})
+	if _, err := store.Create(t.Context(), invoice{Title: "one"}); !driver.IsDuplicateKeyError(err) {
+		t.Errorf("got %v", err)
+	}
+}

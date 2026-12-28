@@ -8,6 +8,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/internal/documents"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 func NewStore[T any, PT data.Model[T]](database Database, collection string) Store[T, PT] {
@@ -16,6 +17,14 @@ func NewStore[T any, PT data.Model[T]](database Database, collection string) Sto
 
 func NewHistory(database Database) History {
 	return History{database.Collection(historyCollection)}
+}
+
+func NewSessions(database Database, settings auth.Settings) (Sessions, error) {
+	complete, err := settings.Complete()
+	if err != nil {
+		return Sessions{}, err
+	}
+	return Sessions{database.Collection(sessionsCollection), complete}, nil
 }
 
 func NewDatabase(address, name string) (Database, error) {

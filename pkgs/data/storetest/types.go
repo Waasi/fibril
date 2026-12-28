@@ -5,9 +5,12 @@ import (
 	"time"
 
 	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 type Open func(t *testing.T) data.Store[Invoice]
+
+type OpenSessions func(t *testing.T) auth.Sessions
 
 type Line struct {
 	ProductID data.ID      `json:"productId" bson:"productId"`
