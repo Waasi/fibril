@@ -1,5 +1,3 @@
-EDGES :=
-
 .PHONY: setup lint verify
 
 setup:
@@ -10,7 +8,7 @@ lint:
 	@if [ -z "$$(find . -name '*.go' -not -path './vendor/*' -print -quit)" ]; then \
 		echo "lint: no .go files yet, nothing to check"; \
 	else \
-		golangci-lint run ./... && go tool orglint -layout.edges=$(EDGES) ./...; \
+		golangci-lint run ./... && go run ./cmd/fibrillint ./...; \
 	fi
 
 verify:

@@ -1,0 +1,15 @@
+package middlewares
+[%- if .Members%]
+
+import (
+[%- range .Members%]
+	"[%$.Module%]/middlewares/[%.Package%]"
+[%- end%]
+)
+[%- end%]
+
+type Middlewares struct {
+[%- range .Members%]
+	[%.Field%] [%.Package%].[%.Type%]
+[%- end%]
+}

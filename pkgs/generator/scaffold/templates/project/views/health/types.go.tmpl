@@ -1,0 +1,22 @@
+package health
+[%- if .XML%]
+
+import "encoding/xml"
+[%- end%]
+
+type ShowData struct {
+	Status string
+}
+[%- if .JSON%]
+
+type ShowResponse struct {
+	Status string `json:"status"`
+}
+[%- end%]
+[%- if .XML%]
+
+type ShowDocument struct {
+	XMLName xml.Name `xml:"health"`
+	Status  string   `xml:"status"`
+}
+[%- end%]

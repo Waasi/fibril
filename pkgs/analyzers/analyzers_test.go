@@ -1,0 +1,90 @@
+package analyzers
+
+import (
+	"testing"
+
+	"golang.org/x/tools/go/analysis"
+
+	"github.com/waasi/fibril/pkgs/analyzers/fiberimports"
+	"github.com/waasi/fibril/pkgs/analyzers/handlershape"
+	"github.com/waasi/fibril/pkgs/analyzers/lintertest"
+	"github.com/waasi/fibril/pkgs/analyzers/pureviews"
+	"github.com/waasi/fibril/pkgs/analyzers/routed"
+	"github.com/waasi/fibril/pkgs/analyzers/routershape"
+	"github.com/waasi/fibril/pkgs/analyzers/values"
+	"github.com/waasi/fibril/pkgs/analyzers/viewformats"
+)
+
+func TestAnalyzers(t *testing.T) {
+	const handlerNew = "package user\n\nimport \"demo/types\"\n\n"
+	const fiberImport = "import \"github.com/gofiber/fiber/v3\"\n\n"
+	const routedRouter = "package user // want package:`user.GetUser`\n\nimport \"demo/handlers\"\n\ntype UserRouter struct{ handlers handlers.Handlers }\n\nfunc (router UserRouter) handler() any { return router.handlers.User.GetUser }\n"
+	const routedRoots = "package routers\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n"
+	tests := []struct {
+		name     string
+		analyzer *analysis.Analyzer
+		changes  map[string]string
+	}{
+		{"fiberimports allows the layout", fiberimports.Analyzer, nil},
+		{"fiberimports flags business logic", fiberimports.Analyzer, map[string]string{
+			"pkgs/store/store.go": "package store\n\nimport \"github.com/gofiber/fiber/v3\" // want `Only handlers/.*fiber.Ctx.*plain values`\n\ntype Store struct{ ctx fiber.Ctx }\n",
+		}},
+		{"handlershape allows the layout", handlershape.Analyzer, nil},
+		{"handlershape flags a missing struct", handlershape.Analyzer, map[string]string{
+			"handlers/order/order.go": "package order // want `must define the struct <Resource>Handler for handlers/order`\n",
+		}},
+		{"handlershape flags other fields", handlershape.Analyzer, map[string]string{
+			"handlers/user/types.go": "package user\n\n" + fiberImport + "type UserHandler struct {\n\tGetUser fiber.Handler\n\tName string // want `UserHandler.Name must be a fiber.Handler`\n}\n",
+			"handlers/user/new.go":   handlerNew + "func New(deps types.Deps) UserHandler {\n\treturn UserHandler{getUser(deps), \"\"}\n}\n",
+		}},
+		{"handlershape flags unset fields", handlershape.Analyzer, map[string]string{
+			"handlers/user/new.go": handlerNew + "func New(deps types.Deps) UserHandler {\n\t_ = getUser\n\treturn UserHandler{} // want `Missing: GetUser`\n}\n",
+		}},
+		{"handlershape flags pointers", handlershape.Analyzer, map[string]string{
+			"handlers/user/new.go": handlerNew + "func New(deps types.Deps) *UserHandler { // want `New must return UserHandler as a value`\n\treturn &UserHandler{GetUser: getUser(deps)}\n}\n",
+		}},
+		{"handlershape flags a constructor without a literal", handlershape.Analyzer, map[string]string{
+			"handlers/user/new.go": handlerNew + "func New(deps types.Deps) (handler UserHandler) { // want `with every field set`\n\thandler.GetUser = getUser(deps)\n\treturn handler\n}\n",
+		}},
+		{"handlershape flags middlewares without New", handlershape.Analyzer, map[string]string{
+			"middlewares/logging/logging.go": "package logging // want `new.go must define New.*LoggingMiddleware`\n\n" + fiberImport + "type LoggingMiddleware struct{ LogRequest fiber.Handler }\n",
+		}},
+		{"routershape allows the layout", routershape.Analyzer, nil},
+		{"routershape flags a missing struct", routershape.Analyzer, map[string]string{
+			"routers/order/order.go": "package order // want `must define the struct <Resource>Router for routers/order`\n",
+		}},
+		{"routershape flags a missing New", routershape.Analyzer, map[string]string{
+			"routers/order/order.go": "package order // want `new.go must define New.*OrderRouter`\n\ntype OrderRouter struct{}\n",
+		}},
+		{"routershape flags other inputs", routershape.Analyzer, map[string]string{
+			"routers/order/order.go": "package order\n\nimport \"demo/handlers\"\n\ntype OrderRouter struct{}\n\nfunc New(handlers handlers.Handlers) OrderRouter { return OrderRouter{} } // want `New must take handlers.Handlers and middlewares.Middlewares`\n",
+		}},
+		{"values allows the layout", values.Analyzer, nil},
+		{"values flags pointers", values.Analyzer, map[string]string{
+			"types/types.go":          "package types\n\ntype Pinger interface{ Ping() error }\n\ntype Deps struct {\n\tPinger *Pinger // want `Deps.Pinger must be a value`\n}\n",
+			"middlewares/roots.go":    "package middlewares\n\nimport \"demo/middlewares/logging\"\n\ntype Middlewares struct {\n\tLogging *logging.LoggingMiddleware // want `Middlewares.Logging must be a value`\n}\n",
+			"routers/order/order.go":  "package order\n\ntype OrderRouter struct {\n\tname *string // want `OrderRouter.name must be a value`\n}\n",
+			"handlers/order/order.go": "package order\n\ntype OrderHandler struct {\n\tName *string // want `OrderHandler.Name must be a value`\n}\n",
+		}},
+		{"routed allows the layout", routed.Analyzer, map[string]string{"routers/user/user.go": routedRouter, "routers/roots.go": routedRoots}},
+		{"routed flags a handler without a route", routed.Analyzer, map[string]string{
+			"routers/user/user.go":   routedRouter,
+			"handlers/user/types.go": "package user\n\n" + fiberImport + "type UserHandler struct {\n\tGetUser fiber.Handler\n\tArchive fiber.Handler\n}\n",
+			"routers/roots.go":       "package routers // want `UserHandler.Archive has no route. Add to routers/user/routes.go: app.Post\\(\"/users/:id/archive\", router.handlers.User.Archive\\)`\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
+		}},
+		{"pureviews allows the layout", pureviews.Analyzer, nil},
+		{"pureviews flags impure imports and Deps", pureviews.Analyzer, map[string]string{
+			"views/order/order.go": "package order\n\nimport (\n\t\"github.com/gofiber/fiber/v3\" // want `Views must not import Fiber`\n\n\t\"demo/pkgs/store\" // want `Views must not import implementations`\n\t\"demo/types\"\n)\n\nfunc Show(ctx fiber.Ctx, store store.Store, deps types.Deps) {} // want `Views must not use types.Deps`\n",
+		}},
+		{"viewformats allows the layout", viewformats.Analyzer, nil},
+		{"viewformats flags formats without a view", viewformats.Analyzer, map[string]string{
+			"handlers/user/get_user.go": "package user\n\nimport (\n\t\"github.com/gofiber/fiber/v3\"\n\t\"github.com/waasi/fibril/pkgs/conventions\"\n\n\t\"demo/types\"\n\tviews \"demo/views/user\"\n)\n\nfunc getUser(_ types.Deps) fiber.Handler {\n\treturn func(ctx fiber.Ctx) error {\n\t\treturn conventions.Render(ctx,\n\t\t\tconventions.HTML(views.ShowJSON(views.ShowData{})), // want `Render HTML from a view.*<View>HTML in views/user/html.templ`\n\t\t\tconventions.JSON(\"raw\"), // want `Render JSON from a view.*<View>JSON in views/user/json.go`\n\t\t)\n\t}\n}\n",
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			lintertest.Run(t, test.analyzer, test.changes)
+		})
+	}
+}

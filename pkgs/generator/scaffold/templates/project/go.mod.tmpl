@@ -1,0 +1,23 @@
+module [%.Module%]
+
+go [%.GoVersion%]
+
+tool (
+[%- if .HTML%]
+	github.com/a-h/templ/cmd/templ
+[%- end%]
+	github.com/waasi/fibril/cmd/fibrillint
+	github.com/waasi/fibril/cmd/fibrilroots
+)
+
+require (
+[%- if .HTML%]
+	github.com/a-h/templ [%.TemplVersion%]
+[%- end%]
+	github.com/gofiber/fiber/v3 [%.FiberVersion%]
+	github.com/waasi/fibril [%.FibrilVersion%]
+)
+[%- if .FibrilSource%]
+
+replace github.com/waasi/fibril => [%.FibrilSource%]
+[%- end%]

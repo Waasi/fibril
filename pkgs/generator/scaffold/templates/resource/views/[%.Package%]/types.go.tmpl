@@ -1,0 +1,33 @@
+package [%.Package%]
+[%- if .XML%]
+
+import "encoding/xml"
+[%- end%]
+[%- range .Actions%]
+
+type [%.View%]Data struct {
+	Title string
+[%- if .HasID%]
+	ID string
+[%- end%]
+}
+[%- if $.JSON%]
+
+type [%.View%]Response struct {
+	Title string `json:"title"`
+[%- if .HasID%]
+	ID string `json:"id"`
+[%- end%]
+}
+[%- end%]
+[%- if $.XML%]
+
+type [%.View%]Document struct {
+	XMLName xml.Name `xml:"[%$.Name%]"`
+	Title string `xml:"title"`
+[%- if .HasID%]
+	ID string `xml:"id"`
+[%- end%]
+}
+[%- end%]
+[%- end%]

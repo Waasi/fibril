@@ -1,0 +1,16 @@
+---
+name: fibril
+description: Add, remove or inspect pages, endpoints, handlers, views and routes in this Fiber project with the fibril CLI. Use whenever a task needs a new handler, action, page, API endpoint or resource.
+---
+
+# fibril
+
+Generate code with fibril instead of creating or copying handler, view and router files by hand.
+
+- To add a handler, run `fibril g handler <resource> <action>...` with `--dry-run` first, then without. Example: `fibril g handler orders index show`.
+- To add an action to an existing resource, run the same command, then add the route line it prints to `routers/<resource>/routes.go`.
+- To remove a resource, run `fibril d handler <resource> --dry-run`, then with `--force`.
+- Check routes with `fibril routes --json`.
+- If a tool is missing, run `fibril doctor`.
+
+Never edit `types.go` and `new.go` directly under `handlers/`, `middlewares/` or `routers/`: they are generated.

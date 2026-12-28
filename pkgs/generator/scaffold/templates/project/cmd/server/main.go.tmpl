@@ -1,0 +1,24 @@
+package main
+
+import (
+	"log"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+	"[%.Module%]/pkgs/heartbeat"
+	"[%.Module%]/pkgs/utils"
+	"[%.Module%]/routers"
+	"[%.Module%]/types"
+)
+
+func main() {
+	deps := types.Deps{Pinger: heartbeat.New()}
+	app := fiber.New(fiber.Config{ErrorHandler: conventions.ErrorHandler})
+	routers.New(handlers.New(deps), middlewares.New(deps)).Register(app)
+	if err := conventions.Serve(app, utils.EnvOr("ADDRESS", ":3000")); err != nil {
+		log.Fatal(err)
+	}
+}

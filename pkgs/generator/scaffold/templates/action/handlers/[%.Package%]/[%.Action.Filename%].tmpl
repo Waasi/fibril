@@ -1,0 +1,29 @@
+package [%.Package%]
+
+import (
+	"github.com/gofiber/fiber/v3"
+[%- if .Formats%]
+	"github.com/waasi/fibril/pkgs/conventions"
+[%- end%]
+
+	"[%.Module%]/types"
+[%- if .Formats%]
+	views "[%.Module%]/views/[%.Package%]"
+[%- end%]
+)
+
+func [%.Action.Function%](_ types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+[%- if .Formats%]
+		data := views.[%.Action.View%]Data{Title: "[%.Action.Title%]"[%if .Action.HasID%], ID: ctx.Params("id")[%end%]}
+		return conventions.Render(ctx,
+[%- $view := .Action.View%]
+[%- range .Formats%]
+			conventions.[%.Suffix%](views.[%$view%][%.Suffix%](data)),
+[%- end%]
+		)
+[%- else%]
+		return ctx.SendStatus(fiber.StatusNoContent)
+[%- end%]
+	}
+}

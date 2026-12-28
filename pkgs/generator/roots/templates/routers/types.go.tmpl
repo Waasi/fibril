@@ -1,0 +1,15 @@
+package routers
+[%- if .Members%]
+
+import (
+[%- range .Members%]
+	"[%$.Module%]/routers/[%.Package%]"
+[%- end%]
+)
+[%- end%]
+
+type Routers struct {
+[%- range .Members%]
+	[%.Field%] [%.Package%].[%.Type%]
+[%- end%]
+}

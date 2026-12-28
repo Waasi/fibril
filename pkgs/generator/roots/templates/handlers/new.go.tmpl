@@ -1,0 +1,16 @@
+package handlers
+
+import (
+[%- range .Members%]
+	"[%$.Module%]/handlers/[%.Package%]"
+[%- end%]
+	"[%.Module%]/types"
+)
+
+func New(deps types.Deps) Handlers {
+	return Handlers{
+[%- range .Members%]
+		[%.Field%]: [%.Package%].New(deps),
+[%- end%]
+	}
+}

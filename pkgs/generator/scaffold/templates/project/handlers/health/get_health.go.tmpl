@@ -1,0 +1,24 @@
+package health
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"[%.Module%]/types"
+	views "[%.Module%]/views/health"
+)
+
+func getHealth(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		data := views.ShowData{Status: "ok"}
+		if err := deps.Pinger.Ping(ctx.Context()); err != nil {
+			ctx.Status(fiber.StatusServiceUnavailable)
+			data.Status = "unavailable"
+		}
+		return conventions.Render(ctx,
+[%- range .Formats%]
+			conventions.[%.Suffix%](views.Show[%.Suffix%](data)),
+[%- end%]
+		)
+	}
+}

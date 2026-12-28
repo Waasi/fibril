@@ -1,0 +1,7 @@
+package [%.Package%]
+[%- range .Actions%]
+
+func [%.View%]XML(data [%.View%]Data) [%.View%]Document {
+	return [%.View%]Document{Title: data.Title[%if .HasID%], ID: data.ID[%end%]}
+}
+[%- end%]

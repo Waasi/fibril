@@ -1,0 +1,29 @@
+# Working in this repo
+
+- Restate the task in your own words before changing code.
+- Generate handlers, views and routes with `fibril g handler`, not by hand.
+- Run `make lint` after changes and fix every error.
+- Run `make verify` before saying work is done, and attach the `evidence/` output to PRs.
+- Comments are not allowed (enforced by lint). Express intent in names and tests.
+- When corrected, propose a lint rule, type or test that would have caught it.
+- Feature map: [FEATURES.md](FEATURES.md)
+
+## Layout
+
+- `cmd/server/`: builds `Deps`, then `Handlers` and `Middlewares`, then `Routers`, and serves. The only place that wires concrete types.
+- `types/`: the `Deps` struct and the interfaces it holds
+- `handlers/<resource>/`: `<Resource>Handler`, one `fiber.Handler` field and one file per action
+- `middlewares/<name>/`: `<Name>Middleware`, in the same shape
+- `routers/<resource>/`: `<Resource>Router`. Routes are in `routes.go`.
+- `views/<resource>/`: view data and one file per format. Views take data and return output; they never see Fiber or `Deps`.
+- `pkgs/`: implementations of the interfaces in `types/`, plus `pkgs/models` and `pkgs/utils`
+
+`types.go` and `new.go` directly under `handlers/`, `middlewares/` and `routers/` are generated from the subfolders. Never edit them; run `make generate`.
+
+## Dependency injection
+
+Constructors take `types.Deps` and return a value, never a pointer. To add a dependency, declare its interface in `types/types.go`, add it to `Deps`, implement it in `pkgs/<name>/` and set it in `cmd/server/main.go`.
+
+## View formats
+
+This project renders: [%range $index, $format := .Formats%][%if $index%], [%end%]`[%$format%]`[%end%]. An action builds one data value and passes it to a view function per format; `conventions.Render` picks one from the `Accept` header and answers 406 when none matches.

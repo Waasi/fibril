@@ -1,0 +1,11 @@
+package [%.Package%]
+
+import (
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+)
+
+type [%.Type%]Router struct {
+	handlers    handlers.Handlers
+	middlewares middlewares.Middlewares
+}

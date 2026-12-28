@@ -1,0 +1,10 @@
+package health
+
+import (
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+)
+
+func New(handlers handlers.Handlers, middlewares middlewares.Middlewares) HealthRouter {
+	return HealthRouter{handlers: handlers, middlewares: middlewares}
+}

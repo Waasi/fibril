@@ -1,0 +1,48 @@
+package models
+
+type Format string
+
+type Resource struct {
+	name string
+}
+
+type Action struct {
+	name     string
+	resource Resource
+}
+
+type Route struct {
+	Method string
+	Path   string
+}
+
+type RouteInfo struct {
+	Method      string   `json:"method"`
+	Path        string   `json:"path"`
+	Handler     string   `json:"handler"`
+	Middlewares []string `json:"middlewares"`
+}
+
+type File struct {
+	Path       string
+	Content    []byte
+	Executable bool
+	Update     bool
+}
+
+type Report struct {
+	Created     []string
+	Updated     []string
+	Overwritten []string
+	Skipped     []string
+}
+
+type Config struct {
+	Formats []Format `json:"formats"`
+}
+
+type conventionalAction struct {
+	view   string
+	method string
+	member bool
+}

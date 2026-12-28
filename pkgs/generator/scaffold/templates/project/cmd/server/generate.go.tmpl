@@ -1,0 +1,6 @@
+package main
+
+//go:generate go tool fibrilroots
+[%- if .HTML%]
+//go:generate go tool templ generate -path ../..
+[%- end%]

@@ -1,0 +1,9 @@
+package health
+
+import "[%.Module%]/types"
+
+func New(deps types.Deps) HealthHandler {
+	return HealthHandler{
+		GetHealth: getHealth(deps),
+	}
+}

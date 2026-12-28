@@ -1,0 +1,16 @@
+package middlewares
+
+import (
+[%- range .Members%]
+	"[%$.Module%]/middlewares/[%.Package%]"
+[%- end%]
+	"[%.Module%]/types"
+)
+
+func New(deps types.Deps) Middlewares {
+	return Middlewares{
+[%- range .Members%]
+		[%.Field%]: [%.Package%].New(deps),
+[%- end%]
+	}
+}

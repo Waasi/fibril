@@ -1,0 +1,15 @@
+package handlers
+[%- if .Members%]
+
+import (
+[%- range .Members%]
+	"[%$.Module%]/handlers/[%.Package%]"
+[%- end%]
+)
+[%- end%]
+
+type Handlers struct {
+[%- range .Members%]
+	[%.Field%] [%.Package%].[%.Type%]
+[%- end%]
+}

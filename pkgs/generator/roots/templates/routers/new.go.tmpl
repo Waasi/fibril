@@ -1,0 +1,25 @@
+package routers
+
+import (
+	"github.com/gofiber/fiber/v3"
+
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+[%- range .Members%]
+	"[%$.Module%]/routers/[%.Package%]"
+[%- end%]
+)
+
+func New(handlers handlers.Handlers, middlewares middlewares.Middlewares) Routers {
+	return Routers{
+[%- range .Members%]
+		[%.Field%]: [%.Package%].New(handlers, middlewares),
+[%- end%]
+	}
+}
+
+func (routers Routers) Register(app fiber.Router) {
+[%- range .Members%]
+	routers.[%.Field%].Register(app)
+[%- end%]
+}

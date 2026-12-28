@@ -1,0 +1,19 @@
+package [%.Package%]
+[%- range .Actions%]
+
+templ [%.View%]HTML(data [%.View%]Data) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>{ data.Title }</title>
+		</head>
+		<body>
+			<h1>{ data.Title }</h1>
+[%- if .HasID%]
+			<p>{ data.ID }</p>
+[%- end%]
+		</body>
+	</html>
+}
+[%- end%]

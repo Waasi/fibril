@@ -9,4 +9,14 @@
 
 ## Layout
 
-_Fill in for this project: the main directories and what belongs in each._
+- `cmd/fibril/`: the CLI. One file per command; the only place that combines packages from `pkgs/`.
+- `cmd/fibrillint/`: the linter that projects run
+- `cmd/fibrilroots/`: regenerates a project's root files, called by `go generate`
+- `pkgs/models/`: names, actions, routes and formats, with their naming rules
+- `pkgs/generator/`: `engine` renders and writes files, `scaffold` holds the templates, `resource` adds and removes resources, `roots` builds the root files, `lockfile` tracks edits, `project` finds and reads a project
+- `pkgs/analyzers/`: one folder per lint rule, tested together in `analyzers_test.go`
+- `pkgs/conventions/`: the runtime package that generated projects import
+- `pkgs/toolchain/`: runs external commands and backs `fibril doctor`
+- `verify/`: the end-to-end test
+
+Templates end in `.tmpl` and use `[%` and `%]` as delimiters.

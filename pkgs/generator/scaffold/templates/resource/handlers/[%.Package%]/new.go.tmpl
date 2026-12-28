@@ -1,0 +1,11 @@
+package [%.Package%]
+
+import "[%.Module%]/types"
+
+func New(deps types.Deps) [%.Type%]Handler {
+	return [%.Type%]Handler{
+[%- range .Actions%]
+		[%.Field%]: [%.Function%](deps),
+[%- end%]
+	}
+}

@@ -1,0 +1,75 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/spf13/cobra"
+
+	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/models"
+	"github.com/waasi/fibril/pkgs/toolchain"
+)
+
+func newMakeCommand(target, short string) *cobra.Command {
+	return &cobra.Command{
+		Use:   target,
+		Short: short,
+		Args:  cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			found, err := project.Find(".")
+			if err != nil {
+				return err
+			}
+			return alreadyReported(runnerFor(command, found.Root).Run(command.Context(), "make", "--no-print-directory", target))
+		},
+	}
+}
+
+func newDoctorCommand() *cobra.Command {
+	return &cobra.Command{
+		Use:   "doctor",
+		Short: "Check that the tools fibril needs are installed",
+		Args:  cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			requirements, err := findRequirements()
+			if err != nil {
+				return err
+			}
+			return printChecks(command, toolchain.Diagnose(command.Context(), requirements))
+		},
+	}
+}
+
+func findRequirements() (toolchain.Requirements, error) {
+	found, err := project.Find(".")
+	if errors.Is(err, project.ErrNoProject) {
+		return toolchain.Requirements{}, nil
+	}
+	return toolchain.Requirements{
+		Root:      found.Root,
+		GoVersion: found.GoVersion,
+		Templ:     slices.Contains(found.Config.Formats, models.HTML),
+		Tools:     found.Tools,
+	}, err
+}
+
+func printChecks(command *cobra.Command, checks []toolchain.Check) error {
+	problems := 0
+	for _, check := range checks {
+		status := "ok"
+		if check.Fix != "" {
+			status = "missing"
+			problems++
+		}
+		printLine(command, fmt.Sprintf("%-8s %-14s %s", status, check.Name, check.Detail))
+		if check.Fix != "" {
+			printLine(command, "         fix: "+check.Fix)
+		}
+	}
+	if problems > 0 {
+		return fmt.Errorf("%d of %d checks failed", problems, len(checks))
+	}
+	return nil
+}

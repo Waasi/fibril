@@ -1,0 +1,9 @@
+package [%.Package%]
+
+import "github.com/gofiber/fiber/v3"
+
+func (router [%.Type%]Router) Register(app fiber.Router) {
+[%- range .Actions%]
+	[%.RouteLine%]
+[%- end%]
+}

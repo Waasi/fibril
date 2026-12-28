@@ -1,0 +1,19 @@
+package logging
+
+import (
+	"log/slog"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+
+	"[%.Module%]/types"
+)
+
+func logRequest(_ types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		start := time.Now()
+		err := ctx.Next()
+		slog.Info("request", "method", ctx.Method(), "path", ctx.Path(), "duration", time.Since(start), "error", err)
+		return err
+	}
+}

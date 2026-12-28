@@ -1,0 +1,11 @@
+package health
+
+import (
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+)
+
+type HealthRouter struct {
+	handlers    handlers.Handlers
+	middlewares middlewares.Middlewares
+}

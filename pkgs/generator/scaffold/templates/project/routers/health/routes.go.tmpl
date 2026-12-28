@@ -1,0 +1,7 @@
+package health
+
+import "github.com/gofiber/fiber/v3"
+
+func (router HealthRouter) Register(app fiber.Router) {
+	app.Get("/health", router.middlewares.Logging.LogRequest, router.handlers.Health.GetHealth)
+}
