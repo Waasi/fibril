@@ -3,12 +3,10 @@ package mongo_test
 import (
 	"cmp"
 	"errors"
-	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +17,7 @@ import (
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/mongo"
 	"github.com/waasi/fibril/pkgs/data/mongo/mongotest"
+	"github.com/waasi/fibril/pkgs/data/storetest"
 )
 
 type line struct {
@@ -66,12 +65,10 @@ func seed(t *testing.T, store mongo.Store[invoice, *invoice], invoices ...invoic
 	return created
 }
 
-func titles(page data.Page[invoice]) string {
-	var found []string
-	for _, item := range page.Items {
-		found = append(found, item.Title)
-	}
-	return strings.Join(found, " ")
+func TestTheMongoStoreBehavesLikeAnyStore(t *testing.T) {
+	storetest.Run(t, func(t *testing.T) data.Store[storetest.Invoice] {
+		return mongo.NewStore[storetest.Invoice](mongotest.Database(t), "invoices")
+	})
 }
 
 func TestDocumentsRoundTrip(t *testing.T) {
@@ -108,164 +105,6 @@ func TestDocumentsRoundTrip(t *testing.T) {
 		if value, err := stored.LookupErr(strings.Split(path, ".")...); err != nil || value.Type != want {
 			t.Errorf("%s is stored as %s, want %s (%v)", path, value.Type, want, err)
 		}
-	}
-}
-
-func TestEmptyReferencesAreStoredAsNull(t *testing.T) {
-	store := open(t)
-	created := seed(t, store, invoice{Title: "one"})[0]
-	found, err := store.FindOne(t.Context(), data.Where(data.Equal("companyId", data.ID(""))))
-	if err != nil || found.ID != created.ID || !found.CompanyID.IsZero() {
-		t.Errorf("got %+v, %v", found, err)
-	}
-}
-
-func TestQueryOperators(t *testing.T) {
-	store := open(t)
-	company := data.ID(bson.NewObjectID().Hex())
-	created := seed(t, store,
-		invoice{Title: "a", Total: 1, Amount: decimalOf(t, "1.5"), Lines: []line{{ProductID: company}}},
-		invoice{Title: "b", Total: 2, Amount: decimalOf(t, "2.5"), CompanyID: company},
-		invoice{Title: "c", Total: 3, Amount: decimalOf(t, "10")},
-		invoice{Title: "d", Total: 3, Amount: decimalOf(t, "20")},
-	)
-	for name, test := range map[string]struct {
-		query data.Query
-		want  string
-	}{
-		"everything":        {data.Query{}, "a b c d"},
-		"equals":            {data.Where(data.Equal("title", "b")), "b"},
-		"equals id":         {data.Where(data.Equal("id", created[2].ID)), "c"},
-		"equals reference":  {data.Where(data.Equal("companyId", company)), "b"},
-		"equals nested":     {data.Where(data.Equal("lines.productId", company)), "a"},
-		"values are data":   {data.Where(data.Equal("title", bson.D{{Key: "$ne", Value: "a"}})), ""},
-		"not equals":        {data.Where(data.NotEqual("title", "b")), "a c d"},
-		"greater than":      {data.Where(data.GreaterThan("total", 2)), "c d"},
-		"less than":         {data.Where(data.LessThan("total", 2)), "a"},
-		"decimals compare":  {data.Where(data.GreaterThan("amount", decimalOf(t, "2.50"))), "c d"},
-		"in":                {data.Where(data.In("title", "a", "d", "z")), "a d"},
-		"in ids":            {data.Where(data.In("id", created[0].ID, created[3].ID)), "a d"},
-		"in nothing":        {data.Where(data.In[string]("title")), ""},
-		"several":           {data.Where(data.Equal("total", 3), data.NotEqual("title", "c")), "d"},
-		"same field twice":  {data.Where(data.GreaterThan("total", 1), data.LessThan("total", 3)), "b"},
-		"or":                {data.Where(data.Or(data.Equal("title", "a"), data.Equal("total", 3))), "a c d"},
-		"and inside or":     {data.Where(data.Or(data.And(data.Equal("total", 3), data.Equal("title", "d")), data.Equal("title", "a"))), "a d"},
-		"empty and":         {data.Where(data.And()), "a b c d"},
-		"empty or":          {data.Where(data.Or()), ""},
-		"sort":              {data.Query{}.SortByDescending("title"), "d c b a"},
-		"sort by two":       {data.Query{}.SortByDescending("total").SortBy("title"), "c d b a"},
-		"newest of equals":  {data.Query{}.SortByDescending("total"), "d c b a"},
-		"oldest of equals":  {data.Query{}.SortBy("total"), "a b c d"},
-		"sort by id":        {data.Query{}.SortByDescending("id"), "d c b a"},
-		"second page":       {data.Query{}.Page(2).PageSize(3), "d"},
-		"past the last":     {data.Query{}.Page(9), ""},
-		"past any possible": {data.Query{}.Page(math.MaxInt), ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			page, err := store.Find(t.Context(), test.query)
-			if err != nil || titles(page) != test.want {
-				t.Errorf("Find: got %q, %v, want %q", titles(page), err, test.want)
-			}
-			count, err := store.Count(t.Context(), test.query)
-			if err != nil || count != page.Total {
-				t.Errorf("Count: got %d, %v, want %d", count, err, page.Total)
-			}
-		})
-	}
-	for _, field := range []string{"", "$where", "a\x00b"} {
-		if _, err := store.Find(t.Context(), data.Where(data.Equal(field, 1))); !errors.Is(err, data.ErrInvalidField) {
-			t.Errorf("filter on %q: %v", field, err)
-		}
-		if _, err := store.FindOne(t.Context(), data.Query{}.SortBy(field)); !errors.Is(err, data.ErrInvalidField) {
-			t.Errorf("sort by %q: %v", field, err)
-		}
-	}
-}
-
-func TestEqualSortValuesNeverRepeatAcrossPages(t *testing.T) {
-	store := open(t)
-	seed(t, store, slices.Repeat([]invoice{{Title: "same"}}, 30)...)
-	seen := map[data.ID]bool{}
-	for number := 1; ; number++ {
-		page, err := store.Find(t.Context(), data.Query{}.SortBy("title").Page(number).PageSize(7))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, item := range page.Items {
-			seen[item.ID] = true
-		}
-		if !page.HasMore {
-			break
-		}
-	}
-	if len(seen) != 30 {
-		t.Errorf("paging showed %d of 30 documents", len(seen))
-	}
-}
-
-func TestUpdateReplacesFieldsAndKeepsTheRecord(t *testing.T) {
-	store := open(t)
-	past := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC)
-	created, err := store.Modify(t.Context(),
-		seed(t, store, invoice{Title: "one", Total: 5, Extra: map[string]any{"old": "value"}})[0].ID,
-		bson.M{"$set": bson.M{"createdAt": past, "updatedAt": past}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	updated, err := store.UpdateByID(t.Context(), created.ID, invoice{Title: "$title"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if updated.ID != created.ID || !updated.CreatedAt.Equal(created.CreatedAt) || !updated.UpdatedAt.After(created.UpdatedAt) {
-		t.Errorf("record: got %+v, created %+v", updated.Record, created.Record)
-	}
-	if updated.Title != "$title" || updated.Total != 0 || updated.Extra != nil {
-		t.Errorf("fields were not replaced: %+v", updated)
-	}
-	if found, err := store.FindByID(t.Context(), created.ID); err != nil || !reflect.DeepEqual(found, updated) {
-		t.Errorf("stored %+v, %v, returned %+v", found, err, updated)
-	}
-}
-
-func TestInvalidDocumentsAreNotSaved(t *testing.T) {
-	store := open(t)
-	created := seed(t, store, invoice{Title: "one"})[0]
-	_, createErr := store.Create(t.Context(), invoice{})
-	_, updateErr := store.UpdateByID(t.Context(), created.ID, invoice{})
-	for _, err := range []error{createErr, updateErr} {
-		if fields, ok := data.FieldErrorsOf(err); !ok || fields["title"] != "Title is required." {
-			t.Errorf("got %v", err)
-		}
-	}
-	if _, err := store.Create(t.Context(), invoice{Title: "two", CompanyID: "nope"}); !errors.Is(err, data.ErrInvalidID) {
-		t.Errorf("invalid reference: %v", err)
-	}
-	if _, err := store.Create(t.Context(), invoice{Title: "two", Amount: decimalOf(t, strings.Repeat("1234567", 6))}); !errors.Is(err, data.ErrInvalidDecimal) {
-		t.Errorf("too many digits: %v", err)
-	}
-	if count, err := store.Count(t.Context(), data.Query{}); err != nil || count != 1 {
-		t.Errorf("%d documents, %v", count, err)
-	}
-}
-
-func TestMissingDocuments(t *testing.T) {
-	store := open(t)
-	created := seed(t, store, invoice{Title: "one"})[0]
-	if err := store.DeleteByID(t.Context(), created.ID); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []data.ID{created.ID, "", "nope"} {
-		_, findErr := store.FindByID(t.Context(), id)
-		_, updateErr := store.UpdateByID(t.Context(), id, invoice{Title: "x"})
-		_, modifyErr := store.Modify(t.Context(), id, bson.M{})
-		for _, err := range []error{findErr, updateErr, modifyErr, store.DeleteByID(t.Context(), id)} {
-			if !errors.Is(err, data.ErrNotFound) {
-				t.Errorf("%q: got %v", id, err)
-			}
-		}
-	}
-	if _, err := store.FindOne(t.Context(), data.Where(data.Equal("title", "one"))); !errors.Is(err, data.ErrNotFound) {
-		t.Errorf("FindOne: %v", err)
 	}
 }
 
@@ -310,6 +149,21 @@ func TestConnectExplainsWhyItFailed(t *testing.T) {
 	_, err = mongo.Connect(t.Context())
 	if !errors.Is(err, mongo.ErrUnreachable) || !strings.Contains(err.Error(), "auth") || strings.Contains(err.Error(), "secret") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestErrorsNameTheAddressWithoutCredentials(t *testing.T) {
+	for address, want := range map[string]string{
+		"mongodb+srv://ada:secret@cluster0.invalid/shop":  "at cluster0.invalid: ",
+		"mongodb://ada:sec/ret@127.0.0.1:1/shop":          "at 127.0.0.1:1: ",
+		"mongodb://ada:secret@?replicaSet=secret":         "at the address in MONGO_URI: ",
+		"ada:secret@127.0.0.1:1":                          "at the address in MONGO_URI: ",
+		"mongodb://127.0.0.1:1,127.0.0.2:1/?ssl=nonsense": "at 127.0.0.1:1,127.0.0.2:1: ",
+	} {
+		_, err := mongo.NewDatabase(address, "shop")
+		if !errors.Is(err, mongo.ErrUnreachable) || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "sec") {
+			t.Errorf("%s: %v", address, err)
+		}
 	}
 }
 

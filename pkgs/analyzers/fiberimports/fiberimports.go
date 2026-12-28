@@ -27,5 +27,5 @@ func run(pass *analysis.Pass) (any, error) {
 }
 
 func isConventions(current location.Location) bool {
-	return current.Module == conventionsModule && current.Folder == "pkgs" && current.Resource == "conventions"
+	return current.Module == conventionsModule && current.Folder == "pkgs" && location.IsUnder(current.Resource, "conventions")
 }

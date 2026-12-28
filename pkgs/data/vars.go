@@ -1,10 +1,15 @@
 package data
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/waasi/fibril/pkgs/models"
+)
 
 var (
 	Validator = newValidator()
 
+	ErrNotFound        = models.ErrNotFound
 	ErrInvalidID error = invalidID{}
 
 	idType      = reflect.TypeFor[ID]()

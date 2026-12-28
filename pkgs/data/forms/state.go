@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"reflect"
 	"slices"
 	"strconv"
@@ -22,6 +23,14 @@ func (state State) WithErrors(problems data.FieldErrors) State {
 	maps.Copy(merged, problems)
 	maps.Copy(merged, state.errors)
 	return newState(state.values, merged)
+}
+
+func (state State) Form() url.Values {
+	submitted := url.Values{}
+	for name, texts := range state.values.texts {
+		submitted[name] = slices.Clone(texts)
+	}
+	return submitted
 }
 
 func (state State) IsValid() bool {

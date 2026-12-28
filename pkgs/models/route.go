@@ -17,6 +17,10 @@ func (route Route) HasID() bool {
 	return strings.Contains(route.Path+"/", "/:id/")
 }
 
+func (route Route) Example() string {
+	return routeParameter.ReplaceAllString(route.Path, "/1")
+}
+
 func (route Route) Line(resource Resource, action Action) string {
 	return fmt.Sprintf("app.%s(%q, router.handlers.%s.%s)", route.verb(), route.Path, resource.Type(), action.Field())
 }

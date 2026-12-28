@@ -1,4 +1,4 @@
-package mongo
+package documents
 
 import (
 	"reflect"
@@ -7,7 +7,8 @@ import (
 )
 
 var (
+	Registry = newRegistry()
+
 	idType      = reflect.TypeFor[data.ID]()
 	decimalType = reflect.TypeFor[data.Decimal]()
-	registry    = newRegistry()
 )

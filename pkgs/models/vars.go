@@ -6,11 +6,14 @@ var (
 	snakeName  = regexp.MustCompile(`^[a-z][a-z0-9]*(_[a-z0-9]+)*$`)
 	routeShape = regexp.MustCompile(`^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) (/\S*)$`)
 
+	routeParameter = regexp.MustCompile(`/[:*+][^/]*`)
+
 	allFormats = []Format{HTML, JSON, XML}
 
 	reservedResources = map[string]bool{
 		"conventions": true,
 		"deps":        true,
+		"errorpages":  true,
 		"fiber":       true,
 		"handlers":    true,
 		"internal":    true,

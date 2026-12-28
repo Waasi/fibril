@@ -3,11 +3,11 @@ package mongo
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/internal/documents"
 )
 
 func filterOf(query data.Query) (bson.D, error) {
@@ -32,13 +32,13 @@ func translate(condition data.Condition) (bson.D, error) {
 	case data.All:
 		return combine(condition, "$and", bson.D{})
 	case data.Any:
-		return combine(condition, "$or", bson.D{{Key: idField, Value: bson.D{{Key: "$in", Value: bson.A{}}}}})
+		return combine(condition, "$or", bson.D{{Key: documents.IDField, Value: bson.D{{Key: "$in", Value: bson.A{}}}}})
 	}
 	return nil, fmt.Errorf("unknown query operator %d", condition.Operator)
 }
 
 func compare(condition data.Condition, operator string) (bson.D, error) {
-	field, err := fieldName(condition.Field)
+	field, err := documents.FieldName(condition.Field)
 	return bson.D{{Key: field, Value: bson.D{{Key: operator, Value: condition.Value}}}}, err
 }
 
@@ -65,7 +65,7 @@ func sortOf(query data.Query) (bson.D, error) {
 		tieBreaker.Descending = query.Orders[count-1].Descending
 	}
 	for _, order := range append(slices.Clone(query.Orders), tieBreaker) {
-		field, err := fieldName(order.Field)
+		field, err := documents.FieldName(order.Field)
 		if err != nil {
 			return nil, err
 		}
@@ -80,14 +80,4 @@ func sortOf(query data.Query) (bson.D, error) {
 		sort = append(sort, bson.E{Key: field, Value: direction})
 	}
 	return sort, nil
-}
-
-func fieldName(field string) (string, error) {
-	if field == "" || strings.HasPrefix(field, "$") || strings.Contains(field, "\x00") {
-		return "", fmt.Errorf("%w: %q", data.ErrInvalidField, field)
-	}
-	if field == "id" {
-		return idField, nil
-	}
-	return field, nil
 }

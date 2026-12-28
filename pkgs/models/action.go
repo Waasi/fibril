@@ -37,6 +37,10 @@ func (action Action) Filename() string {
 	return action.name + ".go"
 }
 
+func (action Action) TestFilename() string {
+	return action.name + "_test.go"
+}
+
 func (action Action) View() string {
 	if convention, ok := action.convention(); ok {
 		return convention.view

@@ -1,6 +1,7 @@
 package forms
 
 import (
+	"context"
 	"reflect"
 
 	"github.com/waasi/fibril/pkgs/data"
@@ -10,6 +11,15 @@ type State struct {
 	values   entries
 	errors   data.FieldErrors
 	messages map[string]string
+}
+
+type Submission[T any] struct {
+	ContentType string
+	Body        []byte
+	Document    T
+	Save        func(ctx context.Context, document T) (T, error)
+	Invalid     func(document T, state State) error
+	Saved       func(saved T) error
 }
 
 type Option struct {

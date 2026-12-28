@@ -1,6 +1,12 @@
 package conventions
 
-import "github.com/gofiber/fiber/v3"
+import (
+	"cmp"
+
+	"github.com/gofiber/fiber/v3"
+
+	"github.com/waasi/fibril/pkgs/conventions/notices"
+)
 
 func Redirect(path, notice string) Format {
 	return Format{
@@ -19,5 +25,5 @@ func NoContent() Format {
 }
 
 func Notice(ctx fiber.Ctx) string {
-	return ctx.Redirect().Message(noticeKey).Value
+	return cmp.Or(notices.Of(ctx.Context()), ctx.Redirect().Message(noticeKey).Value)
 }

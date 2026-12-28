@@ -1,6 +1,7 @@
 package mongo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
-	"go.mongodb.org/mongo-driver/v2/mongo/options"
 	"go.mongodb.org/mongo-driver/v2/mongo/readpref"
 )
 
@@ -31,10 +31,22 @@ func Connect(ctx context.Context) (Database, error) {
 		return Database{}, err
 	}
 	if err := database.Ping(ctx); err != nil {
-		hosts := strings.Join(options.Client().ApplyURI(os.Getenv(AddressVariable)).Hosts, ", ")
+		hosts := hostsOf(os.Getenv(AddressVariable))
 		return Database{}, errors.Join(fmt.Errorf("%w at %s: %w", ErrUnreachable, hosts, err), database.Close(ctx))
 	}
 	return database, nil
+}
+
+func hostsOf(address string) string {
+	_, location, hasScheme := strings.Cut(address, "://")
+	if !hasScheme {
+		return "the address in " + AddressVariable
+	}
+	hosts := location[strings.LastIndex(location, "@")+1:]
+	if end := strings.IndexAny(hosts, "/?"); end >= 0 {
+		hosts = hosts[:end]
+	}
+	return cmp.Or(hosts, "the address in "+AddressVariable)
 }
 
 func LoadEnvironment() error {

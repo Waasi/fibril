@@ -10,11 +10,12 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/internal/documents"
 )
 
 func (store Store[T, PT]) Create(ctx context.Context, document T) (T, error) {
 	var none T
-	if err := validate(document); err != nil {
+	if err := documents.Validate(document); err != nil {
 		return none, err
 	}
 	base := PT(&document).Base()
@@ -92,13 +93,13 @@ func (store Store[T, PT]) UpdateByID(ctx context.Context, id data.ID, document T
 	if err != nil {
 		return none, err
 	}
-	if err := validate(document); err != nil {
+	if err := documents.Validate(document); err != nil {
 		return none, err
 	}
 	PT(&document).Base().StampUpdated(time.Now())
 	replacement := bson.D{{Key: "$mergeObjects", Value: bson.A{
 		bson.D{{Key: "$literal", Value: document}},
-		bson.D{{Key: idField, Value: "$" + idField}, {Key: createdAtField, Value: "$" + createdAtField}},
+		bson.D{{Key: documents.IDField, Value: "$" + documents.IDField}, {Key: documents.CreatedAtField, Value: "$" + documents.CreatedAtField}},
 	}}}
 	return store.findAndUpdate(ctx, filter, driver.Pipeline{{{Key: "$replaceWith", Value: replacement}}})
 }
@@ -120,8 +121,8 @@ func (store Store[T, PT]) findAndUpdate(ctx context.Context, filter bson.D, upda
 }
 
 func byID(id data.ID) (bson.D, error) {
-	native, err := objectID(id)
-	return bson.D{{Key: idField, Value: native}}, err
+	native, err := documents.ObjectID(id)
+	return bson.D{{Key: documents.IDField, Value: native}}, err
 }
 
 func decode[T any](result *driver.SingleResult) (T, error) {

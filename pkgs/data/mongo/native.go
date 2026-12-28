@@ -1,7 +1,6 @@
 package mongo
 
 import (
-	"bytes"
 	"context"
 	"maps"
 	"slices"
@@ -12,6 +11,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/internal/documents"
 )
 
 func (store Store[T, PT]) Collection() *driver.Collection {
@@ -63,23 +63,21 @@ func stampUpdate(update bson.M, now time.Time) (bson.M, error) {
 			return nil, err
 		}
 	}
-	if slices.ContainsFunc(changes, func(change bson.E) bool { return change.Key == updatedAtField }) {
+	if slices.ContainsFunc(changes, func(change bson.E) bool { return change.Key == documents.UpdatedAtField }) {
 		return update, nil
 	}
 	var record data.Record
 	record.StampUpdated(now)
 	stamped := bson.M{}
 	maps.Copy(stamped, update)
-	stamped["$set"] = append(changes, bson.E{Key: updatedAtField, Value: record.UpdatedAt})
+	stamped["$set"] = append(changes, bson.E{Key: documents.UpdatedAtField, Value: record.UpdatedAt})
 	return stamped, nil
 }
 
 func convert(source any, target *bson.D) error {
-	var content bytes.Buffer
-	encoder := bson.NewEncoder(bson.NewDocumentWriter(&content))
-	encoder.SetRegistry(registry)
-	if err := encoder.Encode(source); err != nil {
+	content, err := documents.Encode(source)
+	if err != nil {
 		return err
 	}
-	return bson.Unmarshal(content.Bytes(), target)
+	return bson.Unmarshal(content, target)
 }

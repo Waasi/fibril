@@ -1,9 +1,11 @@
-package mongo
+package documents
 
 import (
+	"bytes"
 	"fmt"
 	"math/big"
 	"reflect"
+	"strings"
 
 	"github.com/shopspring/decimal"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -11,15 +13,29 @@ import (
 	"github.com/waasi/fibril/pkgs/data"
 )
 
-func newRegistry() *bson.Registry {
-	created := bson.NewRegistry()
-	created.RegisterTypeEncoder(idType, bson.ValueEncoderFunc(encodeID))
-	created.RegisterTypeDecoder(idType, bson.ValueDecoderFunc(decodeID))
-	created.RegisterTypeEncoder(decimalType, bson.ValueEncoderFunc(encodeDecimal))
-	created.RegisterTypeDecoder(decimalType, bson.ValueDecoderFunc(decodeDecimal))
-	created.RegisterTypeMapEntry(bson.TypeObjectID, idType)
-	created.RegisterTypeMapEntry(bson.TypeDecimal128, decimalType)
-	return created
+func Encode(document any) (bson.Raw, error) {
+	var content bytes.Buffer
+	encoder := bson.NewEncoder(bson.NewDocumentWriter(&content))
+	encoder.SetRegistry(Registry)
+	err := encoder.Encode(document)
+	return content.Bytes(), err
+}
+
+func Decode(content bson.Raw, document any) error {
+	decoder := bson.NewDecoder(bson.NewDocumentReader(bytes.NewReader(content)))
+	decoder.SetRegistry(Registry)
+	decoder.DefaultDocumentMap()
+	return decoder.Decode(document)
+}
+
+func FieldName(field string) (string, error) {
+	if field == "" || strings.HasPrefix(field, "$") || strings.Contains(field, "\x00") {
+		return "", fmt.Errorf("%w: %q", data.ErrInvalidField, field)
+	}
+	if field == "id" {
+		return IDField, nil
+	}
+	return field, nil
 }
 
 func encodeID(_ bson.EncodeContext, writer bson.ValueWriter, value reflect.Value) error {
@@ -27,7 +43,7 @@ func encodeID(_ bson.EncodeContext, writer bson.ValueWriter, value reflect.Value
 	if id.IsZero() {
 		return writer.WriteNull()
 	}
-	native, err := objectID(id)
+	native, err := ObjectID(id)
 	if err != nil {
 		return err
 	}
@@ -84,7 +100,7 @@ func readNumber(reader bson.ValueReader) (*big.Int, int, error) {
 	return nil, 0, fmt.Errorf("cannot read %s as a decimal", reader.Type())
 }
 
-func objectID(id data.ID) (bson.ObjectID, error) {
+func ObjectID(id data.ID) (bson.ObjectID, error) {
 	native, err := bson.ObjectIDFromHex(id.String())
 	if err != nil {
 		return native, fmt.Errorf("%.40q is %w", id, data.ErrInvalidID)
@@ -101,7 +117,7 @@ func decimal128(value data.Decimal) (bson.Decimal128, error) {
 	return native, nil
 }
 
-func validate(document any) error {
+func Validate(document any) error {
 	if err := data.Validate(document); err != nil {
 		return err
 	}
@@ -113,7 +129,7 @@ func checkValue(value any) error {
 	switch known := value.(type) {
 	case data.ID:
 		if !known.IsZero() {
-			_, err = objectID(known)
+			_, err = ObjectID(known)
 		}
 	case data.Decimal:
 		_, err = decimal128(known)

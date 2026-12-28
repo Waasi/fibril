@@ -17,6 +17,8 @@ type Format struct {
 	write      func(ctx fiber.Ctx) error
 }
 
+type negotiatedKey struct{}
+
 type ErrorResponse struct {
 	XMLName xml.Name `json:"-" xml:"error"`
 	Status  int      `json:"status" xml:"status"`

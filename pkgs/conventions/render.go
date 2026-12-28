@@ -20,7 +20,10 @@ func Render(ctx fiber.Ctx, formats ...Format) error {
 	for _, format := range formats {
 		offers = append(offers, format.mediaTypes...)
 	}
-	accepted := ctx.Accepts(offers...)
+	accepted := Negotiated(ctx)
+	if !slices.Contains(offers, accepted) {
+		accepted = ctx.Accepts(offers...)
+	}
 	for _, format := range formats {
 		if slices.Contains(format.mediaTypes, accepted) {
 			return format.write(ctx)

@@ -56,3 +56,7 @@ type conventionalAction struct {
 	method string
 	member bool
 }
+
+type BadRequest struct {
+	Cause error
+}
