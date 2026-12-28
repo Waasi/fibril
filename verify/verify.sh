@@ -7,7 +7,10 @@ work=$(mktemp -d)
 bin=$work/bin
 base_port=$((20000 + $$ % 20000))
 
+mongo_container=fibril-verify-$$
+
 cleanup() {
+	docker rm -fv "$mongo_container" >/dev/null 2>&1 || true
 	jobs -p | xargs -r kill 2>/dev/null || true
 	rm -rf "$work"
 }
@@ -136,14 +139,179 @@ violations() {
 	mkdir routers/empty && printf 'package empty\n' >routers/empty/empty.go
 	mkdir services && printf 'package services\n' >services/services.go
 	printf 'package health\n\nimport _ "broken/pkgs/heartbeat"\n' >handlers/health/direct.go
+	mkdir -p pkgs/models/notes && printf 'package notes\n\nimport _ "database/sql"\n' >pkgs/models/notes/types.go
 	go tool fibrillint ./... 2>&1 | tee "$TMPDIR/lint.txt" && fail "fibrillint accepted a broken project"
 	for message in 'Only handlers/, middlewares/' 'must be a fiber.Handler' 'Missing: Orphan, Name' \
 		'must be a value, not a pointer' 'HealthHandler.Orphan has no route' 'must not use types.Deps' \
 		'<Resource>Router' 'Render JSON from a view' \
-		'Code goes under pkgs/.' 'Depend on the interface in types/'; do
+		'Code goes under pkgs/.' 'Depend on the interface in types/' \
+		'Models are plain data'; do
 		grep -qF "$message" "$TMPDIR/lint.txt" || fail "fibrillint did not report: $message"
 	done
 	step "violations passed"
+}
+
+start_mongo() {
+	local port=$1 mongod=${FIBRIL_TEST_MONGOD:-mongod} deadline
+	[[ -z ${FIBRIL_TEST_MONGO_URI:-} ]] || return 0
+	if command -v "$mongod" >/dev/null; then
+		mkdir "$work/mongo"
+		"$mongod" --dbpath "$work/mongo" --port "$port" --bind_ip 127.0.0.1 >"$evidence/mongod.txt" 2>&1 &
+		is_ready() { (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; }
+	elif command -v docker >/dev/null; then
+		docker run -d --rm --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 >"$evidence/mongod.txt" 2>&1 || return 1
+		is_ready() { docker exec "$mongo_container" mongosh --quiet --eval 'db.runCommand({ping: 1})' >/dev/null 2>&1; }
+	else
+		return 1
+	fi
+	deadline=$((SECONDS + 60))
+	until is_ready; do
+		((SECONDS < deadline)) || return 1
+		sleep 0.2
+	done
+	export FIBRIL_TEST_MONGO_URI=mongodb://127.0.0.1:$port
+}
+
+submit() {
+	local port=$1 path=$2 status=$3 text=$4 answer
+	shift 4
+	answer=$(curl -sS -H 'Accept: text/html' -w '\n%{http_code} %{redirect_url}' "$@" "http://127.0.0.1:$port$path")
+	printf 'POST %s\n%s\n' "$path" "$answer"
+	[[ $(tail -n 1 <<<"$answer") == "$status "* ]] || fail "POST $path did not answer $status"
+	[[ $answer == *"$text"* ]] || fail "POST $path does not contain $text"
+	location=$(tail -n 1 <<<"$answer")
+	location=${location#* }
+	location=${location#http://127.0.0.1:$port}
+}
+
+create_with_mongo() {
+	export TMPDIR=$work/tmp-$1 MONGO_URI=$FIBRIL_TEST_MONGO_URI MONGO_DB=fibril_verify_$1_$$
+	mkdir -p "$TMPDIR" "$work/$1-parent" && cd "$work/$1-parent"
+	step "fibril new $1 --db mongo --formats $2"
+	fibril new "$1" --db mongo --formats "$2" --fibril-source "$repo"
+	cd "$1"
+	git config user.name verify && git config user.email verify@example.com
+	git check-ignore .env || fail ".env is not ignored"
+	grep -q '^MONGO_DB=' .env.example || fail ".env.example has no database name"
+	reject_waasi_stack
+	make lint
+}
+
+drop_database() {
+	mkdir cmd/drop
+	printf 'package main\n\nimport (\n\t"context"\n\t"log"\n\n\t"github.com/waasi/fibril/pkgs/data/mongo"\n)\n\nfunc main() {\n\tdatabase, err := mongo.Connect(context.Background())\n\tif err != nil {\n\t\tlog.Fatal(err)\n\t}\n\tif err := database.Drop(context.Background()); err != nil {\n\t\tlog.Fatal(err)\n\t}\n}\n' >cmd/drop/main.go
+	go run ./cmd/drop
+	rm -r cmd/drop
+}
+
+mongo_pages() {
+	local port=$1 server before migration
+	create_with_mongo shop html,json
+	before=$(snapshot)
+
+	step "models, a custom finder and migrations"
+	fibril g model stock_item name:string! 'price:decimal?' --dry-run
+	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
+	fibril g model stock_item name:string! 'price:decimal?'
+	printf 'package stockitems\n\nimport (\n\t"context"\n\n\t"github.com/waasi/fibril/pkgs/data"\n)\n\ntype Store interface {\n\tdata.Store[StockItem]\n\tFindCheapest(ctx context.Context) (StockItem, error)\n}\n' >pkgs/models/stockitems/store.go
+	printf '\nfunc (store StockItemStore) FindCheapest(ctx context.Context) (stockitems.StockItem, error) {\n\treturn store.FindOne(ctx, data.Query{}.SortBy("price"))\n}\n' >>pkgs/mongo/stockitems.go
+	sed -i 's|^\t"github.com/waasi/fibril/pkgs/data/mongo"|\t"github.com/waasi/fibril/pkgs/data"\n&|' pkgs/mongo/stockitems.go
+	make generate
+	grep -q 'StockItems() stockitems.Store' types/models.go || fail "the custom finder is not in Models"
+	fibril g migration add_currency
+	fibril g migration backfill
+	migration=$(ls pkgs/db/migrations/*_backfill.go)
+	perl -0pi -e 's/return nil/return context.Canceled/; s/\tDown: func.*?\n\t\},\n//s' "$migration"
+	if fibril db:migrate; then fail "a failing migration was accepted"; fi
+	fibril db:status | tee "$TMPDIR/status.txt"
+	grep -q '^applied .* add_currency' "$TMPDIR/status.txt" && grep -q '^pending .* backfill' "$TMPDIR/status.txt" || fail "wrong status after a failure"
+	sed -i 's/context.Canceled/nil/' "$migration"
+	fibril db:migrate | tee "$TMPDIR/status.txt"
+	grep -q '^1 migrated' "$TMPDIR/status.txt" || fail "the failed migration was not retried"
+	if fibril db:rollback; then fail "a migration without Down was rolled back"; fi
+
+	step "a resource with every field type"
+	fibril g resource company name:string! 'company:ref?' | tee "$TMPDIR/self.txt"
+	if grep -q 'no Company model yet' "$TMPDIR/self.txt"; then fail "a model cannot refer to itself"; fi
+	fibril g resource invoice title:string! 'notes:text?' total:int! small:int32 rate:float price:decimal paid:bool 'approved:bool?' \
+		issued_at:time! 'due_at:time?' token:id extra:map payload:any company:ref! 'tags:[]string' 'scores:[]int' 'buyers:[]ref' \
+		'address:{street:string!,zip:string?}' 'billing:{name:string!}?' 'lines:[]{company:ref,qty:int!,options:[]{name:string!}}'
+	make lint
+	fibril db:migrate
+	fibril doctor
+	go build -o "$TMPDIR/server" ./cmd/server
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" &
+	server=$!
+	wait_for "$port" /health '"ok"'
+
+	step "create, fix, edit and delete through the forms"
+	expect "$port" /invoices text/html 200 'No invoices yet'
+	submit "$port" /companies 303 /companies/ -d name=Acme
+	local company=${location##*/} invoice
+	local valid=(-d title=March -d total=3 -d price=19.90 -d issuedAt=2026-03-04T05:06 -d "companyId=$company" -d address.street=Main -d tags= -d tags=red -d 'lines[4].qty=2' -d 'lines[4].options[1].name=big')
+	expect "$port" /invoices/new text/html 200 '>Acme</option>'
+	submit "$port" /invoices 422 'Title is required.' "${valid[@]}" -d title= -d 'extra={'
+	[[ $(curl -sS "http://127.0.0.1:$port/invoices" -H 'Accept: application/json') == *'"total":0'* ]] || fail "an invalid invoice was saved"
+	submit "$port" /invoices 303 /invoices/ "${valid[@]}"
+	invoice=$location
+	expect "$port" "$invoice" text/html 200 19.90
+	expect "$port" "$invoice" application/json 200 '"options":[{"name":"big"}]'
+	expect "$port" "$invoice/edit" text/html 200 'value="2026-03-04T05:06"'
+	submit "$port" "$invoice" 303 "$invoice" -d title=April
+	expect "$port" "$invoice" application/json 200 '"title":"April"'
+	expect "$port" "$invoice" application/json 200 '"price":"19.90"'
+	submit "$port" "$invoice" 403 'another site' -d title=Stolen -H 'Origin: https://evil.test'
+	submit "$port" "$invoice" 422 'not a valid ID' -d companyId=nope
+	submit "$port" "$invoice/delete" 303 /invoices -X POST
+	expect "$port" "$invoice" text/html 404 'Invoice not found'
+	expect "$port" "$invoice" application/json 404 'Invoice not found'
+
+	step "pages of 30 records"
+	for number in $(seq 30); do
+		submit "$port" /invoices 303 /invoices/ "${valid[@]}" -d "title=Invoice $number" >/dev/null
+	done
+	expect "$port" /invoices text/html 200 '1 to 25 of 30'
+	expect "$port" '/invoices?page=2' text/html 200 '26 to 30 of 30'
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+
+	step "make verify in the project"
+	make verify
+	if FIBRIL_TEST_MONGO_URI=mongodb://127.0.0.1:1 make verify; then fail "make verify passed without a database"; fi
+
+	drop_database
+	step "destroying everything leaves no trace"
+	fibril d resource invoice --force
+	fibril d resource company --force
+	fibril d model stock_item --force
+	rm pkgs/db/migrations/[0-9]*.go
+	make generate
+	[[ $(snapshot) == "$before" ]] || fail "generate then destroy left changes"
+	step "mongo pages passed"
+}
+
+mongo_api() {
+	local port=$1 server answer
+	create_with_mongo shopapi json
+	if grep -rl templ go.mod views; then fail "templ was added without html"; fi
+	fibril g resource order title:string! 'parent:ref?' 'lines:[]{qty:int!}' | tee "$TMPDIR/generate.txt"
+	grep -q 'no Parent model yet' "$TMPDIR/generate.txt" || fail "no hint about the missing model"
+	make lint
+	go build -o "$TMPDIR/server" ./cmd/server
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" &
+	server=$!
+	wait_for "$port" /health '"ok"'
+	local json=(-H 'Accept: application/json' -H 'Content-Type: application/json')
+	submit "$port" /orders 422 '"title":"Title is required."' "${json[@]}" -d '{"lines":[{"qty":1}]}'
+	submit "$port" /orders 201 '"title":"One"' "${json[@]}" -d '{"title":"One","lines":[{"qty":1}]}'
+	answer=$(curl -sS "http://127.0.0.1:$port/orders" "${json[@]}" | sed 's/.*"id":"\([0-9a-f]*\)".*/\1/')
+	submit "$port" "/orders/$answer" 200 '"qty":1' "${json[@]}" -X PUT -d '{"title":"Two"}'
+	submit "$port" "/orders/$answer" 204 '' "${json[@]}" -X DELETE
+	submit "$port" "/orders/$answer" 404 'Order not found' "${json[@]}" -X DELETE
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	drop_database
+	step "mongo api passed"
 }
 
 hot_reload() {
@@ -192,12 +360,23 @@ scenario() {
 	pids+=($!)
 }
 
+has_mongo=yes
+start_mongo $((base_port + 7)) || has_mongo=
+if [[ -z $has_mongo && -n ${CI:-} ]]; then
+	echo "CI needs Docker, mongod or FIBRIL_TEST_MONGO_URI" >&2
+	exit 1
+fi
+
 scenario unit go test -race ./...
 scenario default lifecycle default html,json $((base_port + 1))
 scenario api lifecycle api json $((base_port + 2))
 scenario full lifecycle full html,json,xml $((base_port + 3))
 scenario violations violations
 scenario reload hot_reload $((base_port + 4))
+if [[ -n $has_mongo ]]; then
+	scenario mongo-pages mongo_pages $((base_port + 5))
+	scenario mongo-api mongo_api $((base_port + 6))
+fi
 
 report() {
 	local index
@@ -212,5 +391,8 @@ report() {
 }
 
 report >"$evidence/summary.txt"
+if [[ -z $has_mongo ]]; then
+	echo "SKIPPED mongo (needs Docker, mongod or FIBRIL_TEST_MONGO_URI)" >>"$evidence/summary.txt"
+fi
 cat "$evidence/summary.txt"
 ! grep -q FAILED "$evidence/summary.txt"
