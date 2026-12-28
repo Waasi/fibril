@@ -6,11 +6,13 @@ go 1.27
 require (
 	github.com/gofiber/fiber/v3 v3.0.0
 	github.com/waasi/fibril v0.0.0
+	go.mongodb.org/mongo-driver/v2 v2.0.0
 )
 
 replace (
 	github.com/gofiber/fiber/v3 => ./stubs/fiber
 	github.com/waasi/fibril => ./stubs/fibril
+	go.mongodb.org/mongo-driver/v2 => ./stubs/mongo
 )
 -- stubs/fiber/go.mod --
 module github.com/gofiber/fiber/v3
@@ -38,6 +40,18 @@ func Render(ctx fiber.Ctx, formats ...Format) error { return nil }
 func HTML(component any) Format { return Format{} }
 
 func JSON(response any) Format { return Format{} }
+-- stubs/fibril/pkgs/data/data.go --
+package data
+
+type ID string
+
+type Decimal struct{}
+-- stubs/fibril/pkgs/data/mongo/mongo.go --
+package mongo
+-- stubs/mongo/go.mod --
+module go.mongodb.org/mongo-driver/v2
+-- stubs/mongo/bson/bson.go --
+package bson
 -- types/types.go --
 package types
 

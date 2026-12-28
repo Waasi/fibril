@@ -9,6 +9,7 @@ import (
 	"github.com/waasi/fibril/pkgs/analyzers/handlershape"
 	"github.com/waasi/fibril/pkgs/analyzers/layout"
 	"github.com/waasi/fibril/pkgs/analyzers/lintertest"
+	"github.com/waasi/fibril/pkgs/analyzers/puremodels"
 	"github.com/waasi/fibril/pkgs/analyzers/pureviews"
 	"github.com/waasi/fibril/pkgs/analyzers/routed"
 	"github.com/waasi/fibril/pkgs/analyzers/routershape"
@@ -93,6 +94,16 @@ func TestAnalyzers(t *testing.T) {
 			"routers/user/user.go":   routedRouter,
 			"handlers/user/types.go": "package user\n\n" + fiberImport + "type UserHandler struct {\n\tGetUser fiber.Handler\n\tArchive fiber.Handler\n}\n",
 			"routers/roots.go":       "package routers // want `UserHandler.Archive has no route. Add to routers/user/routes.go: app.Post\\(\"/users/:id/archive\", router.handlers.User.Archive\\)`\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
+		}},
+		{"puremodels allows plain data", puremodels.Analyzer, map[string]string{
+			"pkgs/models/order/types.go":    "package order\n\nimport \"github.com/waasi/fibril/pkgs/data\"\n\ntype Order struct {\n\tID    data.ID\n\tTotal data.Decimal\n}\n",
+			"pkgs/models/order/old_test.go": "package order\n\nimport _ \"database/sql\"\n",
+			"pkgs/modelstore/store.go":      "package modelstore\n\nimport _ \"database/sql\"\n",
+			"pkgs/mongo/orders.go":          "package mongo\n\nimport _ \"github.com/waasi/fibril/pkgs/data/mongo\"\n",
+		}},
+		{"puremodels flags databases", puremodels.Analyzer, map[string]string{
+			"pkgs/models/order/order.go": "package order\n\nimport (\n\t_ \"database/sql\" // want `Models are plain data.*Models interface`\n\t_ \"github.com/waasi/fibril/pkgs/data/mongo\" // want `adapter, such as pkgs/mongo`\n\t_ \"go.mongodb.org/mongo-driver/v2/bson\" // want `Models are plain data`\n)\n",
+			"pkgs/models/shared.go":      "package models\n\nimport _ \"database/sql/driver\" // want `Models are plain data`\n",
 		}},
 		{"pureviews allows the layout", pureviews.Analyzer, nil},
 		{"pureviews flags impure imports and Deps", pureviews.Analyzer, map[string]string{
