@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -97,8 +98,11 @@ func declaresMailer(root string, written []models.File) (bool, error) {
 		if errors.Is(err, wiring.ErrConflict) || errors.Is(err, wiring.ErrUnexpectedShape) {
 			continue
 		}
-		if err != nil || isDeclared {
-			return isDeclared, err
+		if err != nil {
+			return false, fmt.Errorf("%s: %w", source.Path, err)
+		}
+		if isDeclared {
+			return true, nil
 		}
 	}
 	return false, nil

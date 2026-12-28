@@ -361,6 +361,34 @@ func TestAMissingMailerIsReportedUntilItIsSet(t *testing.T) {
 	}
 }
 
+func TestAnotherMailerFieldDoesNotHideTheServersMailer(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+	if output, err := execute(t, "", "g", "mailer", "welcome"); err != nil {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	writeSeed(t, root, "cmd/server/jobs.go", "package main\n\nfunc start(deps types.Deps) { worker.Mailer = deps.Mailer }\n")
+	plan := generatePlan(t, root, sesAdapter)
+	applyPlan(t, root, plan)
+	if plan.hasOwnMailer || len(plan.manual) != 0 || !strings.Contains(readSeed(t, root, "cmd/server/mailer.go"), `case "ses":`) {
+		t.Errorf("SES was not added: %v", plan.manual)
+	}
+}
+
+func TestSyntaxErrorsNameTheirFile(t *testing.T) {
+	for _, file := range []string{"types/types.go", "cmd/server/main.go", "types/typestest/deps.go"} {
+		root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
+		if output, err := execute(t, "", "g", "mailer", "welcome"); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		writeSeed(t, root, file, readSeed(t, root, file)+"\nfunc unfinished( {\n")
+		for _, args := range [][]string{{"g", "mailer", "goodbye"}, {"g", "mailer", "--adapter", "ses", "--dry-run"}} {
+			if output, err := execute(t, "", args...); err == nil || !strings.Contains(err.Error(), file) {
+				t.Errorf("%s, %v: got %v\n%s", file, args, err, output)
+			}
+		}
+	}
+}
+
 func TestEmailsShowTheNameOfTheProjectFolder(t *testing.T) {
 	root := seedWholeProject(t, []models.Format{models.HTML}, models.NoDatabase)
 	if _, err := execute(t, "", "g", "mailer", "welcome"); err == nil {

@@ -2,10 +2,13 @@ package wiring
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
 	"strconv"
+
+	"github.com/waasi/fibril/pkgs/models"
 )
 
 func IsDeclared(content []byte, dependency Dependency) (bool, error) {
@@ -48,19 +51,21 @@ func Declare(content []byte, dependency Dependency) ([]byte, error) {
 	return parsed.insert(fields.Closing, field, dependency.Import)
 }
 
-func Provided(content []byte, name string) (string, error) {
-	parsed, err := newSource(content)
-	if err != nil {
-		return "", err
+func Provided(files []models.File, name string) (string, error) {
+	var literal, assigned string
+	for _, file := range files {
+		parsed, err := newSource(file.Content)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", file.Path, err)
+		}
+		if _, value, err := parsed.provided(name); err == nil && value != nil {
+			literal = cmp.Or(literal, parsed.text(value))
+		}
+		if value := parsed.assigned(name); value != nil {
+			assigned = cmp.Or(assigned, parsed.text(value))
+		}
 	}
-	_, value, err := parsed.provided(name)
-	if err != nil || value == nil {
-		value = parsed.assigned(name)
-	}
-	if value == nil {
-		return "", nil
-	}
-	return string(content[parsed.offset(value.Pos()):parsed.offset(value.End())]), nil
+	return cmp.Or(literal, assigned), nil
 }
 
 func Provide(content []byte, name, value string, imports ...string) ([]byte, error) {
@@ -119,6 +124,10 @@ func unchanged(content []byte, err error) ([]byte, error) {
 		return nil, err
 	}
 	return content, nil
+}
+
+func (parsed source) text(node ast.Node) string {
+	return string(parsed.content[parsed.offset(node.Pos()):parsed.offset(node.End())])
 }
 
 func (parsed source) offset(position token.Pos) int {

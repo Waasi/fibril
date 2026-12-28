@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/waasi/fibril/pkgs/generator/wiring"
+	"github.com/waasi/fibril/pkgs/models"
 )
 
 const (
@@ -193,11 +194,18 @@ func TestAProvidedValueCanBeRead(t *testing.T) {
 		"package main\n\nfunc main() { server.Mailer = other; serve(types.Deps{Mailer: newMailer()}) }\n":                         "newMailer()",
 		"package main\n\nfunc main() { mailer := deps.Mailer; Mailer = mailer }\n":                                                "",
 	} {
-		if got, err := wiring.Provided([]byte(source), "Mailer"); err != nil || got != want {
+		if got, err := wiring.Provided([]models.File{{Path: "main.go", Content: []byte(source)}}, "Mailer"); err != nil || got != want {
 			t.Errorf("got %q, %v, want %q", got, err, want)
 		}
 	}
-	if _, err := wiring.Provided([]byte("nonsense"), "Mailer"); err == nil {
-		t.Error("a file that isn't Go was accepted")
+	assigned := models.File{Path: "jobs.go", Content: []byte("package main\n\nfunc start() { worker.Mailer = other }\n")}
+	literal := models.File{Path: "main.go", Content: []byte("package main\n\nvar deps = types.Deps{Mailer: newMailer()}\n")}
+	for _, files := range [][]models.File{{assigned, literal}, {literal, assigned}} {
+		if got, err := wiring.Provided(files, "Mailer"); err != nil || got != "newMailer()" {
+			t.Errorf("an assignment in another file: got %q, %v", got, err)
+		}
+	}
+	if _, err := wiring.Provided([]models.File{literal, {Path: "broken.go", Content: []byte("nonsense")}}, "Mailer"); err == nil || !strings.Contains(err.Error(), "broken.go") {
+		t.Errorf("a file that isn't Go: got %v", err)
 	}
 }

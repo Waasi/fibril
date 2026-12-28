@@ -161,12 +161,7 @@ func providedMailer(root string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, source := range sources {
-		if value, err := wiring.Provided(source.Content, mailerDependency.Name); err != nil || value != "" {
-			return value, err
-		}
-	}
-	return "", nil
+	return wiring.Provided(sources, mailerDependency.Name)
 }
 
 func (plan *mailerPlan) connectServer(found project.Project, adapter string, isConnected bool) error {
