@@ -111,6 +111,7 @@ lifecycle() {
 		rm handlers/home/get_home_test.go handlers/health/get_health_test.go
 		write_missing_tests 2
 		make verify
+		if grep -rn 't.Skip' handlers; then fail "unedited handlers got skipped tests"; fi
 		step "actions with their own names and files get tests that fit"
 		fibril g handler report export_csv login raw --formats json
 		mv handlers/report/login.go handlers/report/session.go
@@ -120,6 +121,7 @@ lifecycle() {
 		rm handlers/report/*_test.go
 		write_missing_tests 1
 		[[ ! -e handlers/report/login.go ]] || fail "a handler in another file was generated again"
+		grep -q 'write a test for ExportCSV' handlers/report/export_csv_test.go || fail "the answer of an edited handler was guessed"
 		make verify
 	)
 

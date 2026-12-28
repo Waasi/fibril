@@ -2,6 +2,7 @@ package resource
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -176,37 +177,67 @@ func TestRemovalReportsEditedFiles(t *testing.T) {
 func TestTestsOfExistingActionsFollowTheirRouteAndHandler(t *testing.T) {
 	root := t.TempDir()
 	formats := []models.Format{models.HTML, models.JSON}
-	writeHandlers(t, root, map[string]string{
-		"routers/user/routes.go": "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\tapp.Get(\"/people/search\", router.middlewares.Logging.LogRequest, router.handlers.User.Search)\n\tapp.Get(\"/users/:id\", router.handlers.User.GetUser)\n\tapp.Post(\"/users\", router.handlers.User.CreateUser)\n" +
-			"\tapp.Post(\"/login\", router.handlers.User.Login)\n\tapp.Get(\"/users.csv\", router.handlers.User.ExportCSV)\n\tapp.Get(\"/raw\", router.handlers.User.Raw)\n}\n",
-		"handlers/user/types.go":        "package user\n\ntype UserHandler struct {\n\tSearch, GetUser, CreateUser, Login, ExportCSV, Raw, Archive, Unrouted fiber.Handler\n}\n",
-		"handlers/user/new.go":          "package user\n\nfunc New(deps types.Deps) UserHandler {\n\treturn UserHandler{Search: search(deps), GetUser: getUser(deps), CreateUser: createUser(deps), Login: startSession(deps), ExportCSV: exportCSV(deps), Raw: raw(deps), Archive: archive(deps), Unrouted: unrouted(deps)}\n}\n",
-		"handlers/user/search.go":       "package user\n\nfunc search() { conventions.Render(conventions.HTML(1), conventions.JSON(1)) }\n",
-		"handlers/user/get_user.go":     "package user\n\nfunc getUser() { deps.Models.Users(); conventions.Render(conventions.JSON(1)) }\n",
-		"handlers/user/create_user.go":  "package user\n\nfunc createUser() { deps.Models.Users(); conventions.Render(conventions.JSON(1)) }\n",
-		"handlers/user/session.go":      "package user\n\nfunc startSession() { conventions.Render(conventions.HTML(1)) }\n\nfunc raw() { conventions.CheckAccept(ctx); ctx.SendString(\"raw\") }\n",
-		"handlers/user/export_csv.go":   "package user\n\nfunc exportCSV() { conventions.Render(conventions.JSON(1)) }\n",
-		"handlers/user/archive.go":      "package user\n\nfunc archive() { conventions.Render(conventions.JSON(1)) }\n",
-		"handlers/user/unrouted.go":     "package user\n\nfunc unrouted() { conventions.Render(conventions.JSON(1)) }\n",
-		"handlers/user/archive_test.go": "package user\n\nfunc TestArchiveKeepsTheRecord(t *testing.T) {}\n",
-	})
-	names := []string{"search", "get_user", "create_user", "login", "export_csv", "raw", "archive", "unrouted"}
-	plan, report := apply(t, newRequest(t, root, formats, names...))
-	want := []string{"search", "get_user", "create_user", "login", "export_csv", "raw", "unrouted"}
-	for index, name := range want {
-		want[index] = "handlers/user/" + name + "_test.go"
+	const plain = "conventions.Render(conventions.JSON(1))"
+	const reads = "deps.Models.Users(); " + plain
+	bodies := map[string]string{
+		"Search": "conventions.Render(conventions.HTML(1), conventions.JSON(1))", "GetUser": reads, "CreateUser": reads, "ExportCSV": plain,
+		"Archive": plain, "Edited": plain, "Unrouted": plain, "Grouped": plain, "Guarded": plain, "Unchecked": reads, "Checked": "conventions.CheckAccept(); " + reads,
 	}
-	if !slices.Equal(report.Created, want) || len(report.Updated) > 0 || len(plan.RouteLines) > 0 {
+	fields, values := []string{"Login fiber.Handler"}, []string{"Login: startSession(deps)"}
+	contents := map[string]string{
+		"handlers/user/session.go":      "package user\n\nfunc startSession() { " + plain + " }\n",
+		"handlers/user/archive_test.go": "package user\n\nfunc TestArchiveKeepsTheRecord(t *testing.T) {}\n",
+		"routers/user/routes.go": `package user
+
+func (router UserRouter) Register(app fiber.Router) {
+	app.Get("/people/search", router.middlewares.Logging.LogRequest, router.handlers.User.Search)
+	app.Get("/users/:id", conventions.Negotiate("text/html"), router.handlers.User.GetUser)
+	app.Post("/users", conventions.Negotiate("text/html"), router.handlers.User.CreateUser)
+	app.Post("/login", router.handlers.User.Login)
+	app.Get("/users.csv", router.handlers.User.ExportCSV)
+	app.Get("/edited", router.handlers.User.Edited)
+	app.Get("/unchecked/:id", router.handlers.User.Unchecked)
+	app.Get("/checked/:id", router.handlers.User.Checked)
+	app.Get("/guarded", router.middlewares.Login.Require, router.handlers.User.Guarded)
+	api := app.Group("/api")
+	api.Get("/grouped", router.handlers.User.Grouped)
+}
+`,
+	}
+	filenames := map[string]string{"GetUser": "get_user", "CreateUser": "create_user", "ExportCSV": "export_csv"}
+	names := []string{"login"}
+	for _, field := range slices.Sorted(maps.Keys(bodies)) {
+		function, name := strings.ToLower(field[:1])+field[1:], filenames[field]
+		if name == "" {
+			name = strings.ToLower(field)
+		}
+		if field == "ExportCSV" {
+			function = "exportCSV"
+		}
+		names, fields, values = append(names, name), append(fields, field+" fiber.Handler"), append(values, field+": "+function+"(deps)")
+		contents["handlers/user/"+name+".go"] = "package user\n\nfunc " + function + "() { " + bodies[field] + " }\n"
+	}
+	contents["handlers/user/types.go"] = "package user\n\ntype UserHandler struct {\n\t" + strings.Join(fields, "\n\t") + "\n}\n"
+	contents["handlers/user/new.go"] = "package user\n\nfunc New(deps types.Deps) UserHandler {\n\treturn UserHandler{" + strings.Join(values, ", ") + "}\n}\n"
+	writeHandlers(t, root, contents)
+	writeHandlers(t, root, map[string]string{"handlers/user/edited.go": "package user\n\nfunc edited() { conventions.Render(ctx.Status(201), conventions.JSON(1)) }\n"})
+
+	plan, report := apply(t, newRequest(t, root, formats, names...))
+	if len(report.Created) != len(names)-1 || slices.Contains(report.Created, "handlers/user/archive_test.go") || slices.Contains(report.Created, "handlers/user/login.go") || len(report.Updated) > 0 || len(plan.RouteLines) > 0 {
 		t.Errorf("report %+v, routes %v", report, plan.RouteLines)
 	}
 	for name, text := range map[string]string{
 		"search":      `app.Send("GET", "/people/search", conventionstest.HTML).Expect(200)`,
 		"get_user":    `app.Send("GET", "/users/1", conventionstest.JSON).Expect(404)`,
 		"create_user": `app.Send("POST", "/users", conventionstest.JSON).Expect(400)`,
-		"login":       `app.Send("POST", "/login", conventionstest.HTML).Expect(200)`,
+		"checked":     `app.Send("GET", "/checked/1", conventionstest.JSON).Expect(404)`,
+		"login":       `app.Send("POST", "/login", conventionstest.JSON).Expect(200)`,
 		"export_csv":  "func TestExportCSV(t *testing.T) {\n\tapp := ",
-		"raw":         `t.Skip("write a test for Raw with conventionstest")`,
+		"edited":      `t.Skip("write a test for Edited with conventionstest")`,
 		"unrouted":    `t.Skip("write a test for Unrouted with conventionstest")`,
+		"grouped":     `t.Skip("write a test for Grouped with conventionstest")`,
+		"guarded":     `t.Skip("write a test for Guarded with conventionstest")`,
+		"unchecked":   `app.Send("GET", "/unchecked/1", conventionstest.JSON).Expect(404)`,
 	} {
 		requireText(t, root, "handlers/user/"+name+"_test.go", text)
 	}
@@ -214,23 +245,41 @@ func TestTestsOfExistingActionsFollowTheirRouteAndHandler(t *testing.T) {
 	if err != nil || strings.Contains(string(source), "conventionstest.HTML") {
 		t.Errorf("a format the handler doesn't render is tested: %v\n%s", err, source)
 	}
+	if source, err = os.ReadFile(filepath.Join(root, "handlers/user/unchecked_test.go")); err != nil || strings.Contains(string(source), "406") {
+		t.Errorf("a format is refused before the handler checks it: %v\n%s", err, source)
+	}
+	requireText(t, root, "handlers/user/checked_test.go", `app.Send("GET", "/checked/1", "image/png").Expect(406)`)
 	request := newRequest(t, root, formats, "export_csv", "login")
 	request.Overwrite = true
 	forced, err := request.Plan()
 	if err != nil {
 		t.Fatal(err)
 	}
-	contents := map[string]string{}
+	written := map[string]string{}
 	for _, file := range forced.Files {
-		contents[file.Path] = string(file.Content)
+		written[file.Path] = string(file.Content)
 	}
-	if handler := contents["handlers/user/export_csv.go"]; !strings.Contains(handler, "func exportCSV(") || !strings.Contains(handler, "views.ExportCSVData") || contents["handlers/user/login.go"] != "" {
-		t.Errorf("--force writes %v", contents)
+	if handler := written["handlers/user/export_csv.go"]; !strings.Contains(handler, "func exportCSV(") || !strings.Contains(handler, "views.ExportCSVData") || written["handlers/user/login.go"] != "" {
+		t.Errorf("--force writes %v", written)
 	}
 }
 
 func writeHandlers(t *testing.T, root string, contents map[string]string) {
 	t.Helper()
+	lock, err := lockfile.Read(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lock) == 0 {
+		var files []models.File
+		for name, content := range contents {
+			files = append(files, models.File{Path: name, Content: []byte(content)})
+		}
+		lock.Record(files, slices.Collect(maps.Keys(contents)))
+		if err := lock.Save(root); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for name, content := range contents {
 		target := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {

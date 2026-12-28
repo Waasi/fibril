@@ -19,7 +19,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Generate a handler
 
 - **How to reach it**: `fibril g handler <resource> <action>...`, with `--formats`, `--route`, `--skip-views`, `--skip-routes` and `--skip-tests`
-- **What it does**: creates the handler, views, router and tests of a new resource. For an existing resource, adds the actions and prints the route lines to add.
+- **What it does**: creates the handler, views, router and tests of a new resource. For an existing resource, adds the actions and prints the route lines to add. An existing action without a test gets one: full if its handler is as generated, skipped if you edited it.
 
 ## Generate a resource
 

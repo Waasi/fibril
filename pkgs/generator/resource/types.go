@@ -30,3 +30,9 @@ type Leftovers struct {
 	Stale Removal
 	Kept  []string
 }
+
+type registration struct {
+	Route        models.Route
+	IsPlain      bool
+	IsNegotiated bool
+}

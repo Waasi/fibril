@@ -331,8 +331,8 @@ func TestAResourceCanBringTheErrorPagesOfANewFormat(t *testing.T) {
 }
 
 func TestAModelThatIsKeptOnlyGetsTestsThatFitIt(t *testing.T) {
-	root := seedDatabaseProject(t)
-	model, err := schema.NewModel("bill", "", nil)
+	fields := []string{"title:string!", "lines:[]{product:string,qty:int}"}
+	model, err := schema.NewModel("bill", "", fields)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,16 +340,24 @@ func TestAModelThatIsKeptOnlyGetsTestsThatFitIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range scaffold.WithoutTests(files) {
-		writeSeed(t, root, file.Path, string(file.Content)+"\ntype Extra struct{}\n")
-	}
-	output, err := execute(t, "", "g", "model", "bill", "--dry-run")
-	if err != nil || !strings.Contains(output, "create  pkgs/models/bills/billstest/new.go\n") {
-		t.Errorf("a model with the same fields got no tests: %v\n%s", err, output)
-	}
-	output, err = execute(t, "", "g", "model", "bill", "total:int", "--dry-run")
-	if err != nil || strings.Contains(output, "create") && !strings.Contains(output, "0 created") || !strings.Contains(output, "exists with other fields") {
-		t.Errorf("a model with other fields got tests: %v\n%s", err, output)
+	command := append([]string{"g", "model", "bill", "--dry-run"}, fields...)
+	for name, edit := range map[string]func(string) string{
+		"an extra type":                 func(source string) string { return source + "\ntype Extra struct{}\n" },
+		"another last field":            func(source string) string { return strings.Replace(source, "\n}\n", "\n\tCode string\n}\n", 1) },
+		"another last field in a group": func(source string) string { return strings.TrimSuffix(source, "}\n") + "\tCode string\n}\n" },
+	} {
+		root := seedDatabaseProject(t)
+		for _, file := range scaffold.WithoutTests(files) {
+			content := string(file.Content)
+			if strings.HasSuffix(file.Path, "/types.go") {
+				content = edit(content)
+			}
+			writeSeed(t, root, file.Path, content)
+		}
+		output, err := execute(t, "", command...)
+		if fits := name == "an extra type"; err != nil || strings.Contains(output, "create  pkgs/models/bills/billstest/new.go\n") != fits || strings.Contains(output, "exists with other fields") == fits {
+			t.Errorf("%s: %v\n%s", name, err, output)
+		}
 	}
 }
 

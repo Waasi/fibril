@@ -121,8 +121,8 @@ func hasOtherFields(found project.Project, model schema.Model) (bool, error) {
 	}
 	generated := files[slices.IndexFunc(files, func(file models.File) bool { return file.Path == declaration })].Content
 	_, structs, _ := strings.Cut(string(generated), "\ntype ")
-	return slices.ContainsFunc(strings.Split(strings.TrimSpace(structs), "\n}\n"), func(declared string) bool {
-		return !strings.Contains(string(current), strings.TrimSpace(declared))
+	return slices.ContainsFunc(strings.SplitAfter(structs, "\n}\n"), func(declared string) bool {
+		return !strings.Contains(string(current)+"\n", strings.TrimLeft(declared, "\n"))
 	}), nil
 }
 

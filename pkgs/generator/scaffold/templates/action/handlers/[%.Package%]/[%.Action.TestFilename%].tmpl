@@ -25,7 +25,9 @@ func Test[%.Action.Field%](t *testing.T) {
 [%- range .Formats%]
 	app.Send("[%$route.Method%]", "[%$route.Example%]", conventionstest.[%.Suffix%]).Expect([%$status%])
 [%- end%]
+[%- if not .Action.IsUnchecked%]
 	app.Send("[%$route.Method%]", "[%$route.Example%]", "image/png").Expect(406)
+[%- end%]
 [%- else%]
 	app.Send("[%.Action.Route.Method%]", "[%.Action.Route.Example%]", "").Expect([%.Action.ExpectedStatus 204%])
 [%- end%]

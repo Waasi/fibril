@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/waasi/fibril/pkgs/generator/lockfile"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/utils/inflect"
@@ -59,10 +60,10 @@ func existingField(existing []string, action models.Action) (string, bool) {
 	return existing[index], true
 }
 
-func (request Request) describe(action models.Action, field string, routed map[string]models.Route) (scaffold.Resource, bool, error) {
+func (request Request) describe(action models.Action, field string, routed map[string]registration) (scaffold.Resource, bool, error) {
 	route, isRouted := routed[field]
 	if isRouted && request.Route == nil {
-		request.Route = &route
+		request.Route = &route.Route
 	}
 	described := request.scaffold([]models.Action{action})
 	details := &described.Actions[0]
@@ -85,10 +86,15 @@ func (request Request) describe(action models.Action, field string, routed map[s
 		return described, isElsewhere, err
 	}
 	described.Formats = renderedFormats(handler + string(shared))
-	isRendered := len(described.Formats) > 0 && (strings.Contains(handler, "conventions.Render(") || strings.Contains(handler, "renderForm("))
-	hasKnownAnswer := isRendered || strings.Contains(handler, "StatusNoContent")
-	details.NeedsTest = !hasKnownAnswer || (!isRouted && request.Route == nil)
-	if strings.Contains(handler, "deps.Models.") {
+	readsModels := strings.Contains(handler, "deps.Models.")
+	checksFormats := route.IsNegotiated || strings.Contains(handler, "conventions.CheckAccept(") || !readsModels
+	isGenerated, err := request.isGenerated(filename)
+	if err != nil {
+		return described, isElsewhere, err
+	}
+	details.NeedsTest = !isGenerated || !isRouted || !route.IsPlain
+	details.IsUnchecked = !checksFormats
+	if readsModels {
 		details.Status = statusWithoutRecords(details.Route)
 	}
 	return described, isElsewhere, nil
@@ -163,7 +169,24 @@ func functionIn(source []byte, name string) (string, error) {
 	return "", nil
 }
 
-func (request Request) routes() (map[string]models.Route, error) {
+func (request Request) isGenerated(filename string) (bool, error) {
+	lock, err := lockfile.Read(request.Root)
+	if err != nil {
+		return false, err
+	}
+	for _, name := range []string{filename, "render.go"} {
+		content, err := request.read("handlers", name)
+		if err != nil {
+			return false, err
+		}
+		if content != nil && !lock.IsPristine(request.path("handlers", name), content) {
+			return false, nil
+		}
+	}
+	return filename != "", nil
+}
+
+func (request Request) routes() (map[string]registration, error) {
 	source, err := request.read("routers", "routes.go")
 	if err != nil || source == nil {
 		return nil, err
@@ -172,34 +195,93 @@ func (request Request) routes() (map[string]models.Route, error) {
 	if err != nil {
 		return nil, err
 	}
-	found := map[string]models.Route{}
-	ast.Inspect(file, func(node ast.Node) bool {
+	found := map[string]registration{}
+	for _, declaration := range file.Decls {
+		if register, ok := declaration.(*ast.FuncDecl); ok && register.Name.Name == "Register" && register.Body != nil {
+			request.readRoutes(register, found)
+		}
+	}
+	return found, nil
+}
+
+func (request Request) readRoutes(register *ast.FuncDecl, found map[string]registration) {
+	group := registration{IsPlain: true}
+	ast.Inspect(register.Body, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
-		route, ok := routeOf(call)
+		method, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		if method.Sel.Name == "Use" {
+			group = group.behind(call.Args)
+			return true
+		}
+		route, ok := routeOf(method.Sel.Name, call.Args[0])
 		if !ok {
 			return true
 		}
-		for _, argument := range call.Args[1:] {
-			if field, ok := request.handlerField(argument); ok {
-				if _, isKnown := found[field]; !isKnown {
-					found[field] = route
-				}
-			}
+		last := len(call.Args) - 1
+		field, ok := request.handlerField(call.Args[last])
+		if _, isKnown := found[field]; !ok || isKnown {
+			return true
 		}
+		registered := group.behind(call.Args[1:last])
+		registered.Route = route
+		registered.IsPlain = registered.IsPlain && isParameter(register, method.X)
+		found[field] = registered
 		return true
 	})
-	return found, nil
 }
 
-func routeOf(call *ast.CallExpr) (models.Route, bool) {
-	method, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || len(call.Args) < 2 {
-		return models.Route{}, false
+func (registered registration) behind(middlewares []ast.Expr) registration {
+	for _, middleware := range middlewares {
+		switch middleware := middleware.(type) {
+		case *ast.BasicLit:
+		case *ast.CallExpr:
+			isNegotiate := isSelector(middleware.Fun, "conventions", "Negotiate")
+			registered.IsNegotiated = registered.IsNegotiated || isNegotiate
+			registered.IsPlain = registered.IsPlain && isNegotiate
+		default:
+			registered.IsPlain = registered.IsPlain && isSelector(middleware, "Logging", "LogRequest")
+		}
 	}
-	literal, ok := call.Args[0].(*ast.BasicLit)
+	return registered
+}
+
+func isSelector(expression ast.Expr, owner, name string) bool {
+	selector, ok := expression.(*ast.SelectorExpr)
+	if !ok || selector.Sel.Name != name {
+		return false
+	}
+	switch parent := selector.X.(type) {
+	case *ast.Ident:
+		return parent.Name == owner
+	case *ast.SelectorExpr:
+		return parent.Sel.Name == owner
+	}
+	return false
+}
+
+func isParameter(function *ast.FuncDecl, expression ast.Expr) bool {
+	receiver, ok := expression.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	for _, field := range function.Type.Params.List {
+		for _, name := range field.Names {
+			if name.Name == receiver.Name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func routeOf(method string, argument ast.Expr) (models.Route, bool) {
+	literal, ok := argument.(*ast.BasicLit)
 	if !ok || literal.Kind != token.STRING {
 		return models.Route{}, false
 	}
@@ -207,7 +289,7 @@ func routeOf(call *ast.CallExpr) (models.Route, bool) {
 	if err != nil {
 		return models.Route{}, false
 	}
-	route, err := models.ParseRoute(strings.ToUpper(method.Sel.Name) + " " + path)
+	route, err := models.ParseRoute(strings.ToUpper(method) + " " + path)
 	return route, err == nil
 }
 

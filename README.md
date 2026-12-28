@@ -125,7 +125,7 @@ Existing code keeps working. To generate more code in the project:
 
 1. Run `go get github.com/waasi/fibril@latest && go mod tidy`.
 2. The next `fibril g handler` or `fibril g resource` adds `routers/app.go`, `types/typestest/` and `views/errorpages/`. In `cmd/server/main.go`, use `app := routers.NewApp(deps)` in place of `fiber.New` and the lines that register routes. Until then, new pages don't show their notices.
-3. `make lint` now reports actions without a test. Run the `fibril g handler` command it prints to generate a starting test.
+3. `make lint` now reports actions without a test. Run the `fibril g handler` command it prints: handlers you haven't edited get a full test, and the others a skipped one to fill in.
 
 Projects created with v0.1.0 don't include the Fiber CLI. Run `go get -tool github.com/gofiber/cli/fiber@latest` in them, or install it globally.
 

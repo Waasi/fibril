@@ -34,12 +34,13 @@ type Resource struct {
 
 type Action struct {
 	models.Action
-	Resource  models.Resource
-	Route     models.Route
-	Status    int
-	Spelling  string
-	Builder   string
-	NeedsTest bool
+	Resource    models.Resource
+	Route       models.Route
+	Status      int
+	Spelling    string
+	Builder     string
+	NeedsTest   bool
+	IsUnchecked bool
 }
 
 type Model struct {
