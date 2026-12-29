@@ -52,7 +52,7 @@ func New[User any](stores Stores[User], settings Settings) (Provider[User], erro
 func NewTokens[User any](provider Provider[User], keys tokens.Keys, check string) (TokenProvider[User], error) {
 	check = cmp.Or(check, CheckAlways)
 	if check != CheckAlways && check != CheckOnRefresh {
-		return TokenProvider[User]{}, fmt.Errorf("%w: sessions are checked %q or on %q, not %q", ErrInvalidSettings, CheckAlways, CheckOnRefresh, check)
+		return TokenProvider[User]{}, tokens.InvalidSetting{Name: "Check", Err: fmt.Errorf("%w: sessions are checked %q or on %q, not %q", ErrInvalidSettings, CheckAlways, CheckOnRefresh, check)}
 	}
 	return TokenProvider[User]{provider: provider, keys: keys, check: check}, nil
 }

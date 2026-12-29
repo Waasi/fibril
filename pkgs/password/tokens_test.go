@@ -27,6 +27,14 @@ type offlineSessions struct {
 	family error
 }
 
+type offlineAccounts struct {
+	password.Accounts[member]
+}
+
+func (offlineAccounts) FindByID(context.Context, models.ID) (member, error) {
+	return member{}, errOffline
+}
+
 func (sessions offlineSessions) Find(ctx context.Context, id string) (auth.Session, error) {
 	if sessions.find != nil {
 		return auth.Session{}, sessions.find
@@ -319,9 +327,25 @@ func TestAFailingStoreIsNotAWrongToken(t *testing.T) {
 	}
 }
 
+func TestAFailingAccountStoreIsNotAWrongToken(t *testing.T) {
+	fixture := newTokenFixture(t, "")
+	created := fixture.signUp()
+	user := fixture.sessionOf(created).UserID
+	fixture.fixture.stores.Accounts = offlineAccounts{fixture.fixture.stores.Accounts}
+	offline := fixture.with(fixture.fixture.stores.Sessions)
+	if identity, err := offline.identify(created.AccessToken); !errors.Is(err, errOffline) || errors.Is(err, models.ErrNotFound) || identity.User != (member{}) {
+		t.Errorf("authenticate: got %+v, %v", identity, err)
+	}
+	if issued, err := offline.Refresh(t.Context(), created.RefreshToken); !errors.Is(err, errOffline) || errors.Is(err, auth.ErrInvalidRefresh) || issued != (auth.Tokens{}) {
+		t.Errorf("refresh: got %+v, %v", issued, err)
+	}
+	fixture.fixture.expectActive(user, 1)
+}
+
 func TestTheSessionCheckIsNamed(t *testing.T) {
 	fixture := newTokenFixture(t, "")
-	if _, err := password.NewTokens(fixture.fixture.Provider, fixture.keys, "never"); !errors.Is(err, password.ErrInvalidSettings) {
+	_, err := password.NewTokens(fixture.fixture.Provider, fixture.keys, "never")
+	if invalid, _ := errors.AsType[tokens.InvalidSetting](err); invalid.Name != "Check" || !errors.Is(err, password.ErrInvalidSettings) {
 		t.Errorf("got %v", err)
 	}
 	if keys, err := fixture.PublicKeys(); !errors.Is(err, models.ErrNotFound) || keys != nil {
