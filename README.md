@@ -52,7 +52,7 @@ The app uses the MongoDB at `MONGO_URI` in `.env`, `mongodb://127.0.0.1:27017` a
 | `generate model`, `g model` | Adds a model, its store and its indexes | `fibril g model invoice title:string! total:int` |
 | `generate migration`, `g migration` | Adds a migration | `fibril g migration add_currency` |
 | `generate mailer`, `g mailer` | Adds an email and the function that sends it, or an adapter that sends emails | `fibril g mailer welcome` |
-| `generate auth`, `g auth` | Adds pages to sign up, sign in, sign out and reset a password | `fibril g auth --provider password` |
+| `generate auth`, `g auth` | Adds pages to sign up, sign in, sign out and reset a password, and tokens for apps | `fibril g auth --provider password` |
 | `db:migrate` | Applies pending migrations and creates missing indexes | `fibril db:migrate` |
 | `db:rollback` | Undoes the last migration, or the last few | `fibril db:rollback 2` |
 | `db:status` | Lists applied and pending migrations | `fibril db:status` |
@@ -119,6 +119,29 @@ Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON reques
 | `TRUSTED_PROXIES` | The addresses of the proxies in front of the app, such as `10.0.0.0/8`, separated by commas. Without them, everyone behind a proxy shares the same limits. |
 
 Change the limits in `middlewares/ratelimit/new.go`. They are kept in memory, so each server counts its own requests.
+
+#### Sign-in for apps
+
+If `fibril.json` lists `json`, apps can sign in too. The same addresses answer `Accept: application/json` with tokens instead of a cookie:
+
+```sh
+curl -X POST localhost:3000/sign-in -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","password":"correct horse battery"}'
+```
+
+Send the `accessToken` as `Authorization: Bearer <token>`. It lasts 15 minutes. `POST /refresh` with `{"refreshToken":"..."}` returns a new pair and ends the old one. Using an old refresh token again after a few seconds signs out everyone who had it. `POST /sign-out` with either token ends both.
+
+The settings are in `.env`:
+
+| Setting | What it is |
+|---|---|
+| `TOKEN_KEY` | Signs the tokens. `.env` gets a random one. Use another in production: `openssl rand -base64 32` |
+| `TOKEN_ALGORITHM` | `hs256`, or `eddsa` or `rs256` with a private key in PEM format, whose public key is then at `/.well-known/jwks.json` |
+| `TOKEN_KEY_ID` | Names the key. By default, a name derived from the key |
+| `TOKEN_PREVIOUS_KEY`, `TOKEN_PREVIOUS_KEY_ID` | The key you replaced. Its tokens are accepted while it's set |
+| `TOKEN_LIFETIME` | How long an access token lasts, such as `15m` |
+| `TOKEN_GRACE` | How long a used refresh token still returns the same answer, for requests sent twice, such as `10s` |
+| `TOKEN_SESSION_CHECK` | `always` ends access tokens as soon as their session ends. `refresh` lets them expire, and reads the database less |
 
 ### Routes
 

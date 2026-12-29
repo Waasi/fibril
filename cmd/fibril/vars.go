@@ -17,11 +17,15 @@ var (
 		"pkgs/utils/sessions.go":            {"SessionLifetime"},
 		"types/authentication.go":           {"Authentication"},
 		"types/typestest/authentication.go": {"withAuthentication"},
-		"cmd/server/authentication.go":      {"newAuthentication"},
+		"cmd/server/authentication.go":      {"newAuthentication", "newTokenKeys", "tokenDuration"},
 		"cmd/migrate/authentication.go":     {"createAuthenticationIndexes"},
 		"views/mailers/reset_password.go":   {"ResetPassword", "SendResetPassword"},
 	}
-	authSettings = []string{"APP_URL=http://localhost:3000", "TRUSTED_PROXIES="}
+	authSettings  = []string{"APP_URL=http://localhost:3000", "TRUSTED_PROXIES="}
+	tokenSettings = []string{
+		"TOKEN_ALGORITHM=hs256", "TOKEN_KEY_ID=", "TOKEN_PREVIOUS_KEY=", "TOKEN_PREVIOUS_KEY_ID=",
+		"TOKEN_LIFETIME=15m", "TOKEN_GRACE=10s", "TOKEN_SESSION_CHECK=always",
+	}
 	adapterCalls = map[string]string{
 		consoleAdapter: `console.New(os.Stdout), from "github.com/waasi/fibril/pkgs/mail/console"`,
 		sesAdapter:     `ses.New(context.Background(), "shop@example.com"), from "` + sesImport + `"`,

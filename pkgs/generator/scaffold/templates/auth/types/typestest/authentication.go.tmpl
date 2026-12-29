@@ -1,9 +1,16 @@
 package typestest
 
 import (
+[%- if .JSON %]
+	"encoding/base64"
+
+[%- end %]
 	"github.com/waasi/fibril/pkgs/data/accounts"
 	"github.com/waasi/fibril/pkgs/data/datatest"
 	"github.com/waasi/fibril/pkgs/password"
+[%- if .JSON %]
+	"github.com/waasi/fibril/pkgs/password/tokens"
+[%- end %]
 
 	"[%.Module%]/pkgs/models/users"
 	"[%.Module%]/types"
@@ -19,6 +26,18 @@ func withAuthentication(deps types.Deps) types.Deps {
 	if err != nil {
 		panic(err)
 	}
+[%- if .JSON %]
+	keys, err := tokens.New(tokens.Settings{Key: base64.StdEncoding.EncodeToString(make([]byte, 32)), Issuer: "https://example.com"})
+	if err != nil {
+		panic(err)
+	}
+	issuer, err := password.NewTokens(provider, keys, password.CheckAlways)
+	if err != nil {
+		panic(err)
+	}
+	deps.Auth = types.Authentication{Authenticator: issuer, Passwords: provider, Tokens: issuer}
+[%- else %]
 	deps.Auth = types.Authentication{Authenticator: provider, Passwords: provider}
+[%- end %]
 	return deps
 }

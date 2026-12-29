@@ -7,7 +7,7 @@ import (
 
 func (router AuthenticationRouter) Register(app fiber.Router) {
 	limits := router.middlewares.RateLimit
-	app.Use([]string{"/sign-up", "/sign-in", "/sign-out", "/forgot-password", "/reset-password"}, conventions.Negotiate(fiber.MIMETextHTML), router.middlewares.Logging.LogRequest)
+	app.Use([]string{"/sign-up", "/sign-in", "/sign-out", "/forgot-password", "/reset-password"}, conventions.Negotiate(fiber.MIMETextHTML[%if .JSON%], fiber.MIMEApplicationJSON[%end%]), router.middlewares.Logging.LogRequest, conventions.CheckBody())
 	app.Get("/sign-up", router.handlers.Authentication.ShowSignUp)
 	app.Post("/sign-up", limits.SignUpByAddress, router.handlers.Authentication.SignUp)
 	app.Get("/sign-in", router.handlers.Authentication.ShowSignIn)
@@ -18,4 +18,9 @@ func (router AuthenticationRouter) Register(app fiber.Router) {
 	app.Post("/forgot-password", limits.ForgotPasswordByAddress, limits.ForgotPasswordByEmail, router.handlers.Authentication.ForgotPassword)
 	app.Get("/reset-password", router.handlers.Authentication.ShowResetPassword)
 	app.Post("/reset-password", limits.ResetPasswordByAddress, router.handlers.Authentication.ResetPassword)
+[%- if .JSON %]
+	app.Use([]string{"/refresh", "/.well-known/jwks.json"}, conventions.Negotiate(fiber.MIMEApplicationJSON), router.middlewares.Logging.LogRequest, conventions.CheckBody())
+	app.Post("/refresh", router.handlers.Authentication.Refresh)
+	app.Get("/.well-known/jwks.json", router.handlers.Authentication.ShowKeys)
+[%- end %]
 }

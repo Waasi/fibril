@@ -41,6 +41,11 @@ One entry per feature. Update this file when a feature is added, changed or remo
 - **How to reach it**: `fibril g auth --provider password` in a `--db mongo` project with pages
 - **What it does**: adds pages to sign up, sign in, sign out and reset a password, with their tests, a `User` model if there is none, the reset email and limits on how often people can try. Sign-up asks for an email and a password on one form and signs the person in. Signing in and asking for a reset link answer the same whether or not the email has an account. `Auth` in `Deps` says who is signed in, and `router.middlewares.Authentication.RequireUser` keeps everyone else out of a route: pages go to `/sign-in` and back, JSON gets a 401. JSON endpoints accept the same cookie. The command connects the server, the migrations and the tests, or prints the lines to add if those files have another shape. A second run changes nothing. It refuses a project whose `User` has no `Email`, or that uses its folder names for something else.
 
+## Sign-in for APIs
+
+- **How to reach it**: `fibril g auth --provider password` in a `--db mongo` project with pages and `json` in `fibril.json`
+- **What it does**: lets apps use `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` with JSON. They get an access token and a refresh token, never a cookie. `POST /refresh` replaces both. Wrong passwords and used refresh tokens get a 401, other problems a 422 with a message per field. The limits on how often people can try are shared with the pages. The public keys are at `/.well-known/jwks.json`, unless the key is a shared secret. The `TOKEN_` settings choose the key, the algorithm, how long tokens last and how sessions are checked, and `.env` gets a random key. In a project that adds `json` later, run the command again. It updates the sign-in files, and stops if you changed one that needs a new version. The server doesn't start with a wrong setting and names it.
+
 ## Migrations
 
 - **How to reach it**: `fibril g migration <name>`, `fibril db:migrate`, `fibril db:rollback [n]`, `fibril db:status`
@@ -94,7 +99,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Runtime conventions
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/conventions`
-- **What it does**: picks a response format from the `Accept` header, remembers it for the route, gives errors one shape, redirects with a one-time notice that the layout shows, rejects changes sent from other sites, and shuts the server down after open requests and background tasks finish. `InBackground` runs a task after the answer is sent. `LimitRequests` refuses too many requests with the same key with a 429, counted separately by each server process. `Proxies.ClientNetwork` tells clients apart by address, and believes `X-Forwarded-For` only from the proxies it's given. `ReturnPath` reads `return_to` and accepts only addresses on this site.
+- **What it does**: picks a response format from the `Accept` header, remembers it for the route, gives errors one shape, redirects with a one-time notice that the layout shows, rejects changes sent from other sites, and shuts the server down after open requests and background tasks finish. `InBackground` runs a task after the answer is sent. `LimitRequests` refuses too many requests with the same key with a 429, counted separately by each server process. `Proxies.ClientNetwork` tells clients apart by address, and believes `X-Forwarded-For` only from the proxies it's given. `ReturnPath` reads `return_to` and accepts only addresses on this site. `FormValue` reads one value from a form or a JSON body, or from the query of a `GET`, and `CheckBody` refuses other bodies.
 
 ## Authentication core
 
@@ -108,7 +113,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Password sign-in for APIs
 
-- **How to reach it**: `password.NewTokens` in `pkgs/password`, with a `password.Provider`, the keys of `tokens.New` from `pkgs/password/tokens`, and how to check sessions. Handlers use it as `auth.TokenSignIn`. `fibril g auth` doesn't connect it yet.
+- **How to reach it**: `password.NewTokens` in `pkgs/password`, with a `password.Provider`, the keys of `tokens.New` from `pkgs/password/tokens`, and how to check sessions. Handlers use it as `auth.TokenSignIn`. `fibril g auth` connects it in projects with JSON: see "Sign-in for APIs".
 - **What it does**: signs people in with an access token and a refresh token instead of a cookie. Access tokens are JWTs that last 15 minutes, signed with `hs256`, `eddsa` or `rs256`, and name their key in `kid`. Tokens of the previous key are still accepted, so keys can be replaced, and `PublicKeys` returns the public ones as a JWKS. With `CheckAlways`, a token stops working as soon as its session ends or is refreshed. With `CheckOnRefresh`, it works until it expires, without reading the session. Session cookies still work, but a wrong token never falls back to one. Signing out ends every session of that sign-in. Wrong settings are a `tokens.InvalidSetting` that names the setting.
 
 ## Data library

@@ -35,7 +35,7 @@ fibril server
 [%- end%]
 - `fibril g mailer <name>`: adds an email to `views/mailers/`. `fibril d mailer <name>` removes it.
 [%- if and .Mongo .HTML%]
-- `fibril g auth --provider password`: adds pages to sign up, sign in, sign out and reset a password. Set `APP_URL` to the address of the app in production, and `TRUSTED_PROXIES` to the proxies in front of it.
+- `fibril g auth --provider password`: adds pages to sign up, sign in, sign out and reset a password. Set `APP_URL` to the address of the app in production, and `TRUSTED_PROXIES` to the proxies in front of it.[%if .JSON%] Apps get tokens from the same addresses with `Accept: application/json`, and need a `TOKEN_KEY` in production: `openssl rand -base64 32`.[%end%]
 [%- end%]
 - `fibril routes`: lists every route
 - `make generate`: regenerates the root files[%if .HTML%] and the templ views[%end%]

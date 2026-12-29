@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"path"
@@ -25,6 +28,7 @@ type authRequest struct {
 type authPlan struct {
 	mailerPlan
 	unfilled []string
+	outdated []string
 }
 
 func newGenerateAuthCommand(options *engine.Options) *cobra.Command {
@@ -56,6 +60,9 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	plan, err := planAuth(found)
 	if err != nil {
 		return err
+	}
+	if len(plan.outdated) > 0 && !options.Force {
+		return errors.New("you changed these files, and tokens for apps need new versions of them:\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
 	}
 	report, err := writeGenerated(command, found.Root, plan.files, options)
 	if err != nil {
@@ -112,11 +119,9 @@ func planAuth(found project.Project) (authPlan, error) {
 	if err := plan.addUser(found); err != nil {
 		return authPlan{}, err
 	}
-	files, err := scaffold.Auth{Module: found.Module}.Files()
-	if err != nil {
+	if err := plan.addAuthentication(found); err != nil {
 		return authPlan{}, err
 	}
-	plan.files = append(plan.files, files...)
 	if err := plan.addLayout(found, known); err != nil {
 		return authPlan{}, err
 	}
@@ -128,6 +133,44 @@ func planAuth(found project.Project) (authPlan, error) {
 		return authPlan{}, err
 	}
 	return plan, plan.connect(found)
+}
+
+func (plan *authPlan) addAuthentication(found project.Project) error {
+	files, err := scaffold.Auth{Module: found.Module, JSON: hasTokens(found)}.Files()
+	if err != nil {
+		return err
+	}
+	if hasTokens(found) && !isFile(found.Root, "views/authentication", "json.go") {
+		if plan.outdated, err = replacePages(found, files); err != nil {
+			return err
+		}
+	}
+	plan.files = append(plan.files, files...)
+	return nil
+}
+
+func replacePages(found project.Project, files []models.File) ([]string, error) {
+	pages, err := scaffold.Auth{Module: found.Module}.Files()
+	if err != nil {
+		return nil, err
+	}
+	var edited []string
+	for index, file := range files {
+		position := slices.IndexFunc(pages, func(page models.File) bool { return page.Path == file.Path })
+		if position < 0 || bytes.Equal(pages[position].Content, file.Content) {
+			continue
+		}
+		current, err := readProjectFile(found.Root, file.Path)
+		if err != nil {
+			return nil, err
+		}
+		if current == nil || bytes.Equal(current, pages[position].Content) {
+			files[index].Update = true
+			continue
+		}
+		edited = append(edited, file.Path)
+	}
+	return edited, nil
 }
 
 func checkAuthNames(root string) error {
@@ -236,12 +279,26 @@ func (plan *authPlan) connect(found project.Project) error {
 			return err
 		}
 	}
-	for _, name := range []string{exampleSettings, localSettings} {
-		if err := plan.addLines(found.Root, name, authSettings); err != nil {
+	for name, key := range map[string]string{exampleSettings: "", localSettings: newTokenKey()} {
+		settings := authSettings
+		if hasTokens(found) {
+			settings = slices.Concat(authSettings, []string{"TOKEN_KEY=" + key}, tokenSettings)
+		}
+		if err := plan.addLines(found.Root, name, settings); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func hasTokens(found project.Project) bool {
+	return slices.Contains(found.Config.Formats, models.JSON)
+}
+
+func newTokenKey() string {
+	key := make([]byte, tokenKeyLength)
+	_, _ = rand.Read(key)
+	return base64.StdEncoding.EncodeToString(key)
 }
 
 func (plan *authPlan) connectAuthentication(root string) error {

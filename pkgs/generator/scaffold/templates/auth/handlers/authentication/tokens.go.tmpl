@@ -1,0 +1,41 @@
+package authentication
+
+import (
+	"errors"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	views "[%.Module%]/views/authentication"
+)
+
+func wantsTokens(ctx fiber.Ctx) bool {
+	return conventions.Negotiated(ctx) == fiber.MIMEApplicationJSON
+}
+
+func renderTokens(ctx fiber.Ctx, issued auth.Tokens, err error) error {
+	if errors.Is(err, auth.ErrWrongCredentials) {
+		return refuse(ctx, auth.ErrWrongCredentials.Message)
+	}
+	if errors.Is(err, auth.ErrInvalidRefresh) {
+		return refuse(ctx, "Sign in again.")
+	}
+	if problems := auth.FieldErrors(err); len(problems) > 0 {
+		return renderProblems(ctx, problems)
+	}
+	if err != nil {
+		return err
+	}
+	ctx.Set(fiber.HeaderCacheControl, "no-store")
+	return conventions.Render(ctx, conventions.JSON(views.TokensJSON(issued)))
+}
+
+func refuse(ctx fiber.Ctx, message string) error {
+	ctx.Set(fiber.HeaderWWWAuthenticate, "Bearer")
+	return fiber.NewError(fiber.StatusUnauthorized, message)
+}
+
+func renderProblems(ctx fiber.Ctx, problems []auth.FieldError) error {
+	return conventions.Render(ctx.Status(fiber.StatusUnprocessableEntity), conventions.JSON(views.ProblemsJSON(problems)))
+}

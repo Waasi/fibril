@@ -34,6 +34,7 @@ type Email struct {
 
 type Auth struct {
 	Module string
+	JSON   bool
 }
 
 type EmailSupport struct {

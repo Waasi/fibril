@@ -16,6 +16,7 @@ const (
 	sesAdapter      = "ses"
 	generatedMailer = "newMailer()"
 	adapterPath     = "cmd/server/mailer.go"
+	tokenKeyLength  = 32
 	exampleSettings = ".env.example"
 	mailtestImport  = "github.com/waasi/fibril/pkgs/mail/mailtest"
 	sesImport       = "github.com/waasi/fibril/pkgs/mail/ses"

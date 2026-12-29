@@ -1,14 +1,23 @@
 package main
 
 import (
+[%- if .JSON %]
+	"errors"
+[%- end %]
 	"log"
 	"os"
+[%- if .JSON %]
+	"time"
+[%- end %]
 
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data/accounts"
 	"github.com/waasi/fibril/pkgs/data/mongo"
 	"github.com/waasi/fibril/pkgs/models/auth"
 	"github.com/waasi/fibril/pkgs/password"
+[%- if .JSON %]
+	"github.com/waasi/fibril/pkgs/password/tokens"
+[%- end %]
 
 	"[%.Module%]/pkgs/models/users"
 	stores "[%.Module%]/pkgs/mongo"
@@ -21,9 +30,9 @@ func newAuthentication(database mongo.Database) types.Authentication {
 	if err != nil {
 		log.Fatalf("TRUSTED_PROXIES: %v", err)
 	}
-	sessions, err := mongo.NewSessions(database, auth.Settings{RefreshLifetime: utils.SessionLifetime})
+	sessions, err := mongo.NewSessions(database, auth.Settings{RefreshLifetime: utils.SessionLifetime[%if .JSON%], GraceWindow: tokenDuration("TOKEN_GRACE")[%end%]})
 	if err != nil {
-		log.Fatal(err)
+		log.Fatal[%if .JSON%]f("sessions and TOKEN_GRACE: %v", err)[%else%](err)[%end%]
 	}
 	provider, err := password.New(password.Stores[users.User]{
 		Accounts:    accounts.New[users.User](stores.NewUserStore(database), users.NewAccount),
@@ -34,5 +43,45 @@ func newAuthentication(database mongo.Database) types.Authentication {
 	if err != nil {
 		log.Fatalf("APP_URL: %v", err)
 	}
+[%- if .JSON %]
+	issuer, err := password.NewTokens(provider, newTokenKeys(), os.Getenv("TOKEN_SESSION_CHECK"))
+	if err != nil {
+		log.Fatalf("TOKEN_SESSION_CHECK: %v", err)
+	}
+	return types.Authentication{Authenticator: issuer, Passwords: provider, Tokens: issuer, Proxies: proxies}
+[%- else %]
 	return types.Authentication{Authenticator: provider, Passwords: provider, Proxies: proxies}
+[%- end %]
 }
+[%- if .JSON %]
+
+func newTokenKeys() tokens.Keys {
+	keys, err := tokens.New(tokens.Settings{
+		Algorithm:     os.Getenv("TOKEN_ALGORITHM"),
+		Key:           os.Getenv("TOKEN_KEY"),
+		KeyID:         os.Getenv("TOKEN_KEY_ID"),
+		PreviousKey:   os.Getenv("TOKEN_PREVIOUS_KEY"),
+		PreviousKeyID: os.Getenv("TOKEN_PREVIOUS_KEY_ID"),
+		Issuer:        os.Getenv("APP_URL"),
+		Lifetime:      tokenDuration("TOKEN_LIFETIME"),
+	})
+	if err != nil {
+		invalid, _ := errors.AsType[tokens.InvalidSetting](err)
+		variable := map[string]string{"Algorithm": "TOKEN_ALGORITHM", "Key": "TOKEN_KEY", "PreviousKey": "TOKEN_PREVIOUS_KEY", "Issuer": "APP_URL", "Lifetime": "TOKEN_LIFETIME"}[invalid.Name]
+		log.Fatalf("%s: %v", variable, invalid.Err)
+	}
+	return keys
+}
+
+func tokenDuration(name string) time.Duration {
+	value := os.Getenv(name)
+	if value == "" {
+		return 0
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil || duration <= 0 {
+		log.Fatalf("%s must be a duration, such as 15m, not %q", name, value)
+	}
+	return duration
+}
+[%- end %]

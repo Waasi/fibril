@@ -1,6 +1,7 @@
 package authentication
 
 import (
+	"cmp"
 	"net/url"
 
 	"github.com/waasi/fibril/pkgs/models/auth"
@@ -31,6 +32,10 @@ func (data FormData) problem(field string) string {
 		}
 	}
 	return ""
+}
+
+func (data FormData) summary() string {
+	return cmp.Or(data.problem(""), data.problem("token"))
 }
 
 func (data FormData) describedBy(input Input) string {

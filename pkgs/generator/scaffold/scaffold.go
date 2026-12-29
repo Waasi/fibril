@@ -94,7 +94,8 @@ func (email Email) Subject() string {
 }
 
 func (auth Auth) Files() ([]models.File, error) {
-	return render("templates/auth", auth)
+	files, err := render("templates/auth", auth)
+	return slices.DeleteFunc(files, func(file models.File) bool { return !auth.JSON && tokenFiles[file.Path] }), err
 }
 
 func (support EmailSupport) Files() ([]models.File, error) {

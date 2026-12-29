@@ -1,0 +1,22 @@
+package authentication
+
+import (
+	"errors"
+	"log/slog"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/types"
+)
+
+func refresh(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		issued, err := deps.Auth.Tokens.Refresh(ctx.Context(), conventions.FormValue(ctx, "refreshToken"))
+		if errors.Is(err, auth.ErrReusedToken) {
+			slog.Warn("a refresh token was used twice, so everyone who had it was signed out")
+		}
+		return renderTokens(ctx, issued, err)
+	}
+}

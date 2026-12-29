@@ -49,10 +49,21 @@ func TestGeneratedSignInMatchesTheGoldenFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for index := range files {
-		files[index].Path = "auth/" + files[index].Path
+	pages := map[string]string{}
+	for index, file := range files {
+		pages[file.Path] = string(file.Content)
+		files[index].Path = "auth/" + file.Path
 	}
 	compare(t, files)
+	withTokens, err := Auth{Module: "demo", JSON: true}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := slices.DeleteFunc(withTokens, func(file models.File) bool { return pages[file.Path] == string(file.Content) })
+	for index := range changed {
+		changed[index].Path = "authtokens/" + changed[index].Path
+	}
+	compare(t, changed)
 }
 
 func TestGeneratedUsersMatchTheGoldenFiles(t *testing.T) {

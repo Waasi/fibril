@@ -14,5 +14,9 @@ func New(deps types.Deps) AuthenticationHandler {
 		ForgotPassword:     forgotPassword(deps),
 		ShowResetPassword:  showResetPassword(deps),
 		ResetPassword:      resetPassword(deps),
+[%- if .JSON %]
+		Refresh:            refresh(deps),
+		ShowKeys:           showKeys(deps),
+[%- end %]
 	}
 }

@@ -1,0 +1,29 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"demo/types"
+	views "demo/views/authentication"
+)
+
+func signUp(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		email, password := conventions.FormValue(ctx, "email"), conventions.FormValue(ctx, "password")
+		if wantsTokens(ctx) {
+			issued, err := deps.Auth.Tokens.SignUp(ctx.Context(), email, password)
+			return renderTokens(ctx.Status(fiber.StatusCreated), issued, err)
+		}
+		cookie, err := deps.Auth.Passwords.SignUp(ctx.Context(), email, password)
+		if problems := auth.FieldErrors(err); len(problems) > 0 {
+			form := formOf(ctx, problems...)
+			return conventions.Render(ctx.Status(fiber.StatusUnprocessableEntity), conventions.HTML(views.SignUpHTML(form)))
+		}
+		if err != nil {
+			return err
+		}
+		return startSession(ctx, deps, cookie, "Your account is ready.")
+	}
+}

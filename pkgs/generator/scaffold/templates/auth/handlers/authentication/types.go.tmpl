@@ -13,4 +13,8 @@ type AuthenticationHandler struct {
 	ForgotPassword     fiber.Handler
 	ShowResetPassword  fiber.Handler
 	ResetPassword      fiber.Handler
+[%- if .JSON %]
+	Refresh            fiber.Handler
+	ShowKeys           fiber.Handler
+[%- end %]
 }

@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+[%- if .JSON %]
+	"strings"
+[%- end %]
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
@@ -82,6 +85,37 @@ func (site site) requestLink() string {
 	}
 	return link.RequestURI()
 }
+
+[%- if .JSON %]
+
+func (site site) signUpForTokens() auth.Tokens {
+	site.t.Helper()
+	return tokensOf(site.t, site.SendJSON(http.MethodPost, "/sign-up", member(password)).Expect(http.StatusCreated))
+}
+
+func (site site) expectBearer(issued auth.Tokens, email string) {
+	site.t.Helper()
+	site.App = site.WithBearer(issued.AccessToken)
+	site.expectUser(email)
+}
+
+func member(password string) map[string]string {
+	return map[string]string{"email": email, "password": password}
+}
+
+func tokensOf(t *testing.T, response conventionstest.Response) auth.Tokens {
+	t.Helper()
+	var issued auth.Tokens
+	response.Decode(&issued)
+	if issued.AccessToken == "" || issued.RefreshToken == "" || issued.TokenType != "Bearer" || issued.ExpiresIn <= 0 {
+		t.Errorf("got %+v", issued)
+	}
+	if cookies, cached := strings.Join(response.Header.Values("Set-Cookie"), "\n"), response.Header.Get("Cache-Control"); strings.Contains(cookies, auth.SessionCookie+"=") || cached != "no-store" {
+		t.Errorf("tokens came with cookies %q and may be cached: %q", cookies, cached)
+	}
+	return issued
+}
+[%- end %]
 
 func someone(number int) string {
 	return fmt.Sprintf("visitor%d@example.com", number)

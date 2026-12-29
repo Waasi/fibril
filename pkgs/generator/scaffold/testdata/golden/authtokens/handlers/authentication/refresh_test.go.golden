@@ -1,0 +1,38 @@
+package authentication_test
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/models/auth"
+)
+
+func TestRefresh(t *testing.T) {
+	site := openSite(t)
+	first := site.signUpForTokens()
+	second := site.refresh(first)
+	site.expectBearer(first, "")
+	site.expectBearer(second, email)
+	if repeated := site.refresh(first); repeated.RefreshToken != second.RefreshToken {
+		t.Error("a repeated refresh got another token")
+	}
+	site.expectBearer(second, email)
+}
+
+func TestRefreshNeedsAnActiveSession(t *testing.T) {
+	site := openSite(t)
+	issued := site.signUpForTokens()
+	site.SendJSON(http.MethodPost, "/refresh", "text").Expect(400)
+	site.SendJSON(http.MethodPost, "/sign-out", map[string]string{"refreshToken": issued.RefreshToken}).Expect(204)
+	for _, token := range []string{issued.RefreshToken, issued.AccessToken, "nope", ""} {
+		answer := site.SendJSON(http.MethodPost, "/refresh", map[string]string{"refreshToken": token}).Expect(401).Shows("Sign in again")
+		if scheme := answer.Header.Get("WWW-Authenticate"); scheme != "Bearer" {
+			t.Errorf("got %q", scheme)
+		}
+	}
+}
+
+func (site site) refresh(issued auth.Tokens) auth.Tokens {
+	site.t.Helper()
+	return tokensOf(site.t, site.SendJSON(http.MethodPost, "/refresh", map[string]string{"refreshToken": issued.RefreshToken}).Expect(http.StatusOK))
+}

@@ -3,6 +3,9 @@ package authentication
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
+[%- if .JSON %]
+	"github.com/waasi/fibril/pkgs/models/auth"
+[%- end %]
 
 	"[%.Module%]/types"
 )
@@ -10,11 +13,21 @@ import (
 func signOut(deps types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
 		session, _ := conventions.CurrentSession(ctx)
+[%- if .JSON %]
+		if wantsTokens(ctx) {
+			if err := deps.Auth.Tokens.SignOut(ctx.Context(), session, conventions.FormValue(ctx, "refreshToken")); err != nil {
+				return err
+			}
+			if session.Kind != auth.PageSession {
+				return conventions.Render(ctx, conventions.NoContent())
+			}
+		}
+[%- end %]
 		cookie, err := deps.Auth.Passwords.SignOut(ctx.Context(), session)
 		if err != nil {
 			return err
 		}
 		conventions.SetSessionCookie(ctx, cookie)
-		return conventions.Render(ctx, conventions.Redirect("/sign-in", "You're signed out."))
+		return conventions.Render(ctx, conventions.Redirect("/sign-in", "You're signed out.")[%if .JSON%], conventions.NoContent()[%end%])
 	}
 }

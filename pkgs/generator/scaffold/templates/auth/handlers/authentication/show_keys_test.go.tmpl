@@ -1,0 +1,30 @@
+package authentication_test
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+type signerWithKeys struct {
+	auth.TokenSignIn
+}
+
+func (signerWithKeys) PublicKeys() (json.RawMessage, error) {
+	return json.RawMessage(`{"keys":[]}`), nil
+}
+
+func TestShowKeys(t *testing.T) {
+	openSite(t).Get("/.well-known/jwks.json", conventionstest.JSON).Expect(404)
+	deps := typestest.NewDeps()
+	deps.Auth.Tokens = signerWithKeys{deps.Auth.Tokens}
+	shown := conventionstest.New(t, routers.NewApp(deps)).Get("/.well-known/jwks.json", conventionstest.JSON).Expect(200).Shows(`{"keys":[]}`)
+	if cached := shown.Header.Get("Cache-Control"); cached != "public, max-age=300" {
+		t.Errorf("got %q", cached)
+	}
+}

@@ -63,7 +63,7 @@ templ page(title string) {
 }
 
 templ form(action, label string, data FormData) {
-	if message := data.problem(""); message != "" {
+	if message := data.summary(); message != "" {
 		<p class="problems error" role="alert">{ message }</p>
 	}
 	<form method="post" action={ templ.SafeURL(action) }>

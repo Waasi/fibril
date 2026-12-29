@@ -1,0 +1,34 @@
+package typestest
+
+import (
+	"encoding/base64"
+	"github.com/waasi/fibril/pkgs/data/accounts"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/password"
+	"github.com/waasi/fibril/pkgs/password/tokens"
+
+	"demo/pkgs/models/users"
+	"demo/types"
+)
+
+func withAuthentication(deps types.Deps) types.Deps {
+	provider, err := password.New(password.Stores[users.User]{
+		Accounts:    accounts.New[users.User](deps.Models.Users(), users.NewAccount),
+		Passwords:   datatest.NewPasswords(),
+		ResetTokens: datatest.NewResetTokens(),
+		Sessions:    datatest.NewSessions(),
+	}, password.Settings{Address: "https://example.com", Cost: password.Cost{Memory: 64, Passes: 1, Threads: 1}})
+	if err != nil {
+		panic(err)
+	}
+	keys, err := tokens.New(tokens.Settings{Key: base64.StdEncoding.EncodeToString(make([]byte, 32)), Issuer: "https://example.com"})
+	if err != nil {
+		panic(err)
+	}
+	issuer, err := password.NewTokens(provider, keys, password.CheckAlways)
+	if err != nil {
+		panic(err)
+	}
+	deps.Auth = types.Authentication{Authenticator: issuer, Passwords: provider, Tokens: issuer}
+	return deps
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"io/fs"
 	"os"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/models"
 )
 
@@ -100,6 +102,80 @@ func TestSignInIsWrittenAndConnectedOnce(t *testing.T) {
 	checkUnchanged(t, before, snapshotOf(t, root))
 	if plan, err := planFor(t, root); err != nil || len(plan.manual) != 0 || len(plan.unfilled) != 0 {
 		t.Errorf("a second time: %+v, %v", plan.manual, err)
+	}
+}
+
+func TestSignInForAPIsNeedsJSON(t *testing.T) {
+	for _, hasJSON := range []bool{false, true} {
+		formats := pages()
+		if !hasJSON {
+			formats = []models.Format{models.HTML}
+		}
+		root := seedWholeProject(t, formats, models.Mongo)
+		writeSeed(t, root, ".env", "MONGO_DB=demo\n")
+		installAuth(t)
+		if isFile(root, "handlers/authentication/refresh.go") != hasJSON || strings.Contains(readSeed(t, root, ".env.example"), "\nTOKEN_KEY=\nTOKEN_ALGORITHM=hs256\n") != hasJSON {
+			t.Errorf("with JSON %t:\n%s", hasJSON, readSeed(t, root, ".env.example"))
+		}
+		_, after, _ := strings.Cut(readSeed(t, root, ".env"), "\nTOKEN_KEY=")
+		encoded, _, _ := strings.Cut(after, "\n")
+		if key, err := base64.StdEncoding.DecodeString(encoded); err != nil || (len(key) == tokenKeyLength) != hasJSON {
+			t.Errorf("with JSON %t: %d bytes, %v", hasJSON, len(key), err)
+		}
+	}
+}
+
+func addJSON(t *testing.T, root string) {
+	t.Helper()
+	writeSeed(t, root, "fibril.json", `{"formats": ["html", "json"], "db": "mongo"}`)
+}
+
+func TestAProjectThatGetsJSONLaterGetsTokens(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.HTML}, models.Mongo)
+	installAuth(t)
+	const limits = "middlewares/ratelimit/new.go"
+	own := strings.Replace(readSeed(t, root, limits), "100", "200", 1)
+	writeSeed(t, root, limits, own)
+	addJSON(t, root)
+	installAuth(t)
+	files, err := scaffold.Auth{Module: "demo", JSON: true}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		want := string(file.Content)
+		if file.Path == limits {
+			want = own
+		}
+		if content := readSeed(t, root, file.Path); content != want {
+			t.Errorf("%s was not updated:\n%s", file.Path, content)
+		}
+	}
+	handler := "handlers/authentication/sign_in.go"
+	edited := readSeed(t, root, handler) + "\nconst edited = true\n"
+	writeSeed(t, root, handler, edited)
+	installAuth(t)
+	if readSeed(t, root, handler) != edited {
+		t.Error("your changes were replaced")
+	}
+}
+
+func TestTokensDoNotReplaceYourChanges(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.HTML}, models.Mongo)
+	installAuth(t)
+	addJSON(t, root)
+	handler := "handlers/authentication/sign_in.go"
+	writeSeed(t, root, handler, readSeed(t, root, handler)+"\nconst edited = true\n")
+	before := snapshotOf(t, root)
+	if output, err := execute(t, "", "g", "auth", "--provider", "password"); err == nil || !strings.Contains(err.Error(), handler) || !strings.Contains(err.Error(), "--force") {
+		t.Errorf("%v\n%s", err, output)
+	}
+	checkUnchanged(t, before, snapshotOf(t, root))
+	if output, err := execute(t, "", "g", "auth", "--provider", "password", "--force"); err == nil || !strings.Contains(err.Error(), "not compiled") {
+		t.Errorf("%v\n%s", err, output)
+	}
+	if strings.Contains(readSeed(t, root, handler), "edited") || !strings.Contains(readSeed(t, root, handler), "wantsTokens") {
+		t.Error("--force kept the old file")
 	}
 }
 

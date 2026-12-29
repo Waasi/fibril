@@ -10,5 +10,8 @@ import (
 type Authentication struct {
 	auth.Authenticator[users.User]
 	Passwords auth.PasswordSignIn
+[%- if .JSON %]
+	Tokens    auth.TokenSignIn
+[%- end %]
 	Proxies   conventions.Proxies
 }
