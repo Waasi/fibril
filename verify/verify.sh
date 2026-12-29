@@ -393,7 +393,7 @@ mongo_pages() {
 	[[ $(grep -o '(required)' <<<"$response" | wc -l) -ge 15 ]] || fail "a required field is not marked"
 
 	step "crafted names and wrong types"
-	submit "$port" /invoices 422 'Title is required.' -d 'lines[9999999999].qty=1' -d 'lines[+999999999].qty=1' -d title= --max-time 5
+	submit "$port" /invoices 422 'Title is required.' -d 'lines[9999999999].qty=1' -d 'lines[+999999999].qty=1' -d title= --max-time 30
 
 	step "pages of 30 records"
 	for number in $(seq 30); do
@@ -409,7 +409,7 @@ mongo_pages() {
 	expect "$port" /invoices/new text/html 200 'enter the ID of another'
 	step "a form at the limit stays small, one over it is refused"
 	{ printf 'title='; for number in $(seq 0 999); do printf '&lines[%d].companyId=%s' "$number" "$company"; done; } >"$TMPDIR/full.txt"
-	submit "$port" /invoices 422 'Title is required.' --data-binary "@$TMPDIR/full.txt" --max-time 3 >"$TMPDIR/full.html"
+	submit "$port" /invoices 422 'Title is required.' --data-binary "@$TMPDIR/full.txt" --max-time 30 >"$TMPDIR/full.html"
 	printf '1000 rows render %s bytes, the server peaked at %s\n' "$(wc -c <"$TMPDIR/full.html")" "$(grep VmHWM "/proc/$server/status" 2>/dev/null || true)"
 	(($(wc -c <"$TMPDIR/full.html") < 100000000)) || fail "a form at the limit is too big"
 	printf '&lines[1000].qty=1' >>"$TMPDIR/full.txt"

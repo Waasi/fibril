@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -280,6 +281,15 @@ func TestJSONBodies(t *testing.T) {
 	}
 }
 
+func processorTime(t *testing.T) time.Duration {
+	t.Helper()
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		t.Fatal(err)
+	}
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano())
+}
+
 func TestHostileFormsStayCheap(t *testing.T) {
 	form := url.Values{"title": {"x"}, "address.street": {"y"}, "a" + strings.Repeat("[0]", 100_000): {"deep"}}
 	for index := range maximumRows {
@@ -288,12 +298,12 @@ func TestHostileFormsStayCheap(t *testing.T) {
 	for _, name := range []string{"lines[9999999999].quantity", "lines[+999999999].quantity", "lines[-1].quantity", "lines[1].options[9999999999].name", "lines[0]].quantity", "lines[1", "[9999999999]"} {
 		form.Set(name, "1")
 	}
-	start := time.Now()
+	start := processorTime(t)
 	if received, state := submit(t, form, order{}); !state.IsValid() || len(received.Lines) != maximumRows {
 		t.Errorf("%d lines, %v", len(received.Lines), state.Errors())
 	}
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("took %s", elapsed)
+	if used := processorTime(t) - start; used > 5*time.Second {
+		t.Errorf("used the processor for %s", used)
 	}
 }
 
@@ -336,23 +346,23 @@ func TestRequestsOverTheLimitAreRefused(t *testing.T) {
 		"JSON list":              {jsonMediaType, []byte(`{"scores":[1` + strings.Repeat(",1", maximumRows) + `]}`), true},
 		"JSON lists":             {jsonMediaType, []byte(`{"scores":[1` + strings.Repeat(",1", 600) + `],"tags":["a"` + strings.Repeat(`,"a"`, 600) + `]}`), true},
 	} {
-		start := time.Now()
+		start := processorTime(t)
 		_, state, err := Parse(test.mediaType, test.body, order{})
 		if errors.Is(err, ErrTooManyRows) != test.isRefused || !test.isRefused && !state.IsValid() {
 			t.Errorf("%s: %v, %v", name, err, state.Errors())
 		}
-		if elapsed := time.Since(start); elapsed > 5*time.Second {
-			t.Errorf("%s took %s", name, elapsed)
+		if used := processorTime(t) - start; used > 5*time.Second {
+			t.Errorf("%s used the processor for %s", name, used)
 		}
 	}
-	start := time.Now()
+	start := processorTime(t)
 	for _, body := range []string{strings.Repeat("&watcherIds=x", 300_000), rows(150_000).Encode()} {
 		if _, _, err := Parse(formMediaType, []byte(body), order{}); err == nil {
 			t.Error("a body full of rows was accepted")
 		}
 	}
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Errorf("refusing full bodies took %s", elapsed)
+	if used := processorTime(t) - start; used > 5*time.Second {
+		t.Errorf("refusing full bodies used the processor for %s", used)
 	}
 	stored := order{Title: "x", Address: address{Street: "y"}, Tags: slices.Repeat([]string{"a"}, 2*maximumRows)}
 	if received, state := submit(t, url.Values{"title": {"z"}}, stored); !state.IsValid() || len(received.Tags) != len(stored.Tags) {
@@ -392,7 +402,7 @@ func TestErrorLookupsStayFast(t *testing.T) {
 		}
 	}
 	state := State{}.WithErrors(problems)
-	start := time.Now()
+	start := processorTime(t)
 	for index := range maximumRows {
 		for range 12 {
 			if state.Error(itemName("lines", index)+".valid") != "" || state.Error(itemName("lines", index)+".gift") == "" {
@@ -400,8 +410,8 @@ func TestErrorLookupsStayFast(t *testing.T) {
 			}
 		}
 	}
-	if elapsed := time.Since(start); elapsed > time.Second {
-		t.Errorf("took %s", elapsed)
+	if used := processorTime(t) - start; used > time.Second {
+		t.Errorf("used the processor for %s", used)
 	}
 }
 
