@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -177,33 +178,29 @@ func (plan *authPlan) listPublicWrites(root string, isForced bool) error {
 }
 
 func openRoutes(found project.Project) ([]string, error) {
-	names, err := filepath.Glob(filepath.Join(found.Root, "routers", "*", "*.go"))
-	if err != nil {
-		return nil, err
-	}
 	var open []string
-	for _, name := range names {
+	err := filepath.WalkDir(filepath.Join(found.Root, "routers"), func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return err
+		}
 		relative, err := filepath.Rel(found.Root, name)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		relative = filepath.ToSlash(relative)
-		if relative == signInRoutesFile || strings.HasSuffix(relative, "_test.go") {
-			continue
+		if relative == signInRoutesFile {
+			return nil
 		}
 		content, err := os.ReadFile(name)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		isOpen, err := resource.HasOpenWrites(content, found.Config.PublicWrites)
-		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", relative, err)
-		}
-		if isOpen {
+		if isOpen, err := resource.HasOpenWrites(content, found.Config.PublicWrites); isOpen || err != nil {
 			open = append(open, relative)
 		}
-	}
-	return open, nil
+		return nil
+	})
+	return open, err
 }
 
 func (plan *authPlan) addProvider(found project.Project) error {

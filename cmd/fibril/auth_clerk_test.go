@@ -271,8 +271,18 @@ func TestSignInSaysWhichRoutesStayOpen(t *testing.T) {
 	if output := installClerk(t); !strings.Contains(output, "routers/invoice/admin.go\n") {
 		t.Errorf("a route in another file isn't listed:\n%s", output)
 	}
-	if err := os.Remove(filepath.Join(root, "routers/invoice/admin.go")); err != nil {
-		t.Fatal(err)
+	for name, content := range map[string]string{
+		"routers/hooks.go":               "package routers\n\nfunc hooks(app fiber.Router) {\n\tapp.Post(\"/hooks\", conventions.Public, receive)\n}\n",
+		"routers/invoice/admin/admin.go": "package admin\n\nfunc hooks(app fiber.Router) {\n\tapp.Post(\"/hooks\", conventions.Public, receive)\n}\n",
+		"routers/invoice/admin.go":       "package invoice\n\nfunc (router InvoiceRouter) admin(",
+	} {
+		writeSeed(t, root, name, content)
+		if output := installClerk(t); !strings.Contains(output, name+"\n") {
+			t.Errorf("%s isn't listed:\n%s", name, output)
+		}
+		if err := os.Remove(filepath.Join(root, name)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	writeSeed(t, root, "routers/invoice/routes.go", strings.ReplaceAll(readSeed(t, root, "routers/invoice/routes.go"), "conventions.Public", "router.middlewares.Authentication.RequireUser"))
 	if output := installClerk(t); strings.Contains(output, "routers/invoice/routes.go") || !strings.Contains(output, "routers/ping/routes.go") {

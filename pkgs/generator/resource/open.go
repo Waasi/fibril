@@ -54,25 +54,38 @@ func (reader *writeReader) read(node ast.Node, parents []ast.Node) {
 			}
 		}
 	case *ast.AssignStmt:
-		for index, target := range node.Lhs {
-			name, ok := target.(*ast.Ident)
-			if !ok {
-				continue
-			}
-			variable := reader.types.ObjectOf(name)
-			if variable == nil {
-				continue
-			}
-			if _, isAssigned := reader.routers[variable]; isAssigned || len(node.Lhs) != len(node.Rhs) {
-				reader.routers[variable] = router{}
-				continue
-			}
-			reader.routers[variable] = reader.routerOf(node.Rhs[index])
+		reader.assign(node.Lhs, node.Rhs)
+	case *ast.ValueSpec:
+		if len(node.Values) == 0 {
+			return
 		}
+		names := make([]ast.Expr, 0, len(node.Names))
+		for _, name := range node.Names {
+			names = append(names, name)
+		}
+		reader.assign(names, node.Values)
 	case *ast.CallExpr:
 		if method, ok := node.Fun.(*ast.SelectorExpr); ok && len(node.Args) > 0 {
 			reader.readCall(node, method, parents)
 		}
+	}
+}
+
+func (reader *writeReader) assign(targets, values []ast.Expr) {
+	for index, target := range targets {
+		name, ok := target.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		variable := reader.types.ObjectOf(name)
+		if variable == nil {
+			continue
+		}
+		if _, isAssigned := reader.routers[variable]; isAssigned || len(targets) != len(values) {
+			reader.routers[variable] = router{}
+			continue
+		}
+		reader.routers[variable] = reader.routerOf(values[index])
 	}
 }
 
