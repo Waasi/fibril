@@ -70,8 +70,8 @@ func createSession(t *testing.T, sessions mongo.Sessions, lifetime time.Duration
 }
 
 func TestMongoSessionsBehaveLikeAnySessions(t *testing.T) {
-	storetest.RunSessions(t, func(t *testing.T) auth.Sessions {
-		return openSessions(t, mongotest.Database(t), auth.Settings{})
+	storetest.RunSessions(t, func(t *testing.T, settings auth.Settings) auth.Sessions {
+		return openSessions(t, mongotest.Database(t), settings)
 	})
 }
 
@@ -110,12 +110,35 @@ func TestSessionSettingsAreChecked(t *testing.T) {
 	}
 }
 
-func TestTheDatabaseHoldsNoUsableSessionIDs(t *testing.T) {
+func TestTheDatabaseHoldsNoUsableSessions(t *testing.T) {
 	database := mongotest.Database(t)
-	created := createSession(t, openSessions(t, database, auth.Settings{}), time.Hour)
-	stored, err := database.Collection("sessions").FindOne(t.Context(), bson.D{}).Raw()
-	if err != nil || strings.Contains(stored.String(), created.ID) || !strings.Contains(stored.String(), created.FamilyID) {
-		t.Errorf("got %s, %v", stored, err)
+	sessions := openSessions(t, database, auth.Settings{})
+	first, err := sessions.Create(t.Context(), auth.Session{UserID: member, Kind: auth.APISession, ExpiresAt: time.Now().Add(time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := sessions.Rotate(t.Context(), first.RefreshToken, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cursor, err := database.Collection("sessions").Find(t.Context(), bson.D{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored []bson.Raw
+	if err := cursor.All(t.Context(), &stored); err != nil || len(stored) != 2 {
+		t.Fatalf("%d sessions, %v", len(stored), err)
+	}
+	for _, document := range stored {
+		if !strings.Contains(document.String(), first.FamilyID) {
+			t.Errorf("no family in %s", document)
+		}
+		for _, session := range []auth.Session{first, second} {
+			id, secret, _ := strings.Cut(session.RefreshToken, ".")
+			if strings.Contains(document.String(), id) || strings.Contains(document.String(), secret) {
+				t.Errorf("a usable session is stored: %s", document)
+			}
+		}
 	}
 }
 

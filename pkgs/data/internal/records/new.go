@@ -37,24 +37,32 @@ func NewResetToken(reset auth.ResetToken) (string, ResetToken, error) {
 	}, nil
 }
 
-func NewSession(session auth.Session, retention time.Duration) (string, Session, error) {
+func NewSession(session auth.Session, retention time.Duration) (auth.Session, Session, error) {
 	now := time.Now()
 	if session.Kind != auth.PageSession && session.Kind != auth.APISession {
-		return "", Session{}, fmt.Errorf("%w: unknown kind %q", auth.ErrInvalidSession, session.Kind)
+		return auth.Session{}, Session{}, fmt.Errorf("%w: unknown kind %q", auth.ErrInvalidSession, session.Kind)
 	}
 	if err := CheckUser(session.UserID); err != nil {
-		return "", Session{}, err
+		return auth.Session{}, Session{}, err
 	}
 	if err := CheckExpiry(session.ExpiresAt, retention); err != nil {
-		return "", Session{}, err
+		return auth.Session{}, Session{}, err
 	}
 	id := rand.Text()
-	return id, Session{
+	record := Session{
 		Digest:    Digest(id),
 		FamilyID:  cmp.Or(session.FamilyID, rand.Text()),
 		UserID:    session.UserID,
 		Kind:      session.Kind,
 		CreatedAt: Timestamp(now),
 		ExpiresAt: Timestamp(session.ExpiresAt),
-	}, nil
+	}
+	if session.Kind == auth.PageSession {
+		return record.Session(id), record, nil
+	}
+	secret := rand.Text()
+	record.Refresh = Digest(secret)
+	created := record.Session(id)
+	created.RefreshToken = id + tokenSeparator + secret
+	return created, record, nil
 }

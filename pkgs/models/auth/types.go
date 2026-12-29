@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/waasi/fibril/pkgs/models"
@@ -17,13 +18,14 @@ type Session struct {
 	CreatedAt     time.Time `json:"createdAt"`
 	ExpiresAt     time.Time `json:"expiresAt"`
 	InvalidatedAt time.Time `json:"invalidatedAt,omitzero"`
+	RefreshToken  string    `json:"-" xml:"-"`
 }
 
 type Sessions interface {
 	Create(ctx context.Context, session Session) (Session, error)
 	Find(ctx context.Context, id string) (Session, error)
 	Extend(ctx context.Context, id string, expiresAt time.Time) (Session, error)
-	Rotate(ctx context.Context, id string, expiresAt time.Time) (Session, error)
+	Rotate(ctx context.Context, refreshToken string, expiresAt time.Time) (Session, error)
 	Invalidate(ctx context.Context, id string) error
 	InvalidateFamily(ctx context.Context, familyID string) error
 	InvalidateUser(ctx context.Context, userID models.ID) error
@@ -33,6 +35,7 @@ type Sessions interface {
 type Settings struct {
 	RefreshLifetime time.Duration
 	Retention       time.Duration
+	GraceWindow     time.Duration
 }
 
 type Credentials struct {
@@ -83,6 +86,23 @@ type PasswordSignIn interface {
 	ResetPassword(ctx context.Context, token, password string) error
 	ChangePassword(ctx context.Context, session Session, current, replacement string) (Cookie, error)
 	ChangeEmail(ctx context.Context, session Session, password, email string) (Cookie, error)
+}
+
+type Tokens struct {
+	AccessToken  string `json:"accessToken" xml:"accessToken"`
+	RefreshToken string `json:"refreshToken" xml:"refreshToken"`
+	TokenType    string `json:"tokenType" xml:"tokenType"`
+	ExpiresIn    int    `json:"expiresIn" xml:"expiresIn"`
+}
+
+type TokenSignIn interface {
+	SignUp(ctx context.Context, email, password string) (Tokens, error)
+	SignIn(ctx context.Context, email, password string) (Tokens, error)
+	Refresh(ctx context.Context, refreshToken string) (Tokens, error)
+	SignOut(ctx context.Context, session Session, refreshToken string) error
+	ChangePassword(ctx context.Context, session Session, current, replacement string) (Tokens, error)
+	ChangeEmail(ctx context.Context, session Session, password, email string) (Tokens, error)
+	PublicKeys() (json.RawMessage, error)
 }
 
 type FieldError struct {

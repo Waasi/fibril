@@ -11,7 +11,9 @@ const (
 
 	SessionCookie = "session"
 
-	DefaultLifetime = 30 * 24 * time.Hour
+	DefaultLifetime    = 30 * 24 * time.Hour
+	DefaultGraceWindow = 10 * time.Second
 
-	longestRetention = math.MaxInt32 * time.Second
+	longestRetention   = math.MaxInt32 * time.Second
+	longestGraceWindow = time.Minute
 )

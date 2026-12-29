@@ -1,6 +1,7 @@
 package datatest_test
 
 import (
+	"errors"
 	"sync"
 	"testing"
 
@@ -17,7 +18,16 @@ func TestTheInMemoryStoreBehavesLikeAnyStore(t *testing.T) {
 }
 
 func TestInMemorySessionsBehaveLikeAnySessions(t *testing.T) {
-	storetest.RunSessions(t, func(*testing.T) auth.Sessions { return datatest.NewSessions() })
+	storetest.RunSessions(t, func(t *testing.T, settings auth.Settings) auth.Sessions {
+		sessions, err := datatest.NewSessionsWith(settings)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sessions
+	})
+	if _, err := datatest.NewSessionsWith(auth.Settings{Retention: -1}); !errors.Is(err, auth.ErrInvalidSettings) {
+		t.Errorf("got %v", err)
+	}
 }
 
 func TestTheInMemoryStoreCanBeSharedBetweenRequests(t *testing.T) {

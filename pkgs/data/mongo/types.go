@@ -20,6 +20,10 @@ type Sessions struct {
 	settings   auth.Settings
 }
 
+type rotations struct {
+	Sessions
+}
+
 type Passwords struct {
 	collection *driver.Collection
 }

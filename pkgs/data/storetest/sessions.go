@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,17 +14,19 @@ import (
 )
 
 func RunSessions(t *testing.T, open OpenSessions) {
-	t.Run("sessions round trip", func(t *testing.T) { checkSessionRoundTrip(t, open(t)) })
-	t.Run("invalid sessions are refused", func(t *testing.T) { checkInvalidSessions(t, open(t)) })
-	t.Run("a session is invalidated once", func(t *testing.T) { checkInvalidation(t, open(t)) })
-	t.Run("expired sessions", func(t *testing.T) { checkExpiredSessions(t, open(t)) })
-	t.Run("extending", func(t *testing.T) { checkExtending(t, open(t)) })
-	t.Run("rotating", func(t *testing.T) { checkRotating(t, open(t)) })
-	t.Run("simultaneous rotations", func(t *testing.T) { checkSimultaneousRotations(t, open(t)) })
-	t.Run("a revoked family stays revoked", func(t *testing.T) { checkRevokedWhileRotating(t, open(t)) })
-	t.Run("families", func(t *testing.T) { checkFamilies(t, open(t)) })
-	t.Run("users", func(t *testing.T) { checkUsers(t, open(t)) })
-	t.Run("canceled session requests", func(t *testing.T) { checkSessionCancellation(t, open(t)) })
+	t.Run("sessions round trip", func(t *testing.T) { checkSessionRoundTrip(t, open(t, auth.Settings{})) })
+	t.Run("invalid sessions are refused", func(t *testing.T) { checkInvalidSessions(t, open(t, auth.Settings{})) })
+	t.Run("a session is invalidated once", func(t *testing.T) { checkInvalidation(t, open(t, auth.Settings{})) })
+	t.Run("expired sessions", func(t *testing.T) { checkExpiredSessions(t, open(t, auth.Settings{})) })
+	t.Run("extending", func(t *testing.T) { checkExtending(t, open(t, auth.Settings{})) })
+	t.Run("rotating", func(t *testing.T) { checkRotating(t, open(t, auth.Settings{})) })
+	t.Run("simultaneous rotations", func(t *testing.T) { checkSimultaneousRotations(t, open(t, auth.Settings{})) })
+	t.Run("a used refresh token repeats its answer for a moment", func(t *testing.T) { checkGraceWindow(t, open(t, auth.Settings{GraceWindow: time.Minute})) })
+	t.Run("a refresh token used again later ends its family", func(t *testing.T) { checkReuse(t, open(t, auth.Settings{GraceWindow: time.Nanosecond})) })
+	t.Run("a revoked family stays revoked", func(t *testing.T) { checkRevokedWhileRotating(t, open(t, auth.Settings{})) })
+	t.Run("families", func(t *testing.T) { checkFamilies(t, open(t, auth.Settings{})) })
+	t.Run("users", func(t *testing.T) { checkUsers(t, open(t, auth.Settings{})) })
+	t.Run("canceled session requests", func(t *testing.T) { checkSessionCancellation(t, open(t, auth.Settings{})) })
 }
 
 func checkSessionRoundTrip(t *testing.T, sessions auth.Sessions) {
@@ -38,6 +41,9 @@ func checkSessionRoundTrip(t *testing.T, sessions auth.Sessions) {
 	}
 	if created.CreatedAt.Before(before) || created.CreatedAt.After(time.Now()) {
 		t.Errorf("created at %v", created.CreatedAt)
+	}
+	if created.RefreshToken != "" {
+		t.Error("a page session has a refresh token")
 	}
 	expectSession(t, sessions, created)
 	chosen := signIn(t, sessions, auth.Session{ID: "chosen", FamilyID: "clerk", UserID: ada, Kind: auth.APISession, ExpiresAt: expiresAt, InvalidatedAt: expiresAt, CreatedAt: expiresAt})
@@ -72,12 +78,12 @@ func checkInvalidSessions(t *testing.T, sessions auth.Sessions) {
 			t.Errorf("%s: got %+v, %v", name, created, err)
 		}
 	}
-	created := signIn(t, sessions, valid)
+	created, token := signIn(t, sessions, valid), signInWithToken(t, sessions).RefreshToken
 	for name, expiresAt := range map[string]time.Time{"no expiry": {}, "too long": time.Now().Add(auth.DefaultLifetime + time.Hour)} {
 		if _, err := sessions.Extend(t.Context(), created.ID, expiresAt); !errors.Is(err, auth.ErrInvalidSession) {
 			t.Errorf("extend with %s: %v", name, err)
 		}
-		if _, err := sessions.Rotate(t.Context(), created.ID, expiresAt); !errors.Is(err, auth.ErrInvalidSession) {
+		if _, err := sessions.Rotate(t.Context(), token, expiresAt); !errors.Is(err, auth.ErrInvalidSession) {
 			t.Errorf("rotate with %s: %v", name, err)
 		}
 	}
@@ -121,7 +127,7 @@ func checkExpiredSessions(t *testing.T, sessions auth.Sessions) {
 	if _, err := sessions.Extend(t.Context(), expired.ID, time.Now().Add(time.Hour)); !errors.Is(err, data.ErrNotFound) {
 		t.Errorf("extend: %v", err)
 	}
-	if _, err := sessions.Rotate(t.Context(), expired.ID, time.Now().Add(time.Hour)); !errors.Is(err, data.ErrNotFound) {
+	if _, err := sessions.Rotate(t.Context(), expired.RefreshToken, time.Now().Add(time.Hour)); !errors.Is(err, data.ErrNotFound) {
 		t.Errorf("rotate: %v", err)
 	}
 	expectActive(t, sessions, ada)
@@ -153,43 +159,96 @@ func checkExtending(t *testing.T, sessions auth.Sessions) {
 }
 
 func checkRotating(t *testing.T, sessions auth.Sessions) {
-	first := signIn(t, sessions, auth.Session{UserID: ada, Kind: auth.APISession, ExpiresAt: time.Now().Add(time.Hour)})
+	first := signInWithToken(t, sessions)
 	later := time.Now().Add(2 * time.Hour)
-	second, err := sessions.Rotate(t.Context(), first.ID, later)
+	second, err := sessions.Rotate(t.Context(), first.RefreshToken, later)
 	if err != nil || second.ID == first.ID || second.FamilyID != first.FamilyID || second.UserID != ada || second.Kind != auth.APISession || second.ExpiresAt.Sub(later).Abs() > time.Millisecond {
 		t.Fatalf("got %+v, %v", second, err)
+	}
+	if second.RefreshToken == "" || second.RefreshToken == first.RefreshToken {
+		t.Errorf("the refresh token %q became %q", first.RefreshToken, second.RefreshToken)
 	}
 	expectSession(t, sessions, second)
 	expectActive(t, sessions, ada, second)
 	if replaced, err := sessions.Find(t.Context(), first.ID); err != nil || replaced.InvalidatedAt.IsZero() {
 		t.Errorf("the replaced session: %+v, %v", replaced, err)
 	}
-	for _, id := range []string{first.ID, "nope"} {
-		if again, err := sessions.Rotate(t.Context(), id, later); !errors.Is(err, data.ErrNotFound) || again != (auth.Session{}) {
-			t.Errorf("%q: got %+v, %v", id, again, err)
+	page := signInAs(t, sessions, grace)
+	_, secret, _ := strings.Cut(first.RefreshToken, ".")
+	for _, token := range []string{"", "nope", ".", second.ID, second.ID + ".", second.ID + "." + secret, "nope." + secret, page.ID, page.ID + "."} {
+		if again, err := sessions.Rotate(t.Context(), token, later); !errors.Is(err, data.ErrNotFound) || again != (auth.Session{}) {
+			t.Errorf("%q: got %+v, %v", token, again, err)
 		}
 	}
 	expectActive(t, sessions, ada, second)
+	expectActive(t, sessions, grace, page)
 }
 
 func checkSimultaneousRotations(t *testing.T, sessions auth.Sessions) {
-	created := signInAs(t, sessions, ada)
+	created := signInWithToken(t, sessions)
+	answers := make(chan auth.Session, simultaneous)
 	succeeded := simultaneously(func() error {
-		_, err := sessions.Rotate(t.Context(), created.ID, time.Now().Add(time.Hour))
+		answer, err := sessions.Rotate(t.Context(), created.RefreshToken, time.Now().Add(time.Hour))
+		answers <- answer
 		return err
 	})
-	active, err := sessions.Active(t.Context(), ada)
-	if err != nil || succeeded != 1 || len(active) != 1 {
-		t.Errorf("%d rotations succeeded and left %d sessions, %v", succeeded, len(active), err)
+	first := <-answers
+	for range simultaneous - 1 {
+		if answer := <-answers; answer != first || answer.RefreshToken == "" {
+			t.Errorf("got  %+v\nwant %+v", answer, first)
+		}
+	}
+	if succeeded != simultaneous {
+		t.Errorf("%d of %d refreshes succeeded", succeeded, simultaneous)
+	}
+	expectActive(t, sessions, ada, first)
+}
+
+func checkGraceWindow(t *testing.T, sessions auth.Sessions) {
+	first := signInWithToken(t, sessions)
+	second := rotate(t, sessions, first)
+	if repeated := rotate(t, sessions, first); repeated != second {
+		t.Errorf("got  %+v\nwant %+v", repeated, second)
+	}
+	third := rotate(t, sessions, second)
+	if latest := rotate(t, sessions, first); latest != third {
+		t.Errorf("got  %+v\nwant %+v", latest, third)
+	}
+	expectActive(t, sessions, ada, third)
+	other := signInWithToken(t, sessions)
+	if err := sessions.Invalidate(t.Context(), third.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, signedOut := range []auth.Session{first, second, third} {
+		if again, err := sessions.Rotate(t.Context(), signedOut.RefreshToken, time.Now().Add(time.Hour)); !errors.Is(err, data.ErrNotFound) || again != (auth.Session{}) {
+			t.Errorf("after signing out: got %+v, %v", again, err)
+		}
+	}
+	expectActive(t, sessions, ada, other)
+}
+
+func checkReuse(t *testing.T, sessions auth.Sessions) {
+	first, other := signInWithToken(t, sessions), signInWithToken(t, sessions)
+	second := rotate(t, sessions, first)
+	for replacedAt := time.Now(); time.Since(replacedAt) < 2*time.Millisecond; {
+		runtime.Gosched()
+	}
+	expectActive(t, sessions, ada, second, other)
+	if again, err := sessions.Rotate(t.Context(), first.RefreshToken, time.Now().Add(time.Hour)); !errors.Is(err, auth.ErrReusedToken) || again != (auth.Session{}) {
+		t.Errorf("got %+v, %v", again, err)
+	}
+	expectActive(t, sessions, ada, other)
+	if _, err := sessions.Rotate(t.Context(), second.RefreshToken, time.Now().Add(time.Hour)); !errors.Is(err, data.ErrNotFound) {
+		t.Errorf("the replacement still works: %v", err)
 	}
 }
 
 func checkRevokedWhileRotating(t *testing.T, sessions auth.Sessions) {
 	for range revocationRounds {
-		created := signInAs(t, sessions, ada)
+		created := signInWithToken(t, sessions)
 		var group sync.WaitGroup
 		group.Go(func() {
-			if _, err := sessions.Rotate(t.Context(), created.ID, time.Now().Add(time.Hour)); err != nil && !errors.Is(err, data.ErrNotFound) {
+			if _, err := sessions.Rotate(t.Context(), created.RefreshToken, time.Now().Add(time.Hour)); err != nil && !errors.Is(err, data.ErrNotFound) {
 				t.Errorf("rotate: %v", err)
 			}
 		})
@@ -256,7 +315,7 @@ func checkSessionCancellation(t *testing.T, sessions auth.Sessions) {
 		"create":            func() error { _, err := sessions.Create(ctx, created); return err },
 		"find":              func() error { _, err := sessions.Find(ctx, created.ID); return err },
 		"extend":            func() error { _, err := sessions.Extend(ctx, created.ID, later); return err },
-		"rotate":            func() error { _, err := sessions.Rotate(ctx, created.ID, later); return err },
+		"rotate":            func() error { _, err := sessions.Rotate(ctx, created.RefreshToken, later); return err },
 		"invalidate":        func() error { return sessions.Invalidate(ctx, created.ID) },
 		"invalidate family": func() error { return sessions.InvalidateFamily(ctx, created.FamilyID) },
 		"invalidate user":   func() error { return sessions.InvalidateUser(ctx, ada) },
@@ -273,6 +332,20 @@ func checkSessionCancellation(t *testing.T, sessions auth.Sessions) {
 func signInAs(t *testing.T, sessions auth.Sessions, user data.ID) auth.Session {
 	t.Helper()
 	return signIn(t, sessions, auth.Session{UserID: user, Kind: auth.PageSession, ExpiresAt: time.Now().Add(time.Hour)})
+}
+
+func signInWithToken(t *testing.T, sessions auth.Sessions) auth.Session {
+	t.Helper()
+	return signIn(t, sessions, auth.Session{UserID: ada, Kind: auth.APISession, ExpiresAt: time.Now().Add(time.Hour)})
+}
+
+func rotate(t *testing.T, sessions auth.Sessions, session auth.Session) auth.Session {
+	t.Helper()
+	replacement, err := sessions.Rotate(t.Context(), session.RefreshToken, time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return replacement
 }
 
 func signIn(t *testing.T, sessions auth.Sessions, session auth.Session) auth.Session {
@@ -300,6 +373,7 @@ func simultaneously(call func() error) int {
 
 func expectSession(t *testing.T, sessions auth.Sessions, want auth.Session) {
 	t.Helper()
+	want.RefreshToken = ""
 	if found, err := sessions.Find(t.Context(), want.ID); err != nil || found != want {
 		t.Errorf("got  %+v, %v\nwant %+v", found, err, want)
 	}
@@ -323,7 +397,7 @@ func expectActive(t *testing.T, sessions auth.Sessions, user data.ID, want ...au
 		t.Errorf("got %d active sessions, want %d", len(active), len(want))
 	}
 	for _, session := range want {
-		session.ID = ""
+		session.ID, session.RefreshToken = "", ""
 		if families[session.FamilyID] != session {
 			t.Errorf("got  %+v\nwant %+v", families[session.FamilyID], session)
 		}

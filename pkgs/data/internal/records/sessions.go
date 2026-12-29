@@ -1,10 +1,8 @@
 package records
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"time"
 
@@ -23,24 +21,6 @@ func (record Session) Session(id string) auth.Session {
 		ExpiresAt:     record.ExpiresAt,
 		InvalidatedAt: record.InvalidatedAt,
 	}
-}
-
-func Rotate(ctx context.Context, sessions auth.Sessions, id string, expiresAt time.Time) (auth.Session, error) {
-	current, err := sessions.Find(ctx, id)
-	if err != nil {
-		return auth.Session{}, err
-	}
-	if !current.IsActive(time.Now()) {
-		return auth.Session{}, data.ErrNotFound
-	}
-	replacement, err := sessions.Create(ctx, auth.Session{FamilyID: current.FamilyID, UserID: current.UserID, Kind: current.Kind, ExpiresAt: expiresAt})
-	if err != nil {
-		return auth.Session{}, err
-	}
-	if err := sessions.Invalidate(ctx, id); err != nil {
-		return auth.Session{}, errors.Join(err, undo(ctx, sessions, replacement.ID))
-	}
-	return replacement, nil
 }
 
 func Digest(id string) string {
@@ -72,15 +52,6 @@ func CheckFamily(familyID string) error {
 func CheckUser(userID data.ID) error {
 	if _, err := documents.ObjectID(userID); err != nil {
 		return fmt.Errorf("%w: user %s", auth.ErrInvalidSession, err.Error())
-	}
-	return nil
-}
-
-func undo(ctx context.Context, sessions auth.Sessions, id string) error {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), undoTimeout)
-	defer cancel()
-	if err := sessions.Invalidate(ctx, id); err != nil && !errors.Is(err, data.ErrNotFound) {
-		return fmt.Errorf("%w: %w", ErrNotUndone, err)
 	}
 	return nil
 }

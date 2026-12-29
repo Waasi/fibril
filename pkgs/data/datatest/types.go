@@ -7,6 +7,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/internal/records"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 type Store[T any, PT data.Model[T]] struct {
@@ -20,6 +21,11 @@ type contents struct {
 
 type Sessions struct {
 	signedIn *signedIn
+	settings auth.Settings
+}
+
+type rotations struct {
+	Sessions
 }
 
 type signedIn struct {

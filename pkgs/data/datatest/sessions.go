@@ -14,31 +14,26 @@ func (sessions Sessions) Create(ctx context.Context, session auth.Session) (auth
 	if err := ctx.Err(); err != nil {
 		return auth.Session{}, err
 	}
-	id, record, err := records.NewSession(session, auth.DefaultLifetime)
+	created, record, err := records.NewSession(session, sessions.settings.Retention)
 	if err != nil {
 		return auth.Session{}, err
 	}
 	sessions.signedIn.mutex.Lock()
 	defer sessions.signedIn.mutex.Unlock()
 	sessions.signedIn.records[record.Digest] = record
-	return record.Session(id), nil
+	return created, nil
 }
 
 func (sessions Sessions) Find(ctx context.Context, id string) (auth.Session, error) {
-	if err := ctx.Err(); err != nil {
+	record, err := rotations{sessions}.Record(ctx, id)
+	if err != nil {
 		return auth.Session{}, err
-	}
-	sessions.signedIn.mutex.Lock()
-	defer sessions.signedIn.mutex.Unlock()
-	record, exists := sessions.signedIn.records[records.Digest(id)]
-	if !exists {
-		return auth.Session{}, data.ErrNotFound
 	}
 	return record.Session(id), nil
 }
 
 func (sessions Sessions) Extend(ctx context.Context, id string, expiresAt time.Time) (auth.Session, error) {
-	if err := records.CheckExpiry(expiresAt, auth.DefaultLifetime); err != nil {
+	if err := records.CheckExpiry(expiresAt, sessions.settings.Retention); err != nil {
 		return auth.Session{}, err
 	}
 	changed, err := sessions.change(ctx, hasID(id), func(record *records.Session) {
@@ -55,8 +50,8 @@ func (sessions Sessions) Extend(ctx context.Context, id string, expiresAt time.T
 	return changed[0].Session(id), nil
 }
 
-func (sessions Sessions) Rotate(ctx context.Context, id string, expiresAt time.Time) (auth.Session, error) {
-	return records.Rotate(ctx, sessions, id, expiresAt)
+func (sessions Sessions) Rotate(ctx context.Context, refreshToken string, expiresAt time.Time) (auth.Session, error) {
+	return records.Rotate(ctx, rotations{sessions}, refreshToken, expiresAt, sessions.settings.GraceWindow)
 }
 
 func (sessions Sessions) Invalidate(ctx context.Context, id string) error {
@@ -115,6 +110,30 @@ func (sessions Sessions) change(ctx context.Context, isWanted func(records.Sessi
 		changed = append(changed, record)
 	}
 	return changed, nil
+}
+
+func (sessions rotations) Record(ctx context.Context, id string) (records.Session, error) {
+	if err := ctx.Err(); err != nil {
+		return records.Session{}, err
+	}
+	sessions.signedIn.mutex.Lock()
+	defer sessions.signedIn.mutex.Unlock()
+	record, exists := sessions.signedIn.records[records.Digest(id)]
+	if !exists {
+		return records.Session{}, data.ErrNotFound
+	}
+	return record, nil
+}
+
+func (sessions rotations) Replace(ctx context.Context, id, replacement string) error {
+	changed, err := sessions.change(ctx, hasID(id), func(record *records.Session) {
+		invalidate(record)
+		record.Replacement = replacement
+	})
+	if err == nil && len(changed) == 0 {
+		return data.ErrNotFound
+	}
+	return err
 }
 
 func hasID(id string) func(records.Session) bool {

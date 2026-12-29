@@ -14,7 +14,7 @@ type OpenPasswords func(t *testing.T) auth.Passwords
 
 type OpenResetTokens func(t *testing.T) auth.ResetTokens
 
-type OpenSessions func(t *testing.T) auth.Sessions
+type OpenSessions func(t *testing.T, settings auth.Settings) auth.Sessions
 
 type Line struct {
 	ProductID data.ID      `json:"productId" bson:"productId"`

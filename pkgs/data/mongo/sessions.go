@@ -40,14 +40,14 @@ func (sessions Sessions) CreateIndexes(ctx context.Context) error {
 }
 
 func (sessions Sessions) Create(ctx context.Context, session auth.Session) (auth.Session, error) {
-	id, record, err := records.NewSession(session, sessions.settings.Retention)
+	created, record, err := records.NewSession(session, sessions.settings.Retention)
 	if err != nil {
 		return auth.Session{}, err
 	}
 	if _, err := sessions.collection.InsertOne(ctx, record); err != nil {
 		return auth.Session{}, err
 	}
-	return record.Session(id), nil
+	return created, nil
 }
 
 func (sessions Sessions) Find(ctx context.Context, id string) (auth.Session, error) {
@@ -63,8 +63,8 @@ func (sessions Sessions) Extend(ctx context.Context, id string, expiresAt time.T
 	return sessionOf(id, sessions.collection.FindOneAndUpdate(ctx, active(documents.IDField, records.Digest(id)), update, after))
 }
 
-func (sessions Sessions) Rotate(ctx context.Context, id string, expiresAt time.Time) (auth.Session, error) {
-	return records.Rotate(ctx, sessions, id, expiresAt)
+func (sessions Sessions) Rotate(ctx context.Context, refreshToken string, expiresAt time.Time) (auth.Session, error) {
+	return records.Rotate(ctx, rotations{sessions}, refreshToken, expiresAt, sessions.settings.GraceWindow)
 }
 
 func (sessions Sessions) Invalidate(ctx context.Context, id string) error {
@@ -131,6 +131,19 @@ func (sessions Sessions) invalidate(ctx context.Context, field string, value any
 		return 0, err
 	}
 	return result.ModifiedCount, nil
+}
+
+func (sessions rotations) Record(ctx context.Context, id string) (records.Session, error) {
+	return decode[records.Session](sessions.collection.FindOne(ctx, bson.D{{Key: documents.IDField, Value: records.Digest(id)}}))
+}
+
+func (sessions rotations) Replace(ctx context.Context, id, replacement string) error {
+	update := bson.D{{Key: "$set", Value: bson.D{{Key: records.InvalidatedField, Value: time.Now()}, {Key: records.ReplacementField, Value: replacement}}}}
+	result, err := sessions.collection.UpdateOne(ctx, active(documents.IDField, records.Digest(id)), update)
+	if err == nil && result.ModifiedCount == 0 {
+		return data.ErrNotFound
+	}
+	return err
 }
 
 func active(field string, value any) bson.D {

@@ -1,6 +1,7 @@
 package records
 
 import (
+	"context"
 	"time"
 
 	"github.com/waasi/fibril/pkgs/data"
@@ -28,4 +29,14 @@ type Session struct {
 	CreatedAt     time.Time `bson:"createdAt"`
 	ExpiresAt     time.Time `bson:"expiresAt"`
 	InvalidatedAt time.Time `bson:"invalidatedAt,omitempty"`
+	Refresh       string    `bson:"refresh,omitempty"`
+	Replacement   string    `bson:"replacement,omitempty"`
+}
+
+type Rotations interface {
+	Create(ctx context.Context, session auth.Session) (auth.Session, error)
+	Invalidate(ctx context.Context, id string) error
+	InvalidateFamily(ctx context.Context, familyID string) error
+	Record(ctx context.Context, id string) (Session, error)
+	Replace(ctx context.Context, id, replacement string) error
 }

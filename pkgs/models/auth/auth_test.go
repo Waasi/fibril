@@ -18,11 +18,12 @@ const day = 24 * time.Hour
 
 func TestSettingsKeepInvalidatedSessionsAsLongAsTheirTokens(t *testing.T) {
 	for _, test := range []struct{ given, want auth.Settings }{
-		{auth.Settings{}, auth.Settings{RefreshLifetime: 30 * day, Retention: 30 * day}},
-		{auth.Settings{RefreshLifetime: day}, auth.Settings{RefreshLifetime: day, Retention: 30 * day}},
-		{auth.Settings{RefreshLifetime: 60 * day}, auth.Settings{RefreshLifetime: 60 * day, Retention: 60 * day}},
-		{auth.Settings{RefreshLifetime: day, Retention: day}, auth.Settings{RefreshLifetime: day, Retention: day}},
-		{auth.Settings{RefreshLifetime: 1500 * time.Millisecond, Retention: 1500 * time.Millisecond}, auth.Settings{RefreshLifetime: 1500 * time.Millisecond, Retention: 2 * time.Second}},
+		{auth.Settings{}, auth.Settings{RefreshLifetime: 30 * day, Retention: 30 * day, GraceWindow: 10 * time.Second}},
+		{auth.Settings{RefreshLifetime: day}, auth.Settings{RefreshLifetime: day, Retention: 30 * day, GraceWindow: 10 * time.Second}},
+		{auth.Settings{RefreshLifetime: 60 * day}, auth.Settings{RefreshLifetime: 60 * day, Retention: 60 * day, GraceWindow: 10 * time.Second}},
+		{auth.Settings{RefreshLifetime: day, Retention: day}, auth.Settings{RefreshLifetime: day, Retention: day, GraceWindow: 10 * time.Second}},
+		{auth.Settings{RefreshLifetime: 1500 * time.Millisecond, Retention: 1500 * time.Millisecond}, auth.Settings{RefreshLifetime: 1500 * time.Millisecond, Retention: 2 * time.Second, GraceWindow: 10 * time.Second}},
+		{auth.Settings{GraceWindow: time.Minute}, auth.Settings{RefreshLifetime: 30 * day, Retention: 30 * day, GraceWindow: time.Minute}},
 	} {
 		if got, err := test.given.Complete(); err != nil || got != test.want {
 			t.Errorf("%+v: got %+v, %v", test.given, got, err)
@@ -35,6 +36,8 @@ func TestSettingsKeepInvalidatedSessionsAsLongAsTheirTokens(t *testing.T) {
 		{Retention: -1},
 		{Retention: math.MaxInt64},
 		{RefreshLifetime: math.MaxInt64},
+		{GraceWindow: -1},
+		{GraceWindow: time.Minute + 1},
 	} {
 		if got, err := wrong.Complete(); !errors.Is(err, auth.ErrInvalidSettings) {
 			t.Errorf("%+v: got %+v, %v", wrong, got, err)
@@ -62,7 +65,7 @@ func TestSessionsEndWhenTheyExpireOrAreInvalidated(t *testing.T) {
 
 func TestSessionsNeverShowTheirID(t *testing.T) {
 	for name, marshal := range map[string]func(any) ([]byte, error){"JSON": json.Marshal, "XML": xml.Marshal} {
-		content, err := marshal(auth.Session{ID: "secret", FamilyID: "family", Kind: auth.PageSession})
+		content, err := marshal(auth.Session{ID: "secret", RefreshToken: "secret", FamilyID: "family", Kind: auth.PageSession})
 		if err != nil || strings.Contains(string(content), "secret") || !strings.Contains(string(content), "family") {
 			t.Errorf("%s: got %s, %v", name, content, err)
 		}
