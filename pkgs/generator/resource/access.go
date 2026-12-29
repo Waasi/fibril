@@ -76,22 +76,27 @@ func declaredPaths(register *ast.FuncDecl, statement ast.Stmt) []access {
 	if !ok || method.Sel.Name != "Use" || !isParameter(register, method.X) {
 		return nil
 	}
-	var paths []string
-	switch path := call.Args[0].(type) {
-	case *ast.BasicLit:
-		paths = texts(path)
-	case *ast.CompositeLit:
-		paths = texts(path.Elts...)
-	default:
-		if isMiddleware(path) {
-			paths = []string{"/"}
-		}
-	}
+	paths, _ := pathsOf(call.Args[0])
 	covered := make([]access, 0, len(paths))
 	for _, path := range paths {
 		covered = append(covered, access{path, slices.ContainsFunc(call.Args, isRequireUser)})
 	}
 	return covered
+}
+
+func pathsOf(argument ast.Expr) (paths []string, isKnown bool) {
+	switch argument := argument.(type) {
+	case *ast.BasicLit:
+		paths = texts(argument)
+		return paths, len(paths) == 1
+	case *ast.CompositeLit:
+		paths = texts(argument.Elts...)
+		return paths, len(paths) == len(argument.Elts)
+	}
+	if isMiddleware(argument) {
+		return []string{"/"}, true
+	}
+	return nil, false
 }
 
 func isMiddleware(expression ast.Expr) bool {

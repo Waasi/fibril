@@ -32,7 +32,7 @@ func TestDeleteOrderLineAsJSON(t *testing.T) {
 	app.Send("DELETE", path, conventionstest.JSON).Expect(404)
 }
 
-func TestDeleteOrderLineAsksToSignIn(t *testing.T) {
+func TestDeleteOrderLineUnauthenticated(t *testing.T) {
 	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
 	app.Send("DELETE", "/order_lines/65a0000000000000000000ff", conventionstest.HTML).AsksToSignIn("/sign-in")
 	app.Send("DELETE", "/order_lines/65a0000000000000000000ff", conventionstest.JSON).AsksToSignIn("/sign-in")

@@ -189,7 +189,7 @@ func signsIn(root string, skipTests bool) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	return true, fmt.Errorf("new tests sign in with NewSignedInDeps, which types/typestest doesn't have: run fibril g auth --provider %s to add it, with --force if you edited types/typestest/authentication.go, or pass --skip-tests", provider)
+	return true, fmt.Errorf("new tests sign in with NewSignedInDeps, which types/typestest doesn't have: move types/typestest/authentication.go away if it exists, run fibril g auth --provider %s to write it again, then add your changes back. Or pass --skip-tests", provider)
 }
 
 func installedProvider(root string) (string, error) {

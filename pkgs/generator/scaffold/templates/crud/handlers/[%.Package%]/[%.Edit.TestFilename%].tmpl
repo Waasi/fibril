@@ -28,7 +28,7 @@ func Test[%.Edit.Field%](t *testing.T) {
 }
 [%- if .RequiresUser%]
 
-func Test[%.Edit.Field%]AsksToSignIn(t *testing.T) {
+func Test[%.Edit.Field%]Unauthenticated(t *testing.T) {
 	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
 [%- range .Formats%]
 	app.Send("GET", "[%$.Path%]/65a0000000000000000000ff/edit", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")

@@ -43,7 +43,7 @@ func Test[%.Show.Field%]ThatDoesNotExist(t *testing.T) {
 }
 [%- if .RequiresUser%]
 
-func Test[%.Show.Field%]AsksToSignIn(t *testing.T) {
+func Test[%.Show.Field%]Unauthenticated(t *testing.T) {
 	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
 [%- range .Formats%]
 	app.Send("GET", "[%$.Path%]/65a0000000000000000000ff", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")

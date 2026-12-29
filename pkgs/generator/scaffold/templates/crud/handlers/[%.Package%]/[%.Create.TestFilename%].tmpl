@@ -67,7 +67,7 @@ func Test[%.Create.Field%]RefusesWhatItCannotSave(t *testing.T) {
 }
 [%- if .RequiresUser%]
 
-func Test[%.Create.Field%]AsksToSignIn(t *testing.T) {
+func Test[%.Create.Field%]Unauthenticated(t *testing.T) {
 	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
 [%- range .Formats%]
 	app.Send("POST", "[%$.Path%]", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")

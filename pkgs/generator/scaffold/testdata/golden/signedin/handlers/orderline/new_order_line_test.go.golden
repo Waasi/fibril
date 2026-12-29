@@ -16,7 +16,7 @@ func TestNewOrderLine(t *testing.T) {
 	app.Get("/order_lines/new", "image/png").Expect(406)
 }
 
-func TestNewOrderLineAsksToSignIn(t *testing.T) {
+func TestNewOrderLineUnauthenticated(t *testing.T) {
 	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
 	app.Send("GET", "/order_lines/new", conventionstest.HTML).AsksToSignIn("/sign-in")
 	app.Send("GET", "/order_lines/new", conventionstest.JSON).AsksToSignIn("/sign-in")

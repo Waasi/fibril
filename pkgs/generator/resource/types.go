@@ -1,6 +1,10 @@
 package resource
 
-import "github.com/waasi/fibril/pkgs/models"
+import (
+	"go/ast"
+
+	"github.com/waasi/fibril/pkgs/models"
+)
 
 type Request struct {
 	Root       string
@@ -36,6 +40,12 @@ type Leftovers struct {
 type access struct {
 	path       string
 	isSignedIn bool
+}
+
+type group struct {
+	paths       []string
+	middlewares []ast.Expr
+	isKnown     bool
 }
 
 type registration struct {

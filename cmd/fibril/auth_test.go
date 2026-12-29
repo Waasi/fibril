@@ -271,15 +271,17 @@ func TestSignInExplainsWhatItCannotDo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, passwordProvider, "middlewares/crossorigin"},
-		"handlers of your own":        {pages(), models.Mongo, seed(map[string]string{"handlers/authentication/own.go": "package authentication\n"}), passwordProvider, "handlers/authentication already exists"},
-		"an email of your own":        {pages(), models.Mongo, seed(map[string]string{"views/mailers/own.go": "package mailers\n\ntype ResetPassword struct{}\n"}), passwordProvider, "ResetPassword"},
-		"a user without email":        {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.ReplaceAll(ownUser, "Email", "Login")}), passwordProvider, "Email string"},
-		"an email key changed":        {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.Replace(ownUser, `bson:"email"`, `bson:"mail"`, 1)}), passwordProvider, "Email string"},
-		"a user without store":        {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": ownUser}), passwordProvider, "NewUserStore"},
-		"no user in its folder":       {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": "package users\n"}), passwordProvider, "User struct"},
-		"an account file of your own": {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": ownUser, "pkgs/mongo/users.go": ownStore, "pkgs/models/users/account.go": "package users\n"}), passwordProvider, "pkgs/models/users/account.go already exists"},
-		"a function of your own":      {pages(), models.Mongo, seed(map[string]string{"cmd/server/sign_in.go": "package main\n\nfunc newAuthentication() {}\n"}), passwordProvider, "cmd/server already declares newAuthentication"},
-		"another Auth":                {pages(), models.Mongo, seed(map[string]string{"types/types.go": "package types\n\ntype Deps struct {\n\tAuth string\n}\n"}), passwordProvider, "Auth"},
+		"handlers of your own":         {pages(), models.Mongo, seed(map[string]string{"handlers/authentication/own.go": "package authentication\n"}), passwordProvider, "handlers/authentication already exists"},
+		"an email of your own":         {pages(), models.Mongo, seed(map[string]string{"views/mailers/own.go": "package mailers\n\ntype ResetPassword struct{}\n"}), passwordProvider, "ResetPassword"},
+		"a user without email":         {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.ReplaceAll(ownUser, "Email", "Login")}), passwordProvider, "Email string"},
+		"an email key changed":         {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.Replace(ownUser, `bson:"email"`, `bson:"mail"`, 1)}), passwordProvider, "Email string"},
+		"a user without store":         {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": ownUser}), passwordProvider, "NewUserStore"},
+		"no user in its folder":        {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": "package users\n"}), passwordProvider, "User struct"},
+		"an account file of your own":  {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": ownUser, "pkgs/mongo/users.go": ownStore, "pkgs/models/users/account.go": "package users\n"}), passwordProvider, "pkgs/models/users/account.go already exists"},
+		"a function of your own":       {pages(), models.Mongo, seed(map[string]string{"cmd/server/sign_in.go": "package main\n\nfunc newAuthentication() {}\n"}), passwordProvider, "cmd/server already declares newAuthentication"},
+		"a sign-in helper of your own": {pages(), models.Mongo, seed(map[string]string{"types/typestest/own.go": "package typestest\n\nfunc SignInAs() {}\n"}), passwordProvider, "types/typestest already declares SignInAs"},
+		"signed-in deps of your own":   {pages(), models.Mongo, seed(map[string]string{"types/typestest/own.go": "package typestest\n\nfunc NewSignedInDeps() {}\n"}), clerkProvider, "types/typestest already declares NewSignedInDeps"},
+		"another Auth":                 {pages(), models.Mongo, seed(map[string]string{"types/types.go": "package types\n\ntype Deps struct {\n\tAuth string\n}\n"}), passwordProvider, "Auth"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := seedWholeProject(t, test.formats, test.database)

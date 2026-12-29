@@ -120,11 +120,25 @@ func TestSignInIsToldApartFromOtherAnswers(t *testing.T) {
 	app.Get("/saved", func(ctx fiber.Ctx) error { return ctx.Redirect().Status(fiber.StatusSeeOther).To("/orders/1") })
 	app.Get("/similar", func(ctx fiber.Ctx) error { return ctx.Redirect().Status(fiber.StatusSeeOther).To("/sign-in-help") })
 	app.Get("/open", func(ctx fiber.Ctx) error { return ctx.SendString("open") })
-	for path, isAsked := range map[string]bool{"/api": true, "/page": true, "/saved": false, "/similar": false, "/open": false} {
+	for _, test := range []struct {
+		path, accept string
+		isAsked      bool
+	}{
+		{"/api", conventionstest.JSON, true},
+		{"/api", conventionstest.XML, true},
+		{"/api", "", true},
+		{"/api", conventionstest.HTML, false},
+		{"/page", conventionstest.HTML, true},
+		{"/page", conventionstest.JSON, false},
+		{"/saved", conventionstest.HTML, false},
+		{"/similar", conventionstest.HTML, false},
+		{"/open", conventionstest.HTML, false},
+		{"/open", conventionstest.JSON, false},
+	} {
 		record := &recorder{TB: t}
-		conventionstest.New(record, app).Get(path, conventionstest.HTML).AsksToSignIn("/sign-in")
-		if (len(record.problems) == 0) != isAsked {
-			t.Errorf("%s: got %q", path, record.problems)
+		conventionstest.New(record, app).Get(test.path, test.accept).AsksToSignIn("/sign-in")
+		if (len(record.problems) == 0) != test.isAsked {
+			t.Errorf("%s as %q: got %q", test.path, test.accept, record.problems)
 		}
 	}
 }

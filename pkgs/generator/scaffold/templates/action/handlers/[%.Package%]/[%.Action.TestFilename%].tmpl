@@ -34,7 +34,7 @@ func Test[%.Action.Field%](t *testing.T) {
 }
 [%- if .Action.IsSignedIn%]
 
-func Test[%.Action.Field%]AsksToSignIn(t *testing.T) {
+func Test[%.Action.Field%]Unauthenticated(t *testing.T) {
 	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
 [%- $route := .Action.Route%]
 [%- range .Formats%]

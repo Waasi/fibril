@@ -111,7 +111,7 @@ From then on, `fibril g resource` and `fibril g handler` keep signed-out visitor
 app.Get("/invoices", router.middlewares.Authentication.RequireUser, router.handlers.Invoices.Index)
 ```
 
-To open a new route to everyone, replace `RequireUser` with `conventions.Public`, and remove its `AsksToSignIn` test.
+To open a new route to everyone, replace `RequireUser` with `conventions.Public`, and remove its `Unauthenticated` test.
 
 Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON requests get a 401. In a handler, `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none. In tests, `typestest.NewSignedInDeps()` signs every request in, and `typestest.SignInAs(deps, user)` does it as a user you choose. `typestest.NewDeps()` signs nobody in.
 

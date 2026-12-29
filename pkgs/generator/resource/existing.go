@@ -215,7 +215,7 @@ func (request Request) routes() (map[string]registration, error) {
 }
 
 func (request Request) readRoutes(register *ast.FuncDecl, found map[string]registration) {
-	group := registration{IsPlain: true}
+	var groups []group
 	ast.Inspect(register.Body, func(node ast.Node) bool {
 		call, ok := node.(*ast.CallExpr)
 		if !ok {
@@ -226,7 +226,7 @@ func (request Request) readRoutes(register *ast.FuncDecl, found map[string]regis
 			return true
 		}
 		if method.Sel.Name == "Use" {
-			group = group.behind(call.Args)
+			groups = append(groups, groupOf(register, call, method))
 			return true
 		}
 		route, ok := routeOf(method.Sel.Name, call.Args[0])
@@ -238,18 +238,39 @@ func (request Request) readRoutes(register *ast.FuncDecl, found map[string]regis
 		if _, isKnown := found[field]; !ok || isKnown {
 			return true
 		}
-		registered := group.behind(call.Args[1:last])
-		registered.Route = route
-		registered.IsPlain = registered.IsPlain && isParameter(register, method.X)
-		found[field] = registered
+		registered := registration{Route: route, IsPlain: isParameter(register, method.X)}
+		for _, group := range groups {
+			registered = registered.under(group)
+		}
+		found[field] = registered.behind(call.Args[1:last])
 		return true
 	})
+}
+
+func groupOf(register *ast.FuncDecl, call *ast.CallExpr, method *ast.SelectorExpr) group {
+	isStatement := slices.ContainsFunc(register.Body.List, func(statement ast.Stmt) bool {
+		expression, ok := statement.(*ast.ExprStmt)
+		return ok && expression.X == call
+	})
+	paths, isKnown := pathsOf(call.Args[0])
+	return group{paths: paths, middlewares: call.Args, isKnown: isKnown && isStatement && isParameter(register, method.X)}
+}
+
+func (registered registration) under(group group) registration {
+	if !group.isKnown {
+		registered.IsPlain = false
+		return registered
+	}
+	if !slices.ContainsFunc(group.paths, registered.Route.IsUnder) {
+		return registered
+	}
+	return registered.behind(group.middlewares)
 }
 
 func (registered registration) behind(middlewares []ast.Expr) registration {
 	for _, middleware := range middlewares {
 		switch middleware := middleware.(type) {
-		case *ast.BasicLit:
+		case *ast.BasicLit, *ast.CompositeLit:
 		case *ast.CallExpr:
 			isNegotiate := isSelector(middleware.Fun, "conventions", "Negotiate")
 			registered.IsNegotiated = registered.IsNegotiated || isNegotiate

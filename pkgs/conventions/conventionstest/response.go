@@ -36,9 +36,12 @@ func (response Response) Expect(status int) Response {
 
 func (response Response) AsksToSignIn(signInPath string) Response {
 	response.t.Helper()
+	if accepted, _ := mediaType(response.accept); accepted != HTML {
+		return response.Expect(http.StatusUnauthorized)
+	}
 	destination, _, _ := strings.Cut(response.Header.Get("Location"), "?")
-	if response.Status != http.StatusUnauthorized && (response.Status != http.StatusSeeOther || destination != signInPath) {
-		response.t.Errorf("want status 401 or a redirect to %s, not to %q: %s", signInPath, destination, response)
+	if response.Status != http.StatusSeeOther || destination != signInPath {
+		response.t.Errorf("want a redirect to %s, not to %q: %s", signInPath, destination, response)
 	}
 	return response
 }

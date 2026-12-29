@@ -459,3 +459,54 @@ func TestExistingActionsForSignedInPeopleGetFullTests(t *testing.T) {
 		requireText(t, root, "handlers/user/get_user_test.go", want)
 	}
 }
+
+func TestSignedOutTestsNeverCountAsTestsOfOtherActions(t *testing.T) {
+	for _, name := range []string{"sign", "sign_in", "ask", "out"} {
+		root := t.TempDir()
+		for _, action := range []string{"index", name} {
+			request := newRequest(t, root, []models.Format{models.JSON}, action)
+			request.RequiresUser = true
+			apply(t, request)
+		}
+		if _, err := os.Stat(filepath.Join(root, "handlers/user", name+"_test.go")); err != nil {
+			t.Errorf("%s got no test: %v", name, err)
+		}
+	}
+}
+
+func TestExistingActionsFollowOnlyTheGroupsOfTheirPath(t *testing.T) {
+	const signedIn, signedOut, skipped = "typestest.NewSignedInDeps()", "typestest.NewDeps()", "t.Skip("
+	const requireUser = "router.middlewares.Authentication.RequireUser"
+	for groups, want := range map[string]string{
+		`app.Use("/users", conventions.Public); app.Use("/users/admin", ` + requireUser + `)`:           signedOut,
+		`app.Use("/users", ` + requireUser + `); app.Use("/people", conventions.Public)`:                signedIn,
+		`app.Use([]string{"/people", "/users"}, ` + requireUser + `)`:                                   signedIn,
+		`app.Use(` + requireUser + `)`:                                                                  signedIn,
+		`app.Use("/people", custom); app.Use("/users", conventions.Public)`:                             signedOut,
+		`app.Use("/users", custom)`:                                                                     skipped,
+		`app.Use(custom)`:                                                                               skipped,
+		`app.Use(adminPath, ` + requireUser + `)`:                                                       skipped,
+		`app.Use([]string{adminPath}, ` + requireUser + `)`:                                             skipped,
+		`if isPrivate { app.Use("/users", ` + requireUser + `) }`:                                       skipped,
+		`api := app.Group("/api"); api.Use(` + requireUser + `); app.Use("/users", conventions.Public)`: skipped,
+	} {
+		root := t.TempDir()
+		request := newRequest(t, root, []models.Format{models.JSON}, "get_user")
+		request.RequiresUser = true
+		plan, report := apply(t, request)
+		lock := lockfile.Lock{}
+		lock.Record(plan.Files, report.Created)
+		if err := lock.Save(root); err != nil {
+			t.Fatal(err)
+		}
+		writeHandlers(t, root, map[string]string{"routers/user/routes.go": "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\t" + groups + "\n\tapp.Get(\"/users/:id\", router.handlers.User.GetUser)\n}\n"})
+		if err := os.Remove(filepath.Join(root, "handlers/user/get_user_test.go")); err != nil {
+			t.Fatal(err)
+		}
+		apply(t, request)
+		content, err := os.ReadFile(filepath.Join(root, "handlers/user/get_user_test.go"))
+		if err != nil || !strings.Contains(string(content), want) || strings.Contains(string(content), signedIn) != (want == signedIn) {
+			t.Errorf("%s: want %s, %v\n%s", groups, want, err, content)
+		}
+	}
+}

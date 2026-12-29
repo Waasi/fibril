@@ -23,7 +23,7 @@ func TestEditOrderLine(t *testing.T) {
 	app.Get("/order_lines/nope/edit", conventionstest.HTML).Expect(404)
 }
 
-func TestEditOrderLineAsksToSignIn(t *testing.T) {
+func TestEditOrderLineUnauthenticated(t *testing.T) {
 	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
 	app.Send("GET", "/order_lines/65a0000000000000000000ff/edit", conventionstest.HTML).AsksToSignIn("/sign-in")
 	app.Send("GET", "/order_lines/65a0000000000000000000ff/edit", conventionstest.JSON).AsksToSignIn("/sign-in")

@@ -47,7 +47,7 @@ func TestCreateOrderLineRefusesWhatItCannotSave(t *testing.T) {
 	}
 }
 
-func TestCreateOrderLineAsksToSignIn(t *testing.T) {
+func TestCreateOrderLineUnauthenticated(t *testing.T) {
 	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
 	app.Send("POST", "/order_lines", conventionstest.HTML).AsksToSignIn("/sign-in")
 	app.Send("POST", "/order_lines", conventionstest.JSON).AsksToSignIn("/sign-in")

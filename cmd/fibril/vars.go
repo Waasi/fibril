@@ -24,7 +24,7 @@ var (
 			accountFile:                         {"NewAccount"},
 			"pkgs/utils/sessions.go":            {"SessionLifetime"},
 			"types/authentication.go":           {"Authentication"},
-			"types/typestest/authentication.go": {"withAuthentication"},
+			"types/typestest/authentication.go": {"withAuthentication", "NewSignedInDeps", "SignInAs"},
 			"cmd/server/authentication.go":      {"newAuthentication", "newTokenKeys", "tokenDuration"},
 			"cmd/migrate/authentication.go":     {"createAuthenticationIndexes"},
 			"views/mailers/reset_password.go":   {"ResetPassword", "SendResetPassword"},
@@ -32,7 +32,7 @@ var (
 		clerkProvider: {
 			accountFile:                         {"NewAccount"},
 			signInTypesFile:                     {"Authentication"},
-			"types/typestest/authentication.go": {"withAuthentication", "WithClerk"},
+			"types/typestest/authentication.go": {"withAuthentication", "WithClerk", "NewSignedInDeps", "SignInAs"},
 			"cmd/server/authentication.go":      {"newAuthentication", "authorizedParties", "acceptsMissingParty"},
 			"cmd/migrate/authentication.go":     {"createAuthenticationIndexes"},
 			"views/components/clerk.templ":      {"clerk"},

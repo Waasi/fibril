@@ -38,7 +38,7 @@ func TestUpdateOrderLineAsJSON(t *testing.T) {
 	app.SendJSON("PUT", "/order_lines/65a0000000000000000000ff", saved).Expect(404)
 }
 
-func TestUpdateOrderLineAsksToSignIn(t *testing.T) {
+func TestUpdateOrderLineUnauthenticated(t *testing.T) {
 	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
 	app.Send("PUT", "/order_lines/65a0000000000000000000ff", conventionstest.HTML).AsksToSignIn("/sign-in")
 	app.Send("PUT", "/order_lines/65a0000000000000000000ff", conventionstest.JSON).AsksToSignIn("/sign-in")

@@ -37,7 +37,7 @@ func Test[%.Delete.Field%]AsJSON(t *testing.T) {
 [%- end%]
 [%- if .RequiresUser%]
 
-func Test[%.Delete.Field%]AsksToSignIn(t *testing.T) {
+func Test[%.Delete.Field%]Unauthenticated(t *testing.T) {
 	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
 [%- range .Formats%]
 	app.Send("DELETE", "[%$.Path%]/65a0000000000000000000ff", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")

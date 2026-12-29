@@ -168,7 +168,7 @@ func TestNewRoutesNeverBecomePublicBecauseATestHelperIsMissing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, arguments := range [][]string{{"g", "handler", "report", "index"}, {"g", "resource", "invoice", "title:string!"}} {
-		if _, err := execute(t, "", arguments...); err == nil || !strings.Contains(err.Error(), "fibril g auth --provider clerk") {
+		if _, err := execute(t, "", arguments...); err == nil || !strings.Contains(err.Error(), "fibril g auth --provider clerk") || strings.Contains(err.Error(), "--force") {
 			t.Errorf("%v: got %v", arguments, err)
 		}
 	}
