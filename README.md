@@ -7,6 +7,9 @@
 
 A Rails-style command line for [Fiber](https://gofiber.io) v3 projects. It creates a project with a fixed structure, generates handlers, views, routes, models and migrations, and ships a linter that keeps the structure in place.
 
+> [!WARNING]
+> fibril is in beta. Commands, generated code and the packages your project imports can still change between versions. Commit before you run or upgrade it, and test before you use it in production. [Sign-in with Clerk](#sign-in-with-clerk) has only been tested against a stand-in for Clerk, not a real account.
+
 ## Install
 
 ```sh
