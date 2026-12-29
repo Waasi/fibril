@@ -1,6 +1,7 @@
 package mongo
 
 import (
+	"encoding/json"
 	"reflect"
 	"regexp"
 	"time"
@@ -13,9 +14,12 @@ import (
 var (
 	hostPattern = regexp.MustCompile(`^(?:[\w.%-]+|\[[\w:.%]+\])(?::\d+)?$`)
 
-	bytesType   = reflect.TypeFor[[]byte]()
-	decimalType = reflect.TypeFor[data.Decimal]()
-	encoderType = reflect.TypeFor[bson.ValueMarshaler]()
-	idType      = reflect.TypeFor[data.ID]()
-	timeType    = reflect.TypeFor[time.Time]()
+	dateType       = reflect.TypeFor[bson.DateTime]()
+	decimalType    = reflect.TypeFor[data.Decimal]()
+	encoderType    = reflect.TypeFor[bson.ValueMarshaler]()
+	idType         = reflect.TypeFor[data.ID]()
+	numberTextType = reflect.TypeFor[json.Number]()
+	timeType       = reflect.TypeFor[time.Time]()
+
+	storedTypes = bson.A{"string", "objectId", "int", "long", "double", "decimal", "date", "bool", "binData", "object"}
 )

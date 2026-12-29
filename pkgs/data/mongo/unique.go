@@ -9,35 +9,36 @@ import (
 )
 
 func hasValue(document reflect.Type, field string) bson.D {
-	return bson.D{{Key: field, Value: lowestValue(typeOf(document, strings.Split(field, ".")))}}
+	return bson.D{{Key: field, Value: anyValueOf(typeOf(document, strings.Split(field, ".")))}}
 }
 
-func lowestValue(shape reflect.Type) bson.D {
+func anyValueOf(shape reflect.Type) bson.D {
 	switch {
-	case shape == nil:
+	case shape == nil || encodesItself(shape):
 	case shape == idType:
 		return bson.D{{Key: "$gte", Value: bson.NilObjectID}}
-	case shape == timeType:
+	case shape == timeType || shape == dateType:
 		return bson.D{{Key: "$gte", Value: bson.DateTime(math.MinInt64)}}
-	case shape == decimalType:
+	case shape == decimalType || shape.Kind() >= reflect.Int && shape.Kind() <= reflect.Float64:
 		return bson.D{{Key: "$gte", Value: math.Inf(-1)}}
-	case shape.Implements(encoderType) || reflect.PointerTo(shape).Implements(encoderType):
 	case shape.Kind() == reflect.String:
 		return bson.D{{Key: "$gt", Value: ""}}
-	case shape.Kind() >= reflect.Int && shape.Kind() <= reflect.Float64:
-		return bson.D{{Key: "$gte", Value: math.Inf(-1)}}
 	}
-	return bson.D{{Key: "$exists", Value: true}}
+	return bson.D{{Key: "$type", Value: storedTypes}}
+}
+
+func encodesItself(shape reflect.Type) bool {
+	return shape == numberTextType || shape.Implements(encoderType) || reflect.PointerTo(shape).Implements(encoderType)
 }
 
 func typeOf(shape reflect.Type, path []string) reflect.Type {
-	for shape != bytesType && (shape.Kind() == reflect.Pointer || shape.Kind() == reflect.Slice) {
+	for shape.Kind() == reflect.Pointer || shape.Kind() == reflect.Slice && len(path) > 0 {
 		shape = shape.Elem()
 	}
 	if len(path) == 0 {
 		return shape
 	}
-	if shape.Kind() != reflect.Struct {
+	if shape.Kind() != reflect.Struct || encodesItself(shape) {
 		return nil
 	}
 	for _, field := range reflect.VisibleFields(shape) {

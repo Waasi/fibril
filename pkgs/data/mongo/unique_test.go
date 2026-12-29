@@ -1,6 +1,7 @@
 package mongo_test
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -18,6 +19,8 @@ import (
 type kind string
 
 type code string
+
+type digest []byte
 
 type address struct {
 	City string `json:"city" bson:"city"`
@@ -47,9 +50,18 @@ type sample struct {
 	Address      address           `json:"address" bson:"address"`
 	Stops        []address         `json:"stops" bson:"stops"`
 	Labels       map[string]string `json:"labels" bson:"labels"`
+	OptionalDone *bool             `json:"optionalDone" bson:"optionalDone"`
+	OptionalHome *address          `json:"optionalHome" bson:"optionalHome"`
+	Digest       digest            `json:"digest" bson:"digest"`
+	Key          *[2]byte          `json:"key" bson:"key"`
+	Moment       bson.DateTime     `json:"moment" bson:"moment"`
+	Number       json.Number       `json:"number" bson:"number"`
 }
 
-var searchable = []string{"text", "kind", "company", "count", "large", "small", "fraction", "amount", "day", "optionalText", "optionalDay", "address.city", "address.zone"}
+var (
+	searchable  = []string{"text", "kind", "company", "count", "large", "small", "fraction", "amount", "day", "optionalText", "optionalDay", "address.city", "address.zone", "moment"}
+	otherFields = []string{"isDone", "bytes", "tags", "anything", "code", "address", "stops.city", "labels.color", "optionalDone", "optionalHome", "optionalHome.zone", "digest", "key", "number"}
+)
 
 func (code) MarshalBSONValue() (byte, []byte, error) {
 	kind, content, err := bson.MarshalValue(int32(7))
@@ -80,12 +92,13 @@ func fullSample(t *testing.T) sample {
 		Text: "one", Kind: "one", Company: "65a000000000000000000001", Count: -7, Large: 1 << 40, Small: 3, Fraction: 1.5, Amount: amount, Day: day,
 		OptionalText: new("one"), OptionalDay: &day, IsDone: true, Bytes: []byte("one"), Tags: []string{"one"}, Anything: 7, Code: "7",
 		Address: address{City: "Paris", Zone: 4}, Stops: []address{{City: "Rome"}}, Labels: map[string]string{"color": "red"},
+		OptionalDone: new(false), OptionalHome: &address{City: "Oslo"}, Digest: digest("one"), Key: &[2]byte{1, 2}, Moment: 7, Number: "12",
 	}
 }
 
 func TestUniqueIndexesCoverEveryKindOfValue(t *testing.T) {
 	document := fullSample(t)
-	for _, field := range slices.Concat(searchable, []string{"zero", "never", "isDone", "bytes", "tags", "anything", "code", "address", "stops.city", "labels.color"}) {
+	for _, field := range slices.Concat(searchable, otherFields, []string{"zero", "never"}) {
 		store := mongo.NewStore[sample](mongotest.Database(t), "samples")
 		if err := store.EnsureUniqueIndexes(t.Context(), field); err != nil {
 			t.Fatalf("%s: %v", field, err)
@@ -100,7 +113,7 @@ func TestUniqueIndexesCoverEveryKindOfValue(t *testing.T) {
 }
 
 func TestUniqueIndexesOnlyCoverRecordsWithAValue(t *testing.T) {
-	for _, field := range searchable {
+	for _, field := range slices.Concat(searchable, otherFields, []string{"unknown"}) {
 		store := mongo.NewStore[sample](mongotest.Database(t), "samples")
 		if err := store.EnsureUniqueIndexes(t.Context(), field); err != nil {
 			t.Fatal(err)
