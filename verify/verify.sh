@@ -636,6 +636,92 @@ expect_page() {
 	grep -qF "$2" "$TMPDIR/page.txt" || fail "the page does not contain $2"
 }
 
+send() {
+	local path=$1 body=$2
+	shift 2
+	curl -sS -X POST -H 'Accept: application/json' -H 'Content-Type: application/json' -d "$body" -w '\n%{http_code}\n' "$@" "$app$path" | tee "$TMPDIR/answer.txt"
+}
+
+expect_answer() {
+	[[ $(tail -n 1 "$TMPDIR/answer.txt") == "$1" ]] || fail "expected $1"
+	grep -qF "$2" "$TMPDIR/answer.txt" || fail "the answer does not contain $2"
+}
+
+field() {
+	sed -n "s/.*\"$1\":\"\([^\"]*\)\".*/\1/p" "$TMPDIR/answer.txt"
+}
+
+expect_access() {
+	curl -sS -o /dev/null -w '%{http_code}\n' -H 'Accept: application/json' -H "Authorization: Bearer $1" "$app/accounts" | grep "$2" || fail "$3"
+}
+
+start_tokens() {
+	local port=$1
+	shift
+	env "$@" APP_URL="$app" ADDRESS="127.0.0.1:$port" "$TMPDIR/server" >"$TMPDIR/tokens.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"'
+}
+
+sign_in_tokens() {
+	local port=$1 app=http://127.0.0.1:$1 server access refresh signed_out secret
+	refuse_to_start "$port" TOKEN_KEY TOKEN_KEY=c2hvcnQ=
+	refuse_to_start "$port" TOKEN_ALGORITHM TOKEN_ALGORITHM=none
+	refuse_to_start "$port" TOKEN_GRACE TOKEN_GRACE=0s
+	refuse_to_start "$port" TOKEN_GRACE TOKEN_GRACE=2m
+	refuse_to_start "$port" TOKEN_LIFETIME TOKEN_LIFETIME=soon
+	refuse_to_start "$port" TOKEN_SESSION_CHECK TOKEN_SESSION_CHECK=never
+
+	step "an app signs in, refreshes and signs out"
+	start_tokens "$port" TOKEN_GRACE=1s
+	send /sign-in '{"email":"ada@example.com","password":"wrong"}'
+	expect_answer 401 'Wrong email or password.'
+	send /sign-in '{"email":'
+	expect_answer 400 'JSON'
+	send /sign-in '{"email":"ada@example.com","password":"staple battery horse"}' -c "$TMPDIR/tokencookies"
+	expect_answer 200 '"tokenType":"Bearer"'
+	if grep -q session "$TMPDIR/tokencookies"; then fail "tokens came with a cookie"; fi
+	access=$(field accessToken) refresh=$(field refreshToken)
+	expect_access "$access" 200 "the access token is not accepted"
+	expect_access "${access}x" 401 "a changed access token is accepted"
+	send /refresh "{\"refreshToken\":\"$refresh\"}"
+	expect_answer 200 '"accessToken"'
+	expect_access "$access" 401 "an old access token still works after a refresh"
+	access=$(field accessToken) signed_out=$(field refreshToken)
+	send /refresh "{\"refreshToken\":\"$refresh\"}"
+	expect_answer 200 "$signed_out"
+	sleep 1.2
+	send /refresh "{\"refreshToken\":\"$refresh\"}"
+	expect_answer 401 'Sign in again.'
+	expect_access "$access" 401 "a reused refresh token did not end the family"
+	wait_for_text "$TMPDIR/tokens.txt" 'used twice'
+	send /refresh "{\"refreshToken\":\"$signed_out\"}"
+	expect_answer 401 'Sign in again.'
+	send /sign-in '{"email":"ada@example.com","password":"staple battery horse"}'
+	access=$(field accessToken)
+	send /sign-out '{}' -H "Authorization: Bearer $access"
+	expect_answer 204 ''
+	expect_access "$access" 401 "the access token still works after signing out"
+	send /sign-in '{"email":"ada@example.com","password":"staple battery horse"}'
+	access=$(field accessToken) refresh=$(field refreshToken)
+	expect "$port" /.well-known/jwks.json application/json 404 ''
+	if grep -qF "$refresh" "$TMPDIR/tokens.txt"; then fail "a refresh token was logged"; fi
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+
+	step "a new key with another algorithm"
+	secret=$(sed -n 's/^TOKEN_KEY=//p' .env)
+	start_tokens "$port" TOKEN_ALGORITHM=eddsa TOKEN_KEY="$(openssl genpkey -algorithm ed25519)" TOKEN_KEY_ID=new TOKEN_PREVIOUS_KEY="$secret" TOKEN_SESSION_CHECK=refresh
+	expect_access "$access" 200 "a token of the previous key is not accepted"
+	send /refresh "{\"refreshToken\":\"$refresh\"}"
+	expect_answer 200 '"accessToken"'
+	expect_access "$(field accessToken)" 200 "a token of the new key is not accepted"
+	expect_access "$access" 200 "the session is read although it is only checked on refresh"
+	expect "$port" /.well-known/jwks.json application/json 200 '"kid":"new"'
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+}
+
 sign_in_pages() {
 	local port=$1 server before app=http://127.0.0.1:$1 token session
 	create_with_mongo signin html,json
@@ -702,6 +788,7 @@ sign_in_pages() {
 	expect_page 303 "$app/"
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
+	sign_in_tokens "$port"
 	drop_database
 
 	step "sign-in in a project that got its pages later"
