@@ -673,7 +673,7 @@ sign_in_tokens() {
 	refuse_to_start "$port" TOKEN_SESSION_CHECK TOKEN_SESSION_CHECK=never
 
 	step "an app signs in, refreshes and signs out"
-	start_tokens "$port" TOKEN_GRACE=1s
+	start_tokens "$port" TOKEN_GRACE=10s
 	send /sign-in '{"email":"ada@example.com","password":"wrong"}'
 	expect_answer 401 'Wrong email or password.'
 	send /sign-in '{"email":'
@@ -690,7 +690,7 @@ sign_in_tokens() {
 	access=$(field accessToken) signed_out=$(field refreshToken)
 	send /refresh "{\"refreshToken\":\"$refresh\"}"
 	expect_answer 200 "$signed_out"
-	sleep 1.2
+	sleep 10.5
 	send /refresh "{\"refreshToken\":\"$refresh\"}"
 	expect_answer 401 'Sign in again.'
 	expect_access "$access" 401 "a reused refresh token did not end the family"
