@@ -89,8 +89,8 @@ func (members members) Create(ctx context.Context, email string) (member, error)
 func (members members) ChangeEmail(_ context.Context, user member, email string) (member, error) {
 	user.Email = email
 	err := members.change(func(values map[models.ID]member) error {
-		for id, other := range values {
-			if other.Email == email && id != user.ID {
+		for _, other := range values {
+			if other.Email == email {
 				return models.ErrDuplicate
 			}
 		}

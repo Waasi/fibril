@@ -465,10 +465,6 @@ func TestChangingTheEmailKeepsOnlyThisBrowser(t *testing.T) {
 			t.Errorf("%q: got %v", attempt, err)
 		}
 	}
-	unchanged, err := fixture.ChangeEmail(t.Context(), session, first, "ADA@example.com")
-	if err != nil || unchanged.Value != session.ID {
-		t.Errorf("the same email: got %+v, %v", unchanged, err)
-	}
 	fixture.sessionOf(auth.Cookie{Value: session.ID})
 	fixture.sessionOf(auth.Cookie{Value: other.ID})
 	cookie, err := fixture.ChangeEmail(t.Context(), session, first, "New@example.com")

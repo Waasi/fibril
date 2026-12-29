@@ -145,33 +145,40 @@ func (provider Provider[User]) ChangeEmail(ctx context.Context, session auth.Ses
 		return auth.Cookie{}, err
 	}
 	previous := provider.stores.Accounts.EmailOf(user)
-	if email == NormalizeEmail(previous) {
-		return provider.cookieFor(session), nil
-	}
-	if err := provider.moveAccount(ctx, user, email, stored, password); err != nil {
+	moved, err := provider.moveAccount(ctx, user, email, stored, password)
+	if err != nil {
 		return auth.Cookie{}, asWrongPassword(err)
 	}
 	cookie, err := provider.start(ctx, session.UserID, stored, password)
 	if errors.Is(err, auth.ErrWrongCredentials) {
 		err = errors.Join(auth.ErrWrongPassword, insist(ctx, func(ctx context.Context) error {
-			_, err := provider.stores.Accounts.ChangeEmail(ctx, user, previous)
+			_, err := provider.setEmail(ctx, moved, previous)
 			return err
 		}))
 	}
 	return cookie, err
 }
 
-func (provider Provider[User]) moveAccount(ctx context.Context, user User, email, hash, password string) error {
+func (provider Provider[User]) moveAccount(ctx context.Context, user User, email, hash, password string) (User, error) {
 	id := provider.stores.Accounts.IDOf(user)
 	if err := provider.confirm(ctx, id, hash, password); err != nil {
-		return err
+		return user, err
 	}
-	if _, err := provider.stores.Accounts.ChangeEmail(ctx, user, email); errors.Is(err, models.ErrDuplicate) {
-		return auth.ErrEmailTaken
-	} else if err != nil {
-		return err
+	moved, err := provider.setEmail(ctx, user, email)
+	if errors.Is(err, models.ErrDuplicate) {
+		return user, auth.ErrEmailTaken
 	}
-	return provider.endSessions(ctx, id)
+	if err != nil {
+		return user, err
+	}
+	return moved, provider.endSessions(ctx, id)
+}
+
+func (provider Provider[User]) setEmail(ctx context.Context, user User, email string) (User, error) {
+	if NormalizeEmail(provider.stores.Accounts.EmailOf(user)) == NormalizeEmail(email) {
+		return user, nil
+	}
+	return provider.stores.Accounts.ChangeEmail(ctx, user, email)
 }
 
 func (provider Provider[User]) findPassword(ctx context.Context, email string) (models.ID, string, error) {

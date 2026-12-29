@@ -2,6 +2,7 @@ package password_test
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -54,12 +55,19 @@ func TestAnOldPasswordNeverComesBackAfterAReset(t *testing.T) {
 			_, err := fixture.interruptedBeforeCreatingASession(reset).ChangeEmail(t.Context(), session, first, "new@example.com")
 			return err
 		},
+		"having sent the same email": func(fixture fixture, session auth.Session, reset func()) error {
+			_, err := fixture.interruptedBeforeCreatingASession(reset).ChangeEmail(t.Context(), session, first, email)
+			if err != nil && err.Error() != auth.ErrWrongPassword.Error() {
+				t.Errorf("undoing nothing failed: %v", err)
+			}
+			return err
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture := newFixture(t)
 			session := fixture.signUp()
 			reset := fixture.resetTo(third)
-			if name == "having changed the password" || name == "having changed the email" {
+			if strings.HasPrefix(name, "having") {
 				reset = func() {
 					hash, err := newHasher(t, cheap).Hash(t.Context(), third)
 					if err != nil {
@@ -145,6 +153,31 @@ func TestSessionsEndEvenIfTheStoreFailsForAMoment(t *testing.T) {
 		} else {
 			fixture.expectPassword(first, second)
 		}
+	}
+}
+
+func TestAnEmailChangeCanBeFinishedAfterTheStoreFailed(t *testing.T) {
+	fixture := newFixture(t)
+	session, attempts := fixture.signUp(), 0
+	fixture.sessionOfSignIn()
+	fixture.stores.Sessions = sessions{Sessions: fixture.stores.Sessions, attempts: &attempts, invalidateUser: func(attempt int) error {
+		if attempt <= 3 {
+			return errOffline
+		}
+		return nil
+	}}
+	fixture = fixture.rebuilt()
+	if _, err := fixture.ChangeEmail(t.Context(), session, first, "new@example.com"); !errors.Is(err, errOffline) {
+		t.Fatalf("got %v", err)
+	}
+	fixture.expectActive(session.UserID, 2)
+	cookie, err := fixture.ChangeEmail(t.Context(), session, first, "New@example.com")
+	if err != nil || cookie.Value == session.ID {
+		t.Errorf("a second try: got %+v, %v", cookie, err)
+	}
+	fixture.expectActive(session.UserID, 1)
+	if renewed := fixture.sessionOf(cookie); renewed.UserID != session.UserID {
+		t.Errorf("got %+v", renewed)
 	}
 }
 
