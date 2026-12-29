@@ -27,6 +27,14 @@ func NewSessions(database Database, settings auth.Settings) (Sessions, error) {
 	return Sessions{database.Collection(sessionsCollection), complete}, nil
 }
 
+func NewPasswords(database Database) Passwords {
+	return Passwords{database.Collection(passwordsCollection)}
+}
+
+func NewResetTokens(database Database) ResetTokens {
+	return ResetTokens{database.Collection(resetsCollection)}
+}
+
 func NewDatabase(address, name string) (Database, error) {
 	client, err := driver.Connect(options.Client().
 		ApplyURI(address).

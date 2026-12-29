@@ -39,3 +39,11 @@ func TestTheInMemoryStoreCanBeSharedBetweenRequests(t *testing.T) {
 		t.Errorf("%d documents, %v", count, err)
 	}
 }
+
+func TestPasswordsInMemoryBehaveLikeAnyPasswords(t *testing.T) {
+	storetest.RunPasswords(t, func(*testing.T) auth.Passwords { return datatest.NewPasswords() })
+}
+
+func TestResetTokensInMemoryBehaveLikeAnyResetTokens(t *testing.T) {
+	storetest.RunResetTokens(t, func(*testing.T) auth.ResetTokens { return datatest.NewResetTokens() })
+}

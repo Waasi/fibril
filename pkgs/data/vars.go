@@ -10,6 +10,7 @@ var (
 	Validator = newValidator()
 
 	ErrNotFound        = models.ErrNotFound
+	ErrDuplicate       = models.ErrDuplicate
 	ErrInvalidID error = invalidID{}
 
 	idType      = reflect.TypeFor[ID]()

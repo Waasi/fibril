@@ -9,5 +9,9 @@ const (
 	ExpiresField     = "expiresAt"
 	InvalidatedField = "invalidatedAt"
 
-	undoTimeout = 5 * time.Second
+	HashField   = "hash"
+	DigestField = "digest"
+
+	tokenSeparator = "."
+	undoTimeout    = 5 * time.Second
 )

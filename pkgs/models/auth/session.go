@@ -2,12 +2,31 @@ package auth
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"time"
 )
 
 func (session Session) IsActive(now time.Time) bool {
 	return session.InvalidatedAt.IsZero() && now.Before(session.ExpiresAt)
+}
+
+func (problem FieldError) Error() string {
+	return problem.Message
+}
+
+func FieldErrors(err error) []FieldError {
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		var problems []FieldError
+		for _, part := range joined.Unwrap() {
+			problems = append(problems, FieldErrors(part)...)
+		}
+		return problems
+	}
+	if problem, ok := errors.AsType[FieldError](err); ok {
+		return []FieldError{problem}
+	}
+	return nil
 }
 
 func (settings Settings) Complete() (Settings, error) {

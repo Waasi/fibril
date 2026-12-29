@@ -9,6 +9,8 @@ const (
 	environmentFilename = ".env"
 	historyCollection   = "schema_migrations"
 	sessionsCollection  = "sessions"
+	passwordsCollection = "passwords"
+	resetsCollection    = "password_resets"
 	pingTimeout         = 2 * time.Second
 
 	indexOptionsConflict = 85

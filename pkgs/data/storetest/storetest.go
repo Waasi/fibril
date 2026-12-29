@@ -272,8 +272,8 @@ func checkChosenIDs(t *testing.T, store data.Store[Invoice]) {
 	if found, err := store.FindByID(t.Context(), uppercase); err != nil || found.ID != company {
 		t.Errorf("uppercase id: %+v, %v", found.Record, err)
 	}
-	if _, err := store.Create(t.Context(), Invoice{Title: "two", Record: data.Record{ID: uppercase}}); err == nil {
-		t.Error("two documents have the same id")
+	if _, err := store.Create(t.Context(), Invoice{Title: "two", Record: data.Record{ID: uppercase}}); !errors.Is(err, data.ErrDuplicate) {
+		t.Errorf("a second document with the same id: got %v", err)
 	}
 	if err := store.DeleteByID(t.Context(), uppercase); err != nil {
 		t.Errorf("delete by uppercase id: %v", err)

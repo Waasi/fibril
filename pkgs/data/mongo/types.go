@@ -20,6 +20,14 @@ type Sessions struct {
 	settings   auth.Settings
 }
 
+type Passwords struct {
+	collection *driver.Collection
+}
+
+type ResetTokens struct {
+	collection *driver.Collection
+}
+
 type Database struct {
 	*driver.Database
 }

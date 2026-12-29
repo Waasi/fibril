@@ -6,8 +6,36 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/models/auth"
 )
+
+func NewPassword(userID data.ID, hash string) (Password, error) {
+	if err := CheckUser(userID); err != nil {
+		return Password{}, err
+	}
+	if hash == "" {
+		return Password{}, ErrNoHash
+	}
+	return Password{userID, hash}, nil
+}
+
+func NewResetToken(reset auth.ResetToken) (string, ResetToken, error) {
+	if err := CheckUser(reset.UserID); err != nil {
+		return "", ResetToken{}, err
+	}
+	if reset.Email == "" || !reset.ExpiresAt.After(time.Now()) {
+		return "", ResetToken{}, fmt.Errorf("%w: it needs an email and an expiry in the future", auth.ErrInvalidToken)
+	}
+	selector, secret := rand.Text(), rand.Text()
+	return selector + tokenSeparator + secret, ResetToken{
+		Selector:  selector,
+		Digest:    Digest(secret),
+		UserID:    reset.UserID,
+		Email:     reset.Email,
+		ExpiresAt: Timestamp(reset.ExpiresAt),
+	}, nil
+}
 
 func NewSession(session auth.Session, retention time.Duration) (string, Session, error) {
 	now := time.Now()

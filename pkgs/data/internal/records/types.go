@@ -7,6 +7,19 @@ import (
 	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
+type Password struct {
+	UserID data.ID `bson:"_id"`
+	Hash   string  `bson:"hash"`
+}
+
+type ResetToken struct {
+	Selector  string    `bson:"_id"`
+	Digest    string    `bson:"digest"`
+	UserID    data.ID   `bson:"userId"`
+	Email     string    `bson:"email"`
+	ExpiresAt time.Time `bson:"expiresAt"`
+}
+
 type Session struct {
 	Digest        string    `bson:"_id"`
 	FamilyID      string    `bson:"familyId"`

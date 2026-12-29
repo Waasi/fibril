@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -24,7 +25,7 @@ func (store Store[T, PT]) Create(ctx context.Context, document T) (T, error) {
 	}
 	base.StampCreated(time.Now())
 	if _, err := store.collection.InsertOne(ctx, document); err != nil {
-		return none, err
+		return none, duplicate(err)
 	}
 	return document, nil
 }
@@ -131,5 +132,12 @@ func decode[T any](result *driver.SingleResult) (T, error) {
 	if errors.Is(err, driver.ErrNoDocuments) {
 		return document, data.ErrNotFound
 	}
-	return document, err
+	return document, duplicate(err)
+}
+
+func duplicate(err error) error {
+	if driver.IsDuplicateKeyError(err) {
+		return fmt.Errorf("%w: %w", data.ErrDuplicate, err)
+	}
+	return err
 }

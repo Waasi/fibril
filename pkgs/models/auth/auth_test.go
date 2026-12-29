@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,5 +73,22 @@ func TestActiveSessionsShowNoInvalidation(t *testing.T) {
 	content, err := json.Marshal(auth.Session{FamilyID: "family"})
 	if err != nil || strings.Contains(string(content), "invalidatedAt") || !strings.Contains(string(content), `"familyId":"family"`) {
 		t.Errorf("got %s, %v", content, err)
+	}
+}
+
+func TestEveryFieldErrorIsFound(t *testing.T) {
+	short := auth.FieldError{Field: "password", Message: "Too short."}
+	for name, test := range map[string]struct {
+		err  error
+		want []auth.FieldError
+	}{
+		"nothing": {nil, nil},
+		"other":   {errors.New("offline"), nil},
+		"one":     {fmt.Errorf("sign up: %w", auth.ErrEmailTaken), []auth.FieldError{auth.ErrEmailTaken}},
+		"several": {errors.Join(auth.ErrInvalidEmail, errors.New("offline"), errors.Join(short)), []auth.FieldError{auth.ErrInvalidEmail, short}},
+	} {
+		if got := auth.FieldErrors(test.err); !slices.Equal(got, test.want) {
+			t.Errorf("%s: got %v", name, got)
+		}
 	}
 }

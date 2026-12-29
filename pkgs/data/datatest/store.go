@@ -44,7 +44,7 @@ func (store Store[T, PT]) Create(ctx context.Context, document T) (T, error) {
 	store.contents.mutex.Lock()
 	defer store.contents.mutex.Unlock()
 	if _, exists := store.contents.documents[keyOf(base.ID)]; exists {
-		return none, fmt.Errorf("%w: %s", errDuplicate, base.ID)
+		return none, fmt.Errorf("%w: %s", data.ErrDuplicate, base.ID)
 	}
 	store.contents.documents[keyOf(base.ID)] = content
 	return document, nil

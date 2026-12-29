@@ -27,6 +27,24 @@ type signedIn struct {
 	records map[string]records.Session
 }
 
+type Passwords struct {
+	saved *savedPasswords
+}
+
+type savedPasswords struct {
+	mutex   sync.Mutex
+	records map[data.ID]records.Password
+}
+
+type ResetTokens struct {
+	requested *requestedResets
+}
+
+type requestedResets struct {
+	mutex   sync.Mutex
+	records map[string]records.ResetToken
+}
+
 type match func(document bson.Raw) bool
 
 type sortKey struct {

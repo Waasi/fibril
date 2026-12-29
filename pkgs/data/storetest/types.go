@@ -10,6 +10,10 @@ import (
 
 type Open func(t *testing.T) data.Store[Invoice]
 
+type OpenPasswords func(t *testing.T) auth.Passwords
+
+type OpenResetTokens func(t *testing.T) auth.ResetTokens
+
 type OpenSessions func(t *testing.T) auth.Sessions
 
 type Line struct {
