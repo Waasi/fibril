@@ -7,6 +7,8 @@ const (
 	GoVersion       = "1.27.5"
 	MongoVersion    = "v2.11.0"
 
+	PublicAccess = "conventions.Public"
+
 	maximumDatabaseName = 50
 	maximumColumns      = 5
 	selectKind          = "Select"

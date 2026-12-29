@@ -176,6 +176,8 @@ In tests, `clerktest.New()` replaces Clerk, so they need no account or network.
 
 Set another route for a single action with `--route "GET /users/search"`. `routes.go` belongs to you once it's created, so adding an action to an existing resource prints the route line instead of editing the file.
 
+Every generated route says who may use it. `conventions.Public` means everyone. In `routes.go`, it's on the `app.Use` line that covers the resource, or on the route itself if no such line does. With [sign-in](#sign-in), use `router.middlewares.Authentication.RequireUser` for signed-in people.
+
 ## Project layout
 
 ```

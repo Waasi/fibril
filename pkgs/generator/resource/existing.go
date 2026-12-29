@@ -250,7 +250,8 @@ func (registered registration) behind(middlewares []ast.Expr) registration {
 			registered.IsNegotiated = registered.IsNegotiated || isNegotiate
 			registered.IsPlain = registered.IsPlain && isNegotiate
 		default:
-			registered.IsPlain = registered.IsPlain && isSelector(middleware, "Logging", "LogRequest")
+			isKnown := isSelector(middleware, "Logging", "LogRequest") || isSelector(middleware, "conventions", "Public")
+			registered.IsPlain = registered.IsPlain && isKnown
 		}
 	}
 	return registered

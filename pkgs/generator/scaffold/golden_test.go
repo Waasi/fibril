@@ -248,7 +248,7 @@ func TestGeneratedFilesUseEveryImport(t *testing.T) {
 		{"owner:ref!"}, {"owners:[]ref"}, {"address:{street:string!}?"}, {"rows:[]{at:time!,price:decimal!}!"}, {"title:string!", "owner:ref!", "price:decimal!", "at:time!"},
 	}
 	for _, formats := range [][]models.Format{nil, {models.HTML}, {models.JSON}, {models.XML}, {models.HTML, models.JSON}, {models.HTML, models.XML}, {models.JSON, models.XML}, {models.HTML, models.JSON, models.XML}} {
-		resource := Resource{Module: "demo", Resource: order, Formats: formats, Actions: actions}
+		resource := Resource{Module: "demo", Resource: order, Formats: formats, Access: PublicAccess, Actions: actions}
 		checkImports(t, resource.SharedFiles)
 		checkImports(t, resource.ActionFiles)
 		if formats == nil {

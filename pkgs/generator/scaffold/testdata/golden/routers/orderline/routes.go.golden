@@ -6,7 +6,7 @@ import (
 )
 
 func (router OrderLineRouter) Register(app fiber.Router) {
-	app.Use("/order_lines", conventions.Negotiate(fiber.MIMETextHTML, fiber.MIMEApplicationJSON))
+	app.Use("/order_lines", conventions.Negotiate(fiber.MIMETextHTML, fiber.MIMEApplicationJSON), conventions.Public)
 	app.Get("/order_lines", router.handlers.OrderLine.ListOrderLines)
 	app.Get("/order_lines/new", router.handlers.OrderLine.NewOrderLine)
 	app.Post("/order_lines", router.handlers.OrderLine.CreateOrderLine)

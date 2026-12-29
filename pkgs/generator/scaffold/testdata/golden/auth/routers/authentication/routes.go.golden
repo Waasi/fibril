@@ -7,7 +7,7 @@ import (
 
 func (router AuthenticationRouter) Register(app fiber.Router) {
 	limits := router.middlewares.RateLimit
-	app.Use([]string{"/sign-up", "/sign-in", "/sign-out", "/forgot-password", "/reset-password"}, conventions.Negotiate(fiber.MIMETextHTML), router.middlewares.Logging.LogRequest, conventions.CheckBody())
+	app.Use([]string{"/sign-up", "/sign-in", "/sign-out", "/forgot-password", "/reset-password"}, conventions.Negotiate(fiber.MIMETextHTML), router.middlewares.Logging.LogRequest, conventions.CheckBody(), conventions.Public)
 	app.Get("/sign-up", router.handlers.Authentication.ShowSignUp)
 	app.Post("/sign-up", limits.SignUpByAddress, router.handlers.Authentication.SignUp)
 	app.Get("/sign-in", router.handlers.Authentication.ShowSignIn)

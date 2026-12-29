@@ -19,7 +19,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Generate a handler
 
 - **How to reach it**: `fibril g handler <resource> <action>...`, with `--formats`, `--route`, `--skip-views`, `--skip-routes` and `--skip-tests`
-- **What it does**: creates the handler, views, router and tests of a new resource. For an existing resource, adds the actions and prints the route lines to add. An existing action without a test gets one: full if its handler is as generated, skipped if you edited it.
+- **What it does**: creates the handler, views, router and tests of a new resource. For an existing resource, adds the actions and prints the route lines to add. Every route declares its access: `conventions.Public` is on the `app.Use` line of the resource, and on the route itself when no declared `app.Use` covers its path. An existing action without a test gets one: full if its handler is as generated, skipped if you edited it.
 
 ## Generate a resource
 
@@ -108,8 +108,8 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Authentication core
 
-- **How to reach it**: `Authenticate`, `RequireUser`, `CurrentUser` and `CurrentSession` in `pkgs/conventions`, the types in `pkgs/models/auth`, and `mongo.NewSessions`. `pkgs/password` is the first sign-in provider, and `fibril g auth` connects it: see "Sign-in pages".
-- **What it does**: finds out who sends each request and keeps signed-out visitors away. Pages go to sign-in with the requested address in `return_to`, which the sign-in page must check before using. APIs get a 401. An `Authenticator` returns `models.ErrNotFound` for nobody, and any other error becomes a logged 500. MongoDB stores only a digest of each session ID and removes ended sessions. `Extend` prolongs a session. API sessions also get a refresh token, stored as a digest. A replaced session also keeps its replacement's token, encrypted with the used one, for as long as ended sessions are kept, so whoever has both the database and a used token can read the current one. `Rotate` takes that token once and replaces the session with a new one of the same family. A repeat within `Settings.GraceWindow`, 10 seconds by default, returns the same replacement. A later repeat ends the family and returns `ErrReusedToken`. `InvalidateUser` followed by `Create` signs a user out everywhere else.
+- **How to reach it**: `Authenticate`, `RequireUser`, `Public`, `CurrentUser` and `CurrentSession` in `pkgs/conventions`, the types in `pkgs/models/auth`, and `mongo.NewSessions`. `pkgs/password` is the first sign-in provider, and `fibril g auth` connects it: see "Sign-in pages".
+- **What it does**: finds out who sends each request and keeps signed-out visitors away. `Public` marks a route as open to everyone and changes nothing else. Pages go to sign-in with the requested address in `return_to`, which the sign-in page must check before using. APIs get a 401. An `Authenticator` returns `models.ErrNotFound` for nobody, and any other error becomes a logged 500. MongoDB stores only a digest of each session ID and removes ended sessions. `Extend` prolongs a session. API sessions also get a refresh token, stored as a digest. A replaced session also keeps its replacement's token, encrypted with the used one, for as long as ended sessions are kept, so whoever has both the database and a used token can read the current one. `Rotate` takes that token once and replaces the session with a new one of the same family. A repeat within `Settings.GraceWindow`, 10 seconds by default, returns the same replacement. A later repeat ends the family and returns `ErrReusedToken`. `InvalidateUser` followed by `Create` signs a user out everywhere else.
 
 ## Password sign-in
 

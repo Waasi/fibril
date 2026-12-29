@@ -136,6 +136,7 @@ func (resource Resource) values() resourceValues {
 		Package:      resource.Resource.Package(),
 		Type:         resource.Resource.Type(),
 		Path:         "/" + resource.Resource.Collection(),
+		Access:       resource.Access,
 		Actions:      resource.Actions,
 	}
 }
@@ -168,12 +169,19 @@ func (action Action) ExpectedStatus(success int) int {
 }
 
 func (action Action) RouteLine() string {
-	return action.Route.Line(action.Resource, action.Action)
+	if action.Access == "" {
+		return action.Route.Line(action.Resource, action.Action)
+	}
+	return action.Route.Line(action.Resource, action.Action, action.Access)
 }
 
 func (action Action) Title() string {
 	words := strings.ReplaceAll(action.Name(), "_", " ")
 	return strings.ToUpper(words[:1]) + words[1:]
+}
+
+func (values resourceValues) UsesConventions() bool {
+	return len(values.Formats) > 0 || slices.ContainsFunc(values.Actions, func(action Action) bool { return action.Access == PublicAccess })
 }
 
 func (values formatValues) HTML() bool {

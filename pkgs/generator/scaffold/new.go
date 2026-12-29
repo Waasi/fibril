@@ -11,7 +11,7 @@ func NewCrud(module string, model schema.Model, formats []models.Format, referen
 	if err != nil {
 		return Crud{}, err
 	}
-	crud := Crud{Module: module, Model: model, Resource: resource, Formats: formats, References: references}
+	crud := Crud{Access: PublicAccess, Module: module, Model: model, Resource: resource, Formats: formats, References: references}
 	for name, action := range map[string]*models.Action{
 		"list_" + resource.Collection(): &crud.List,
 		"get_" + resource.Name():        &crud.Show,

@@ -6,5 +6,5 @@ import (
 )
 
 func (router HealthRouter) Register(app fiber.Router) {
-	app.Get("/health", conventions.Negotiate([%.MediaTypes%]), router.middlewares.Logging.LogRequest, router.handlers.Health.GetHealth)
+	app.Get("/health", conventions.Negotiate([%.MediaTypes%]), router.middlewares.Logging.LogRequest, conventions.Public, router.handlers.Health.GetHealth)
 }

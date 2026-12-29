@@ -39,7 +39,11 @@ func (request Request) Plan() (Plan, error) {
 	}
 	plan := Plan{Files: append(shared, actionFiles...), RoutesFile: request.path("routers", "routes.go")}
 	if existing != nil || request.SkipRoutes {
-		for _, action := range request.scaffold(added).Actions {
+		described, err := request.scaffoldRoutes(added)
+		if err != nil {
+			return Plan{}, err
+		}
+		for _, action := range described.Actions {
 			plan.RouteLines = append(plan.RouteLines, action.RouteLine())
 		}
 	}
@@ -65,7 +69,7 @@ func (request Request) unlistedFormats(hasAdded bool) ([]string, error) {
 }
 
 func (request Request) scaffold(actions []models.Action) scaffold.Resource {
-	resource := scaffold.Resource{Module: request.Module, Resource: request.Resource, Formats: request.Formats}
+	resource := scaffold.Resource{Module: request.Module, Resource: request.Resource, Formats: request.Formats, Access: scaffold.PublicAccess}
 	for _, action := range actions {
 		route := action.Route()
 		if request.Route != nil {
@@ -91,7 +95,11 @@ func (request Request) sharedFiles(added []models.Action, exists bool) ([]models
 	if exists && len(added) == 0 {
 		return nil, nil
 	}
-	rendered, err := request.scaffold(added).SharedFiles()
+	described, err := request.scaffoldRoutes(added)
+	if err != nil {
+		return nil, err
+	}
+	rendered, err := described.SharedFiles()
 	if err != nil {
 		return nil, err
 	}

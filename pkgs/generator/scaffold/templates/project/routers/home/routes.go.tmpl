@@ -6,5 +6,5 @@ import (
 )
 
 func (router HomeRouter) Register(app fiber.Router) {
-	app.Get("/", conventions.Negotiate([%.MediaTypes%]), router.middlewares.Logging.LogRequest, router.handlers.Home.GetHome)
+	app.Get("/", conventions.Negotiate([%.MediaTypes%]), router.middlewares.Logging.LogRequest, conventions.Public, router.handlers.Home.GetHome)
 }

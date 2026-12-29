@@ -69,7 +69,7 @@ func TestNewResource(t *testing.T) {
 	if !slices.Equal(report.Created, want) || len(plan.RouteLines) != 0 {
 		t.Errorf("created %v, routes %v", report.Created, plan.RouteLines)
 	}
-	requireText(t, root, "routers/user/routes.go",
+	requireText(t, root, "routers/user/routes.go", `app.Use("/users", conventions.Negotiate(fiber.MIMETextHTML, fiber.MIMEApplicationXML, fiber.MIMETextXML), conventions.Public)`,
 		`app.Get("/users", router.handlers.User.ListUsers)`, `app.Get("/users/:id", router.handlers.User.GetUser)`)
 }
 
@@ -132,8 +132,48 @@ func TestSkippingViewsAndRoutes(t *testing.T) {
 	if !slices.Equal(report.Created, []string{"handlers/user/new.go", "handlers/user/types.go", "handlers/user/get_user.go", "handlers/user/get_user_test.go"}) {
 		t.Errorf("created %v", report.Created)
 	}
-	if len(plan.RouteLines) != 1 {
+	if !slices.Equal(plan.RouteLines, []string{`app.Get("/users/:id", conventions.Public, router.handlers.User.GetUser)`}) {
 		t.Errorf("routes %v", plan.RouteLines)
+	}
+}
+
+func TestRoutesOutsideTheirGroupDeclareTheirAccess(t *testing.T) {
+	root := t.TempDir()
+	apply(t, newRequest(t, root, nil, "get_user"))
+	requireText(t, root, "routers/user/routes.go", `app.Get("/users/:id", conventions.Public, router.handlers.User.GetUser)`)
+
+	for path, want := range map[string]string{
+		"/login":        `app.Post("/login", conventions.Public, router.handlers.User.Login)`,
+		"/usersearch":   `app.Post("/usersearch", conventions.Public, router.handlers.User.Login)`,
+		"/users/search": `app.Post("/users/search", router.handlers.User.Login)`,
+	} {
+		root := t.TempDir()
+		request := newRequest(t, root, []models.Format{models.JSON}, "login")
+		request.Route = &models.Route{Method: "POST", Path: path}
+		apply(t, request)
+		requireText(t, root, "routers/user/routes.go", want)
+	}
+}
+
+func TestNewRoutesFollowTheGroupsOfTheRouter(t *testing.T) {
+	const inline = `app.Post("/users/:id/archive", conventions.Public, router.handlers.User.Archive)`
+	const covered = `app.Post("/users/:id/archive", router.handlers.User.Archive)`
+	for routes, want := range map[string]string{
+		`app.Use("/users", conventions.Public)`:                            covered,
+		`app.Use("/users", conventions.Negotiate("text/html"))`:            inline,
+		`app.Use("/users", router.middlewares.Authentication.RequireUser)`: covered,
+		`app.Use([]string{"/people", "/users"}, conventions.Public)`:       covered,
+		`app.Use(conventions.Public)`:                                      covered,
+		`app.Use("/people", conventions.Public)`:                           inline,
+		`app.Use("/users/:id/archive/all", conventions.Public)`:            inline,
+		`app.Group("/x").Use("/users", conventions.Public)`:                inline,
+	} {
+		root := t.TempDir()
+		apply(t, newRequest(t, root, []models.Format{models.JSON}, "get_user"))
+		writeHandlers(t, root, map[string]string{"routers/user/routes.go": "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\t" + routes + "\n}\n"})
+		if plan, _ := apply(t, newRequest(t, root, []models.Format{models.JSON}, "archive")); !slices.Equal(plan.RouteLines, []string{want}) {
+			t.Errorf("%s: got %v", routes, plan.RouteLines)
+		}
 	}
 }
 
@@ -181,7 +221,7 @@ func TestTestsOfExistingActionsFollowTheirRouteAndHandler(t *testing.T) {
 	const reads = "deps.Models.Users(); " + plain
 	bodies := map[string]string{
 		"Search": "conventions.Render(conventions.HTML(1), conventions.JSON(1))", "GetUser": reads, "CreateUser": reads, "ExportCSV": plain,
-		"Archive": plain, "Edited": plain, "Unrouted": plain, "Grouped": plain, "Guarded": plain, "Unchecked": reads, "Checked": "conventions.CheckAccept(); " + reads,
+		"Open": plain, "Archive": plain, "Edited": plain, "Unrouted": plain, "Grouped": plain, "Guarded": plain, "Unchecked": reads, "Checked": "conventions.CheckAccept(); " + reads,
 	}
 	fields, values := []string{"Login fiber.Handler"}, []string{"Login: startSession(deps)"}
 	contents := map[string]string{
@@ -194,6 +234,7 @@ func (router UserRouter) Register(app fiber.Router) {
 	app.Get("/users/:id", conventions.Negotiate("text/html"), router.handlers.User.GetUser)
 	app.Post("/users", conventions.Negotiate("text/html"), router.handlers.User.CreateUser)
 	app.Post("/login", router.handlers.User.Login)
+	app.Get("/open", conventions.Public, router.handlers.User.Open)
 	app.Get("/users.csv", router.handlers.User.ExportCSV)
 	app.Get("/edited", router.handlers.User.Edited)
 	app.Get("/unchecked/:id", router.handlers.User.Unchecked)
@@ -232,6 +273,7 @@ func (router UserRouter) Register(app fiber.Router) {
 		"create_user": `app.Send("POST", "/users", conventionstest.JSON).Expect(400)`,
 		"checked":     `app.Send("GET", "/checked/1", conventionstest.JSON).Expect(404)`,
 		"login":       `app.Send("POST", "/login", conventionstest.JSON).Expect(200)`,
+		"open":        `app.Send("GET", "/open", conventionstest.JSON).Expect(200)`,
 		"export_csv":  "func TestExportCSV(t *testing.T) {\n\tapp := ",
 		"edited":      `t.Skip("write a test for Edited with conventionstest")`,
 		"unrouted":    `t.Skip("write a test for Unrouted with conventionstest")`,

@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -32,8 +33,14 @@ func (route Route) HasExample() bool {
 	return true
 }
 
-func (route Route) Line(resource Resource, action Action) string {
-	return fmt.Sprintf("app.%s(%q, router.handlers.%s.%s)", route.verb(), route.Path, resource.Type(), action.Field())
+func (route Route) IsUnder(prefix string) bool {
+	prefix = strings.TrimSuffix(prefix, "/")
+	return route.Path == prefix || strings.HasPrefix(route.Path, prefix+"/")
+}
+
+func (route Route) Line(resource Resource, action Action, middlewares ...string) string {
+	handler := fmt.Sprintf("router.handlers.%s.%s", resource.Type(), action.Field())
+	return fmt.Sprintf("app.%s(%q, %s)", route.verb(), route.Path, strings.Join(append(slices.Clone(middlewares), handler), ", "))
 }
 
 func (route Route) verb() string {

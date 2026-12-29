@@ -51,6 +51,7 @@ type Resource struct {
 	Resource models.Resource
 	Actions  []Action
 	Formats  []models.Format
+	Access   string
 }
 
 type Action struct {
@@ -60,6 +61,7 @@ type Action struct {
 	Status      int
 	Spelling    string
 	Builder     string
+	Access      string
 	NeedsTest   bool
 	IsUnchecked bool
 }
@@ -75,6 +77,7 @@ type Migration struct {
 
 type Crud struct {
 	IsPartial  bool
+	Access     string
 	Module     string
 	Model      schema.Model
 	Resource   models.Resource
@@ -155,6 +158,7 @@ type resourceValues struct {
 	Package string
 	Type    string
 	Path    string
+	Access  string
 	Actions []Action
 }
 
