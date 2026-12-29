@@ -3,7 +3,7 @@ package mongo
 import (
 	"context"
 	"maps"
-	"math"
+	"reflect"
 	"slices"
 	"time"
 
@@ -30,7 +30,7 @@ func (store Store[T, PT]) EnsureIndexes(ctx context.Context, fields ...string) e
 func (store Store[T, PT]) EnsureUniqueIndexes(ctx context.Context, fields ...string) error {
 	var indexes []driver.IndexModel
 	for _, field := range fields {
-		indexes = append(indexes, index(field, options.Index().SetUnique(true).SetPartialFilterExpression(hasValue(field))))
+		indexes = append(indexes, index(field, options.Index().SetUnique(true).SetPartialFilterExpression(hasValue(reflect.TypeFor[T](), field))))
 	}
 	return createIndexes(ctx, store.collection, indexes...)
 }
@@ -93,14 +93,6 @@ func index(field string, settings *options.IndexOptionsBuilder) driver.IndexMode
 
 func hasText(field string) bson.D {
 	return bson.D{{Key: field, Value: bson.D{{Key: "$gt", Value: ""}}}}
-}
-
-func hasValue(field string) bson.D {
-	isDate := bson.D{{Key: field, Value: bson.D{{Key: "$gte", Value: bson.DateTime(math.MinInt64)}}}}
-	isID := bson.D{{Key: field, Value: bson.D{{Key: "$gte", Value: bson.NilObjectID}}}}
-	isNumber := bson.D{{Key: field, Value: bson.D{{Key: "$gte", Value: math.Inf(-1)}}}}
-	isOther := bson.D{{Key: field, Value: bson.D{{Key: "$type", Value: bson.A{bson.TypeBoolean, bson.TypeBinary, bson.TypeEmbeddedDocument}}}}}
-	return bson.D{{Key: "$or", Value: bson.A{hasText(field), isID, isNumber, isDate, isOther}}}
 }
 
 func createIndexes(ctx context.Context, collection *driver.Collection, indexes ...driver.IndexModel) error {
