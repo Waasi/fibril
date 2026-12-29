@@ -265,6 +265,47 @@ drop_database() {
 	rm -r cmd/drop
 }
 
+sign_in_data() {
+	mkdir cmd/signindata
+	cat >cmd/signindata/main.go <<-'EOF'
+		package main
+
+		import (
+			"context"
+			"fmt"
+			"log"
+
+			"github.com/waasi/fibril/pkgs/data/mongo"
+			"go.mongodb.org/mongo-driver/v2/bson"
+		)
+
+		func main() {
+			ctx := context.Background()
+			database, err := mongo.Connect(ctx)
+			if err != nil {
+				log.Fatal(err)
+			}
+			for _, name := range []string{"users", "passwords", "password_resets", "sessions"} {
+				var found []bson.M
+				cursor, err := database.Collection(name).Find(ctx, bson.D{})
+				if err != nil {
+					log.Fatal(err)
+				}
+				if err := cursor.All(ctx, &found); err != nil {
+					log.Fatal(err)
+				}
+				fmt.Println(name, len(found))
+				for _, document := range found {
+					fmt.Println(name, document["email"], document["_id"], document["userId"], document["hash"])
+				}
+			}
+		}
+	EOF
+	go run ./cmd/signindata >"$TMPDIR/signindata.txt"
+	rm -r cmd/signindata
+	cat "$TMPDIR/signindata.txt"
+}
+
 mongo_pages() {
 	local port=$1 server before migration mixed
 	create_with_mongo shop html,json
@@ -816,7 +857,7 @@ clerk_pages() {
 }
 
 sign_in_pages() {
-	local port=$1 server before app=http://127.0.0.1:$1 token session
+	local port=$1 server before app=http://127.0.0.1:$1 token session grace
 	create_with_mongo signin html,json
 
 	step "fibril g auth --provider password"
@@ -882,6 +923,23 @@ sign_in_pages() {
 	expect_page 422 ada@example.com
 	page -d email=ada@example.com --data-urlencode 'password=staple battery horse' "$app/sign-in"
 	expect_page 303 "$app/"
+
+	step "deleting a user deletes what they signed in with"
+	curl -sS -o /dev/null -w '%{http_code}\n' -c "$TMPDIR/grace" -d email=grace@example.com --data-urlencode 'password=correct horse battery' "$app/sign-up" | grep 303 || fail "a second person could not sign up"
+	page -d email=grace@example.com "$app/forgot-password"
+	expect_page 303 "$app/sign-in"
+	wait_for_text "$TMPDIR/server.txt" 'To: grace@example.com'
+	sign_in_data
+	grep -q '^passwords 2$' "$TMPDIR/signindata.txt" || fail "two people do not have two passwords"
+	grep -q '^password_resets 1$' "$TMPDIR/signindata.txt" || fail "the link to reset a password is not in the database"
+	grace=$(awk '$1 == "users" && $2 == "grace@example.com" { print $3 }' "$TMPDIR/signindata.txt" | grep -oE '[0-9a-f]{24}')
+	curl -sS -o /dev/null -w '%{http_code}\n' -X DELETE -H 'Accept: application/json' -b "$TMPDIR/cookies" "$app/users/$grace" | grep 204 || fail "the user was not deleted"
+	sign_in_data
+	grep -q '^passwords 1$' "$TMPDIR/signindata.txt" || fail "the password of a deleted user is still there"
+	grep -q '^password_resets 0$' "$TMPDIR/signindata.txt" || fail "the reset link of a deleted user is still there"
+	if grep "$grace" "$TMPDIR/signindata.txt"; then fail "a deleted user left something behind"; fi
+	page "$app/accounts"
+	expect_page 200 ''
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
 	sign_in_tokens "$port"
@@ -939,6 +997,26 @@ expect_signed_out() {
 	grep -qi '^www-authenticate: Bearer' "$TMPDIR/signedout.txt" || fail "the 401 does not ask for a token"
 }
 
+hash_with() {
+	local port=$1 algorithm=$2 prefix=$3 server long
+	step "passwords are hashed with $algorithm"
+	refuse_to_start "$port" 'PASSWORD_ALGORITHM: ' PASSWORD_ALGORITHM="${algorithm}x"
+	start_tokens "$port" PASSWORD_ALGORITHM="$algorithm"
+	send /sign-in '{"email":"ada@example.com","password":"another password"}'
+	expect_answer 401 'Wrong email or password.'
+	send /sign-in '{"email":"ada@example.com","password":"staple battery horse"}'
+	expect_answer 200 '"tokenType":"Bearer"'
+	sign_in_data
+	grep '^passwords ' "$TMPDIR/signindata.txt" | grep -qF "$prefix" || fail "signing in did not move the password to $algorithm"
+	if [[ $algorithm == bcrypt ]]; then
+		long=$(printf 'a%.0s' {1..73})
+		send /sign-up "{\"email\":\"long@example.com\",\"password\":\"$long\"}"
+		expect_answer 422 'at most 72 characters'
+	fi
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+}
+
 sign_in_api() {
 	local port=$1 server app=http://127.0.0.1:$1 token
 	install_api signinapi password
@@ -962,6 +1040,9 @@ sign_in_api() {
 	expect_answer 204 ''
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
+	hash_with "$port" bcrypt '$2a$12$'
+	hash_with "$port" pbkdf2-sha256 '$pbkdf2-sha256$i=600000'
+	hash_with "$port" argon2id '$argon2id$'
 	sign_in_tokens "$port"
 	drop_database
 	add_pages password
