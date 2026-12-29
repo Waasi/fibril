@@ -722,6 +722,79 @@ sign_in_tokens() {
 	wait "$server" || fail "the server did not shut down cleanly"
 }
 
+clerk_event() {
+	local port=$1 secret=$2 body=$3 id=msg_verify timestamp signature
+	timestamp=$(date +%s)
+	signature=$(printf '%s.%s.%s' "$id" "$timestamp" "$body" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$(printf '%s' "$secret" | base64 -d | od -An -v -tx1 | tr -d ' \n')" -binary | base64)
+	curl -sS -o /dev/null -w '%{http_code}\n' -H 'Content-Type: application/json' -H "svix-id: $id" -H "svix-timestamp: $timestamp" -H "svix-signature: v1,$signature" -d "$body" "http://127.0.0.1:$port/webhooks/clerk"
+}
+
+clerk_pages() {
+	local port=$1 server before app=http://127.0.0.1:$1 secret key
+	create_with_mongo clerkapp html,json
+
+	step "fibril g auth --provider clerk"
+	before=$(snapshot)
+	fibril g auth --provider clerk --dry-run
+	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
+	fibril g auth --provider clerk
+	make lint
+	make verify
+	before=$(snapshot)
+	fibril g auth --provider clerk
+	[[ $(snapshot) == "$before" ]] || fail "installing Clerk twice changed files"
+	if fibril g auth --provider password; then fail "a project got two sign-in providers"; fi
+	[[ $(snapshot) == "$before" ]] || fail "a refused provider changed files"
+	if grep -rn 't.Skip' handlers views; then fail "sign-in got tests to fill in"; fi
+
+	step "a page for signed-in people"
+	fibril g handler accounts index
+	fibril g resource guide title:string!
+	sed -i 's|, router.handlers|, router.middlewares.Authentication.RequireUser&|' routers/accounts/routes.go
+	grep -q RequireUser routers/accounts/routes.go || fail "the route does not ask for a signed-in user"
+	rm handlers/accounts/*_test.go
+
+	step "Clerk's settings are checked when the server starts"
+	fibril db:migrate
+	go build -o "$TMPDIR/server" ./cmd/server
+	secret=$(printf 'the secret of the webhook' | base64)
+	key=pk_test_$(printf 'clerk.example.test$' | base64)
+	refuse_to_start "$port" CLERK_ISSUER CLERK_ISSUER=
+	export CLERK_ISSUER=https://clerk.example.test CLERK_SECRET_KEY=sk_test_verify CLERK_PUBLISHABLE_KEY=$key CLERK_WEBHOOK_SECRET=whsec_$secret CLERK_AUTHORIZED_PARTIES="$app, https://example.com"
+	refuse_to_start "$port" CLERK_SECRET_KEY CLERK_SECRET_KEY=pk_test
+	refuse_to_start "$port" CLERK_PUBLISHABLE_KEY "CLERK_PUBLISHABLE_KEY=pk_test_$(printf 'other.example.test$' | base64)"
+	refuse_to_start "$port" CLERK_WEBHOOK_SECRET CLERK_WEBHOOK_SECRET=nope
+	refuse_to_start "$port" CLERK_AUTHORIZED_PARTIES CLERK_AUTHORIZED_PARTIES=
+	refuse_to_start "$port" CLERK_ACCEPT_MISSING_PARTY CLERK_ACCEPT_MISSING_PARTY=perhaps
+
+	step "Clerk's pages and webhooks"
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"'
+	page "$app/accounts"
+	expect_page 303 "/sign-in?return_to="
+	expect "$port" /accounts application/json 401 ''
+	page "$app/sign-in?return_to=/accounts"
+	expect_page 200 'data-return-to="/accounts"'
+	expect_page 200 "data-clerk-publishable-key=\"$key\""
+	expect_page 200 'src="https://clerk.example.test/npm/@clerk/clerk-js@'
+	page "$app/guides/new"
+	expect_page 200 "data-clerk-publishable-key"
+	clerk_event "$port" "$secret" '{"type":"user.deleted","data":{"id":"user_nobody"}}' | grep 204 || fail "a signed webhook was refused"
+	clerk_event "$port" "$(printf 'another secret' | base64)" '{"type":"user.deleted","data":{"id":"user_nobody"}}' | grep 400 || fail "a webhook with a wrong signature was accepted"
+	curl -sS -o /dev/null -w '%{http_code}\n' -d '{}' "$app/webhooks/clerk" | grep 400 || fail "an unsigned webhook was accepted"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	unset CLERK_ISSUER CLERK_SECRET_KEY CLERK_PUBLISHABLE_KEY CLERK_WEBHOOK_SECRET CLERK_AUTHORIZED_PARTIES
+	if command -v node >/dev/null; then
+		node "$repo/verify/clerk_page.mjs" views/components/clerk.templ
+	elif [[ -n ${CI:-} ]]; then
+		fail "CI needs Node.js to run the script of Clerk's pages"
+	fi
+	drop_database
+	step "Clerk pages passed"
+}
+
 sign_in_pages() {
 	local port=$1 server before app=http://127.0.0.1:$1 token session
 	create_with_mongo signin html,json
@@ -841,6 +914,7 @@ if [[ -n $has_mongo ]]; then
 	scenario mongo-html mongo_html
 	scenario mail-api mail_api $((base_port + 9))
 	scenario sign-in-pages sign_in_pages $((base_port + 10))
+	scenario clerk-pages clerk_pages $((base_port + 11))
 fi
 
 report() {
