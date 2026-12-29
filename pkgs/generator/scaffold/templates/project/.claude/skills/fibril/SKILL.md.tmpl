@@ -17,6 +17,9 @@ Generate code with fibril instead of creating or copying handler, view and route
 - Check migrations with `fibril db:status`. Undo the last one with `fibril db:rollback`.
 [%- end%]
 - To add an email, run `fibril g mailer <name>`, edit it in `views/mailers/`, and send it from a handler with `mailers.Send<Name>(ctx.Context(), deps.Mailer, ...)`. To remove it, run `fibril d mailer <name> --force`.
+[%- if and .Mongo .HTML%]
+- To let people sign up and sign in with a password, run `fibril g auth --provider password`, then `fibril db:migrate`. Keep signed-out visitors away from a route with `router.middlewares.Authentication.RequireUser` before its handler. `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none.
+[%- end%]
 - These commands also write tests. Extend them for what you change. If `make lint` says an action has no test, run the command it prints.
 - Check routes with `fibril routes --json`.
 - If a tool is missing, run `fibril doctor`.

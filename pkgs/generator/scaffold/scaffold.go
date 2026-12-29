@@ -93,6 +93,10 @@ func (email Email) Subject() string {
 	return strings.ToUpper(words[:1]) + words[1:]
 }
 
+func (auth Auth) Files() ([]models.File, error) {
+	return render("templates/auth", auth)
+}
+
 func (support EmailSupport) Files() ([]models.File, error) {
 	files, err := render("templates/emailsupport", support)
 	return withTempl(files, support.HTML), err

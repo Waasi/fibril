@@ -1,0 +1,8 @@
+package authentication
+
+import "github.com/gofiber/fiber/v3"
+
+type AuthenticationMiddleware struct {
+	Authenticate fiber.Handler
+	RequireUser  fiber.Handler
+}

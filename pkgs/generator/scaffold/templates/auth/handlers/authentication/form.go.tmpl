@@ -1,0 +1,34 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/types"
+	views "[%.Module%]/views/authentication"
+)
+
+func formOf(ctx fiber.Ctx, problems ...auth.FieldError) views.FormData {
+	return views.FormData{
+		Email:    conventions.FormValue(ctx, "email"),
+		Token:    conventions.FormValue(ctx, "token"),
+		ReturnTo: conventions.ReturnPath(ctx, ""),
+		Problems: problems,
+	}
+}
+
+func startSession(ctx fiber.Ctx, deps types.Deps, cookie auth.Cookie, notice string) error {
+	if previous, isSignedIn := conventions.CurrentSession(ctx); isSignedIn {
+		if _, err := deps.Auth.Passwords.SignOut(ctx.Context(), previous); err != nil {
+			return err
+		}
+	}
+	conventions.SetSessionCookie(ctx, cookie)
+	return conventions.Render(ctx, conventions.Redirect(conventions.ReturnPath(ctx, "/"), notice))
+}
+
+func keepTokenPrivate(ctx fiber.Ctx) {
+	ctx.Set(fiber.HeaderReferrerPolicy, "no-referrer")
+	ctx.Set(fiber.HeaderCacheControl, "no-store")
+}

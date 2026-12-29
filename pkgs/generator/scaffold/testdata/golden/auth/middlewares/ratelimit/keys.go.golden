@@ -1,0 +1,24 @@
+package ratelimit
+
+import (
+	"strings"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"demo/types"
+)
+
+func byAddress(deps types.Deps) func(ctx fiber.Ctx) string {
+	return deps.Auth.Proxies.ClientNetwork
+}
+
+func byEmail(ctx fiber.Ctx) string {
+	return strings.ToLower(strings.TrimSpace(conventions.FormValue(ctx, "email")))
+}
+
+func byEmailAndAddress(deps types.Deps) func(ctx fiber.Ctx) string {
+	return func(ctx fiber.Ctx) string {
+		return byAddress(deps)(ctx) + " " + byEmail(ctx)
+	}
+}

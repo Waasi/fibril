@@ -44,7 +44,7 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	if err != nil {
 		return nil, err
 	}
-	hasMailer, err := declaresMailer(found.Root, written)
+	hasMailer, err := declares(found.Root, mailerDependency, written)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +85,7 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	return append(files, components...), err
 }
 
-func declaresMailer(root string, written []models.File) (bool, error) {
+func declares(root string, dependency wiring.Dependency, written []models.File) (bool, error) {
 	sources, err := readPackage(root, "types")
 	if err != nil {
 		return false, err
@@ -94,7 +94,7 @@ func declaresMailer(root string, written []models.File) (bool, error) {
 		if path.Dir(source.Path) != "types" {
 			continue
 		}
-		isDeclared, err := wiring.IsDeclared(source.Content, mailerDependency)
+		isDeclared, err := wiring.IsDeclared(source.Content, dependency)
 		if errors.Is(err, wiring.ErrConflict) || errors.Is(err, wiring.ErrUnexpectedShape) {
 			continue
 		}

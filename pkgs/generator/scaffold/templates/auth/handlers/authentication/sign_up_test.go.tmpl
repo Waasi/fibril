@@ -1,0 +1,38 @@
+package authentication_test
+
+import (
+	"net/url"
+	"testing"
+)
+
+func TestSignUp(t *testing.T) {
+	site := openSite(t)
+	form := credentials(password)
+	form.Set("return_to", "/whoami")
+	response := site.SubmitForm("/sign-up", form).Expect(303)
+	if location := response.Header.Get("Location"); location != "/whoami" {
+		t.Errorf("it leads to %s", location)
+	}
+	site.expectUser(email)
+	site.inAnotherBrowser().SubmitForm("/sign-up", credentials(replacement)).Expect(422).Shows("already has an account")
+}
+
+func TestSignUpExplainsWhatToFix(t *testing.T) {
+	site := openSite(t)
+	form := url.Values{"email": {"ada"}, "password": {"short"}, "return_to": {"/invoices"}}
+	response := site.SubmitForm("/sign-up", form).Expect(422).Shows("Enter one email address", "at least 12 characters")
+	response.Keeps(url.Values{"email": {"ada"}, "return_to": {"/invoices"}})
+	if kept := response.Form().Get("password"); kept != "" {
+		t.Errorf("the page repeats the password %q", kept)
+	}
+	site.From("https://elsewhere.example").SubmitForm("/sign-up", credentials(password)).Expect(403)
+	site.expectUser("")
+}
+
+func TestSignUpIsLimited(t *testing.T) {
+	site := openSite(t)
+	for range 20 {
+		site.SubmitForm("/sign-up", nil).Expect(422)
+	}
+	site.SubmitForm("/sign-up", credentials(password)).Expect(429)
+}

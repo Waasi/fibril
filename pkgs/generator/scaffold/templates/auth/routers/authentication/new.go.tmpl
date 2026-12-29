@@ -1,0 +1,10 @@
+package authentication
+
+import (
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+)
+
+func New(handlers handlers.Handlers, middlewares middlewares.Middlewares) AuthenticationRouter {
+	return AuthenticationRouter{handlers: handlers, middlewares: middlewares}
+}

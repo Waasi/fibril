@@ -1,0 +1,85 @@
+package authentication_test
+
+import (
+	"net/http"
+	"net/url"
+	"testing"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/mail/mailtest"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/pkgs/models/users"
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+const (
+	email       = "ada@example.com"
+	password    = "correct horse battery"
+	replacement = "staple battery horse"
+)
+
+type site struct {
+	conventionstest.App
+	t      *testing.T
+	mailer mailtest.Mailer
+	routes *fiber.App
+}
+
+func openSite(t *testing.T) site {
+	t.Helper()
+	deps, mailer := typestest.NewDeps(), mailtest.New()
+	deps.Mailer = mailer
+	app := routers.NewApp(deps)
+	app.Get("/whoami", func(ctx fiber.Ctx) error {
+		user, _ := conventions.CurrentUser[users.User](ctx)
+		return ctx.SendString("[" + user.Email + "]")
+	})
+	return site{App: conventionstest.New(t, app), t: t, mailer: mailer, routes: app}
+}
+
+func (site site) inAnotherBrowser() site {
+	site.App = conventionstest.New(site.t, site.routes)
+	return site
+}
+
+func (site site) signUp() string {
+	site.t.Helper()
+	return sessionOf(site.t, site.SubmitForm("/sign-up", credentials(password)).Expect(http.StatusSeeOther))
+}
+
+func (site site) expectUser(email string) {
+	site.t.Helper()
+	site.Get("/whoami", "").Expect(http.StatusOK).Shows("[" + email + "]")
+}
+
+func (site site) requestLink() string {
+	site.t.Helper()
+	site.SubmitForm("/forgot-password", url.Values{"email": {email}}).Expect(http.StatusSeeOther)
+	link, err := url.Parse(mailtest.Link(site.t, site.mailer.Last(site.t)))
+	if err != nil {
+		site.t.Fatal(err)
+	}
+	return link.RequestURI()
+}
+
+func credentials(password string) url.Values {
+	return url.Values{"email": {email}, "password": {password}}
+}
+
+func sessionOf(t *testing.T, response conventionstest.Response) string {
+	t.Helper()
+	for _, cookie := range (&http.Response{Header: response.Header}).Cookies() {
+		if cookie.Name == auth.SessionCookie {
+			if !cookie.HttpOnly || !cookie.Secure || cookie.SameSite != http.SameSiteLaxMode {
+				t.Errorf("the session cookie is not protected: %v", cookie)
+			}
+			return cookie.Value
+		}
+	}
+	t.Fatalf("there is no session cookie: %s", response)
+	return ""
+}

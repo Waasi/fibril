@@ -1,0 +1,15 @@
+package authentication
+
+import (
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"demo/pkgs/models/users"
+	"demo/types"
+)
+
+func New(deps types.Deps) AuthenticationMiddleware {
+	return AuthenticationMiddleware{
+		Authenticate: conventions.Authenticate[users.User](deps.Auth),
+		RequireUser:  conventions.RequireUser("/sign-in"),
+	}
+}

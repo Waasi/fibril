@@ -32,6 +32,10 @@ type Email struct {
 	HTML   bool
 }
 
+type Auth struct {
+	Module string
+}
+
 type EmailSupport struct {
 	Name string
 	HTML bool

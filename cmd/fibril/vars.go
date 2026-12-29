@@ -9,6 +9,10 @@ import (
 var (
 	pingerDependency = regexp.MustCompile(`(?m)^\s+Pinger\s+Pinger$`)
 	mailerDependency = wiring.Dependency{Name: "Mailer", Type: "Mailer", Import: "github.com/waasi/fibril/pkgs/mail"}
+	authDependency   = wiring.Dependency{Name: "Auth", Type: "Authentication"}
+	serverModels     = regexp.MustCompile(`^\w+\.New\((\w+)\)$`)
+	authFolders      = []string{"handlers/authentication", "routers/authentication", "views/authentication", "middlewares/authentication", "middlewares/ratelimit"}
+	authSettings     = []string{"APP_URL=http://localhost:3000", "TRUSTED_PROXIES="}
 	adapterCalls     = map[string]string{
 		consoleAdapter: `console.New(os.Stdout), from "github.com/waasi/fibril/pkgs/mail/console"`,
 		sesAdapter:     `ses.New(context.Background(), "shop@example.com"), from "` + sesImport + `"`,

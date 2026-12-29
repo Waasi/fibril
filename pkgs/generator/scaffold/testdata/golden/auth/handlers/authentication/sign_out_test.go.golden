@@ -1,0 +1,28 @@
+package authentication_test
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/models/auth"
+)
+
+func TestSignOut(t *testing.T) {
+	site := openSite(t)
+	session := site.signUp()
+	site.Follow(site.SubmitForm("/sign-out", nil).Expect(303)).Expect(200).Shows("You're signed out.")
+	site.expectUser("")
+	site.SubmitForm("/sign-out", nil).Expect(303)
+	request := httptest.NewRequest(http.MethodGet, "/whoami", nil)
+	request.AddCookie(&http.Cookie{Name: auth.SessionCookie, Value: session})
+	response, err := site.routes.Test(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if body, err := io.ReadAll(response.Body); err != nil || string(body) != "[]" {
+		t.Errorf("the old cookie still signs in: %s, %v", body, err)
+	}
+}

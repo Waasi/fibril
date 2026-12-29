@@ -1,0 +1,51 @@
+package authentication
+
+import (
+	"net/url"
+
+	"github.com/waasi/fibril/pkgs/models/auth"
+)
+
+const returnParameter = "return_to"
+
+type FormData struct {
+	Email    string
+	Token    string
+	ReturnTo string
+	Problems []auth.FieldError
+}
+
+type Input struct {
+	Name         string
+	Label        string
+	Type         string
+	Value        string
+	Autocomplete string
+	Hint         string
+}
+
+func (data FormData) problem(field string) string {
+	for _, problem := range data.Problems {
+		if problem.Field == field {
+			return problem.Message
+		}
+	}
+	return ""
+}
+
+func (data FormData) describedBy(input Input) string {
+	switch {
+	case data.problem(input.Name) != "":
+		return input.Name + "-error"
+	case input.Hint != "":
+		return input.Name + "-hint"
+	}
+	return ""
+}
+
+func (data FormData) keepReturning(path string) string {
+	if data.ReturnTo == "" {
+		return path
+	}
+	return path + "?" + url.Values{returnParameter: {data.ReturnTo}}.Encode()
+}

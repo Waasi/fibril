@@ -1,0 +1,24 @@
+package main
+
+import (
+	"context"
+	"errors"
+
+	"github.com/waasi/fibril/pkgs/data/mongo"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	stores "demo/pkgs/mongo"
+	"demo/pkgs/utils"
+)
+
+func createAuthenticationIndexes(ctx context.Context, database mongo.Database) error {
+	sessions, err := mongo.NewSessions(database, auth.Settings{RefreshLifetime: utils.SessionLifetime})
+	if err != nil {
+		return err
+	}
+	return errors.Join(
+		stores.NewUserStore(database).EnsureUniqueIndexes(ctx, "email"),
+		sessions.CreateIndexes(ctx),
+		mongo.NewResetTokens(database).CreateIndexes(ctx),
+	)
+}

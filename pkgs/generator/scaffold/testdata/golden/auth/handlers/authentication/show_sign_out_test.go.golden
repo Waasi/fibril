@@ -1,0 +1,14 @@
+package authentication_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+)
+
+func TestShowSignOut(t *testing.T) {
+	site := openSite(t)
+	site.signUp()
+	site.Get("/sign-out", conventionstest.HTML).Expect(200).Shows("Sign out")
+	site.expectUser(email)
+}

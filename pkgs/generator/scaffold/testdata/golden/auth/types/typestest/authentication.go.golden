@@ -1,0 +1,24 @@
+package typestest
+
+import (
+	"github.com/waasi/fibril/pkgs/data/accounts"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/password"
+
+	"demo/pkgs/models/users"
+	"demo/types"
+)
+
+func withAuthentication(deps types.Deps) types.Deps {
+	provider, err := password.New(password.Stores[users.User]{
+		Accounts:    accounts.New[users.User](deps.Models.Users(), users.NewAccount),
+		Passwords:   datatest.NewPasswords(),
+		ResetTokens: datatest.NewResetTokens(),
+		Sessions:    datatest.NewSessions(),
+	}, password.Settings{Address: "https://example.com", Cost: password.Cost{Memory: 64, Passes: 1, Threads: 1}})
+	if err != nil {
+		panic(err)
+	}
+	deps.Auth = types.Authentication{Authenticator: provider, Passwords: provider}
+	return deps
+}

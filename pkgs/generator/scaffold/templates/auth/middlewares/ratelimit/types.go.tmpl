@@ -1,0 +1,12 @@
+package ratelimit
+
+import "github.com/gofiber/fiber/v3"
+
+type RateLimitMiddleware struct {
+	SignInByEmail           fiber.Handler
+	SignInByAddress         fiber.Handler
+	SignUpByAddress         fiber.Handler
+	ForgotPasswordByEmail   fiber.Handler
+	ForgotPasswordByAddress fiber.Handler
+	ResetPasswordByAddress  fiber.Handler
+}

@@ -1,0 +1,20 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"demo/types"
+)
+
+func signOut(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		session, _ := conventions.CurrentSession(ctx)
+		cookie, err := deps.Auth.Passwords.SignOut(ctx.Context(), session)
+		if err != nil {
+			return err
+		}
+		conventions.SetSessionCookie(ctx, cookie)
+		return conventions.Render(ctx, conventions.Redirect("/sign-in", "You're signed out."))
+	}
+}

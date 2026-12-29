@@ -1,0 +1,245 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/waasi/fibril/pkgs/generator/engine"
+	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/generator/scaffold"
+	"github.com/waasi/fibril/pkgs/generator/schema"
+	"github.com/waasi/fibril/pkgs/generator/wiring"
+	"github.com/waasi/fibril/pkgs/models"
+)
+
+type authPlan struct {
+	mailerPlan
+	unfilled []string
+}
+
+func newGenerateAuthCommand(options *engine.Options) *cobra.Command {
+	var provider string
+	command := &cobra.Command{
+		Use:     "auth",
+		Short:   "Generate pages to sign up, sign in, sign out and reset a password",
+		Example: "  fibril g auth --provider password",
+		Args:    cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			return generateAuth(command, provider, *options)
+		},
+	}
+	command.Flags().StringVar(&provider, "provider", "", "how people sign in: password")
+	return command
+}
+
+func generateAuth(command *cobra.Command, provider string, options engine.Options) error {
+	if provider != passwordProvider {
+		return fmt.Errorf("unknown provider %q: pass --provider %s", provider, passwordProvider)
+	}
+	found, err := project.FindWithDatabase(".")
+	if err != nil {
+		return err
+	}
+	if err := found.CheckAuthVersion(currentVersion()); err != nil {
+		return err
+	}
+	plan, err := planAuth(found)
+	if err != nil {
+		return err
+	}
+	report, err := writeGenerated(command, found.Root, plan.files, options)
+	if err != nil {
+		return err
+	}
+	printReport(command, report, options.DryRun)
+	for _, step := range plan.manual {
+		printLine(command, "\n"+step)
+	}
+	if len(plan.unfilled) > 0 {
+		printLine(command, "\nSign-up only asks for an email and a password, but the User model also requires "+strings.Join(plan.unfilled, ", ")+". Set a starting value in NewAccount in "+accountFile+", or make it optional.")
+	}
+	if options.DryRun {
+		return nil
+	}
+	if !isFile(found.Root, "views/authentication", "html_templ.go") {
+		return errors.New("the pages were written but not compiled: add this line to cmd/server/generate.go, below the other one\n  " + templDirective + "\nthen run make generate, go mod tidy and fibril db:migrate")
+	}
+	if err := runnerFor(command, found.Root).Run(command.Context(), "go", "mod", "tidy"); err != nil {
+		return fmt.Errorf("the files were written, but the project doesn't have every library yet: run go mod tidy: %w", err)
+	}
+	printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. To keep signed-out visitors away from a route, add router.middlewares.Authentication.RequireUser before its handler.\nIn production, set APP_URL to the address of the app, such as https://example.com.")
+	return nil
+}
+
+func planAuth(found project.Project) (authPlan, error) {
+	if !slices.Contains(found.Config.Formats, models.HTML) || !hasTempl(found) {
+		return authPlan{}, errors.New("fibril g auth writes pages, which this project doesn't have: it needs html in the formats of fibril.json, and templ")
+	}
+	if !isFolder(found.Root, "middlewares", "crossorigin") {
+		return authPlan{}, errors.New("sign-in needs middlewares/crossorigin, which refuses forms sent from other sites, but this project doesn't have it: copy it from a new project")
+	}
+	isInstalled, err := declares(found.Root, authDependency, nil)
+	if err != nil {
+		return authPlan{}, err
+	}
+	known, err := declaredIn(found.Root, models.EmailFolder)
+	if err != nil {
+		return authPlan{}, err
+	}
+	if !isInstalled {
+		if err := checkAuthNames(found.Root, known); err != nil {
+			return authPlan{}, err
+		}
+	}
+	mailer, err := planMailer(found, "", false)
+	if err != nil {
+		return authPlan{}, err
+	}
+	plan := authPlan{mailerPlan: mailer}
+	if err := plan.addUser(found); err != nil {
+		return authPlan{}, err
+	}
+	files, err := scaffold.Auth{Module: found.Module}.Files()
+	if err != nil {
+		return authPlan{}, err
+	}
+	plan.files = append(plan.files, files...)
+	if err := plan.addLayout(found, known); err != nil {
+		return authPlan{}, err
+	}
+	return plan, plan.connect(found)
+}
+
+func checkAuthNames(root string, emails []string) error {
+	for _, folder := range authFolders {
+		if isFolder(root, folder) {
+			return errors.New(folder + " already exists, and fibril g auth needs that name: rename it first")
+		}
+	}
+	for _, name := range []string{"ResetPassword", "SendResetPassword"} {
+		if slices.Contains(emails, name) {
+			return errors.New("an email already declares " + name + ", and fibril g auth needs that name: rename it first")
+		}
+	}
+	return nil
+}
+
+func (plan *authPlan) addUser(found project.Project) error {
+	sources, err := readPackage(found.Root, "pkgs/models/users")
+	if err != nil {
+		return err
+	}
+	if len(sources) == 0 {
+		model, err := schema.NewUserModel(false)
+		if err != nil {
+			return err
+		}
+		files, err := scaffold.Model{Model: model, Module: found.Module}.Files()
+		plan.files = append(plan.files, files...)
+		return err
+	}
+	fields, err := userFields(sources)
+	if err != nil {
+		return err
+	}
+	isEmail := func(field wiring.Field) bool {
+		key, _, _ := strings.Cut(field.Tag.Get("bson"), ",")
+		return field.Name == "Email" && field.Type == "string" && key == "email"
+	}
+	if !slices.ContainsFunc(fields, isEmail) {
+		return errors.New("people sign in with an email, but the User model has none. Give it this field in pkgs/models/users, then run the command again:\n  Email string `json:\"email\" bson:\"email\" validate:\"required,email\"`")
+	}
+	stores, err := declaredIn(found.Root, "pkgs/mongo")
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(stores, "NewUserStore") {
+		return errors.New("the User model has no store: pkgs/mongo doesn't declare NewUserStore")
+	}
+	if isFile(found.Root, accountFile) {
+		return nil
+	}
+	for _, field := range fields {
+		if !isEmail(field) && slices.Contains(strings.Split(field.Tag.Get("validate"), ","), "required") {
+			plan.unfilled = append(plan.unfilled, field.Name)
+		}
+	}
+	return nil
+}
+
+func userFields(sources []models.File) ([]wiring.Field, error) {
+	for _, source := range sources {
+		fields, err := wiring.Fields(source.Content, "User")
+		if errors.Is(err, wiring.ErrUnexpectedShape) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", source.Path, err)
+		}
+		return fields, nil
+	}
+	return nil, errors.New("pkgs/models/users doesn't declare a User struct")
+}
+
+func (plan *authPlan) connect(found project.Project) error {
+	declare := func(content []byte) ([]byte, error) { return wiring.Declare(content, authDependency) }
+	if err := plan.edit(found.Root, "types", declare); err != nil {
+		return fmt.Errorf("%w\nGive Deps in types/ this field, then run the command again:\n  Auth Authentication", err)
+	}
+	if err := plan.connectAuthentication(found.Root); err != nil {
+		return err
+	}
+	for _, step := range []struct {
+		folder, explanation string
+		change              func(content []byte) ([]byte, error)
+	}{
+		{"cmd/migrate", "In cmd/migrate, add this after runner.AfterUp(...), so that fibril db:migrate creates the indexes that sign-in needs:\n  .AfterUp(" + authenticationIndex + ")", func(content []byte) ([]byte, error) {
+			return wiring.Chain(content, "AfterUp", authenticationIndex)
+		}},
+		{"routers", "In routers/app.go, add this as the last argument of app.Use(...), so that the app knows who is signed in:\n  shared.Authentication.Authenticate", func(content []byte) ([]byte, error) {
+			return wiring.Use(content, "Authentication.Authenticate")
+		}},
+		{"types/typestest", "In types/typestest, pass what NewDeps returns through this function, so that tests can sign in:\n  withAuthentication(types.Deps{...})", func(content []byte) ([]byte, error) {
+			return wiring.Wrap(content, "withAuthentication")
+		}},
+	} {
+		if err := plan.editOrExplain(found.Root, step.folder, step.change, step.explanation); err != nil {
+			return err
+		}
+	}
+	for _, name := range []string{exampleSettings, localSettings} {
+		if err := plan.addLines(found.Root, name, authSettings); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (plan *authPlan) connectAuthentication(root string) error {
+	const explanation = "In cmd/server, set this in types.Deps{...}, with the database that mongo.Open() returned:\n  Auth: newAuthentication(database),"
+	sources, err := readPackage(root, "cmd/server")
+	if err != nil {
+		return err
+	}
+	current, err := wiring.Provided(sources, authDependency.Name)
+	if err != nil || current != "" {
+		return err
+	}
+	stores, err := wiring.Provided(sources, "Models")
+	if err != nil {
+		return err
+	}
+	database := serverModels.FindStringSubmatch(stores)
+	if database == nil {
+		plan.manual = append(plan.manual, explanation)
+		return nil
+	}
+	provide := func(content []byte) ([]byte, error) {
+		return wiring.Provide(content, authDependency.Name, "newAuthentication("+database[1]+")")
+	}
+	return plan.editOrExplain(root, "cmd/server", provide, explanation)
+}

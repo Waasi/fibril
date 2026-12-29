@@ -1,0 +1,14 @@
+package authentication_test
+
+import (
+	"net/url"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+)
+
+func TestShowSignUp(t *testing.T) {
+	site := openSite(t)
+	site.Get("/sign-up?return_to=/invoices", conventionstest.HTML).Expect(200).Shows("Create an account", "At least 12 characters").Keeps(url.Values{"return_to": {"/invoices"}})
+	site.Get("/sign-up", conventionstest.JSON).Expect(406)
+}

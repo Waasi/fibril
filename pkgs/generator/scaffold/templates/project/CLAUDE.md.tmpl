@@ -6,6 +6,9 @@
 - Generate resources with `fibril g resource`, models with `fibril g model` and migrations with `fibril g migration`, not by hand.
 [%- end%]
 - Generate emails with `fibril g mailer` and send them through `deps.Mailer`.
+[%- if and .Mongo .HTML%]
+- Generate sign-in with `fibril g auth --provider password`, not by hand.
+[%- end%]
 - Run `make verify` before saying work is done.[%if .Mongo%] It needs the MongoDB at `MONGO_URI`[%if .Compose%], which `docker compose up -d --wait` starts[%end%].[%end%]
 
 ## Layout

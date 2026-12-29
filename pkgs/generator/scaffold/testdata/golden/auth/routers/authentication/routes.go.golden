@@ -1,0 +1,21 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+)
+
+func (router AuthenticationRouter) Register(app fiber.Router) {
+	limits := router.middlewares.RateLimit
+	app.Use([]string{"/sign-up", "/sign-in", "/sign-out", "/forgot-password", "/reset-password"}, conventions.Negotiate(fiber.MIMETextHTML), router.middlewares.Logging.LogRequest)
+	app.Get("/sign-up", router.handlers.Authentication.ShowSignUp)
+	app.Post("/sign-up", limits.SignUpByAddress, router.handlers.Authentication.SignUp)
+	app.Get("/sign-in", router.handlers.Authentication.ShowSignIn)
+	app.Post("/sign-in", limits.SignInByAddress, limits.SignInByEmail, router.handlers.Authentication.SignIn)
+	app.Get("/sign-out", router.handlers.Authentication.ShowSignOut)
+	app.Post("/sign-out", router.handlers.Authentication.SignOut)
+	app.Get("/forgot-password", router.handlers.Authentication.ShowForgotPassword)
+	app.Post("/forgot-password", limits.ForgotPasswordByAddress, limits.ForgotPasswordByEmail, router.handlers.Authentication.ForgotPassword)
+	app.Get("/reset-password", router.handlers.Authentication.ShowResetPassword)
+	app.Post("/reset-password", limits.ResetPasswordByAddress, router.handlers.Authentication.ResetPassword)
+}

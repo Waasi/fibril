@@ -7,6 +7,11 @@ const (
 	errorFormatList  = "return []conventions.Format{\n"
 	skipTestsHelp    = "don't create tests"
 
+	passwordProvider    = "password"
+	accountFile         = "pkgs/models/users/account.go"
+	localSettings       = ".env"
+	authenticationIndex = "createAuthenticationIndexes"
+
 	consoleAdapter  = "console"
 	sesAdapter      = "ses"
 	generatedMailer = "newMailer()"

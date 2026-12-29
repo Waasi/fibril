@@ -1,0 +1,18 @@
+package authentication
+
+import "[%.Module%]/types"
+
+func New(deps types.Deps) AuthenticationHandler {
+	return AuthenticationHandler{
+		ShowSignUp:         showSignUp(deps),
+		SignUp:             signUp(deps),
+		ShowSignIn:         showSignIn(deps),
+		SignIn:             signIn(deps),
+		ShowSignOut:        showSignOut(deps),
+		SignOut:            signOut(deps),
+		ShowForgotPassword: showForgotPassword(deps),
+		ForgotPassword:     forgotPassword(deps),
+		ShowResetPassword:  showResetPassword(deps),
+		ResetPassword:      resetPassword(deps),
+	}
+}

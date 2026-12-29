@@ -1,0 +1,111 @@
+package authentication
+
+import "demo/views/components"
+
+templ SignUpHTML(data FormData) {
+	@page("Create an account") {
+		@form("/sign-up", "Create account", data) {
+			@emailField(data)
+			@newPasswordField(data, "Password")
+		}
+		<p>Already have an account? <a href={ data.keepReturning("/sign-in") }>Sign in</a></p>
+	}
+}
+
+templ SignInHTML(data FormData) {
+	@page("Sign in") {
+		@form("/sign-in", "Sign in", data) {
+			@emailField(data)
+			@field(data, Input{Name: "password", Label: "Password", Type: "password", Autocomplete: "current-password"})
+		}
+		<p><a href="/forgot-password">Forgot your password?</a></p>
+		<p>New here? <a href={ data.keepReturning("/sign-up") }>Create an account</a></p>
+	}
+}
+
+templ SignOutHTML() {
+	@page("Sign out") {
+		@form("/sign-out", "Sign out", FormData{}) {
+			<p class="field">You can sign in again at any time.</p>
+		}
+	}
+}
+
+templ ForgotPasswordHTML(data FormData) {
+	@page("Forgot your password?") {
+		@form("/forgot-password", "Send link", data) {
+			<p class="field">Enter your email and we'll send you a link to choose a new password.</p>
+			@emailField(data)
+		}
+		<p><a href="/sign-in">Back to sign in</a></p>
+	}
+}
+
+templ ResetPasswordHTML(data FormData) {
+	@page("Choose a new password") {
+		@form("/reset-password", "Save password", data) {
+			<input type="hidden" name="token" value={ data.Token }/>
+			@newPasswordField(data, "New password")
+		}
+		<p><a href="/forgot-password">Send a new link</a></p>
+	}
+}
+
+templ page(title string) {
+	@components.Page(title) {
+		<div style="max-width: 400px;">
+			<div class="title">
+				<h1>{ title }</h1>
+			</div>
+			{ children... }
+		</div>
+	}
+}
+
+templ form(action, label string, data FormData) {
+	if message := data.problem(""); message != "" {
+		<p class="problems error" role="alert">{ message }</p>
+	}
+	<form method="post" action={ templ.SafeURL(action) }>
+		if data.ReturnTo != "" {
+			<input type="hidden" name={ returnParameter } value={ data.ReturnTo }/>
+		}
+		{ children... }
+		<div class="actions field">
+			<button type="submit" class="button primary">{ label }</button>
+		</div>
+	</form>
+}
+
+templ emailField(data FormData) {
+	@field(data, Input{Name: "email", Label: "Email", Type: "email", Value: data.Email, Autocomplete: "username"})
+}
+
+templ newPasswordField(data FormData, label string) {
+	@field(data, Input{Name: "password", Label: label, Type: "password", Autocomplete: "new-password", Hint: "At least 12 characters"})
+}
+
+templ field(data FormData, input Input) {
+	<div class="field">
+		<label for={ input.Name }>{ input.Label }</label>
+		<input
+			id={ input.Name }
+			name={ input.Name }
+			type={ input.Type }
+			value={ input.Value }
+			autocomplete={ input.Autocomplete }
+			required
+			if data.problem(input.Name) != "" {
+				aria-invalid="true"
+			}
+			if described := data.describedBy(input); described != "" {
+				aria-describedby={ described }
+			}
+		/>
+		if message := data.problem(input.Name); message != "" {
+			<p class="error" id={ input.Name + "-error" }>{ "Error: " + message }</p>
+		} else if input.Hint != "" {
+			<p class="muted" id={ input.Name + "-hint" }>{ input.Hint }</p>
+		}
+	</div>
+}

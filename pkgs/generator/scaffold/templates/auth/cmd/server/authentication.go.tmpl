@@ -1,0 +1,38 @@
+package main
+
+import (
+	"log"
+	"os"
+
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data/accounts"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+	"github.com/waasi/fibril/pkgs/models/auth"
+	"github.com/waasi/fibril/pkgs/password"
+
+	"[%.Module%]/pkgs/models/users"
+	stores "[%.Module%]/pkgs/mongo"
+	"[%.Module%]/pkgs/utils"
+	"[%.Module%]/types"
+)
+
+func newAuthentication(database mongo.Database) types.Authentication {
+	proxies, err := conventions.ParseProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		log.Fatalf("TRUSTED_PROXIES: %v", err)
+	}
+	sessions, err := mongo.NewSessions(database, auth.Settings{RefreshLifetime: utils.SessionLifetime})
+	if err != nil {
+		log.Fatal(err)
+	}
+	provider, err := password.New(password.Stores[users.User]{
+		Accounts:    accounts.New[users.User](stores.NewUserStore(database), users.NewAccount),
+		Passwords:   mongo.NewPasswords(database),
+		ResetTokens: mongo.NewResetTokens(database),
+		Sessions:    sessions,
+	}, password.Settings{Address: os.Getenv("APP_URL"), SessionLifetime: utils.SessionLifetime})
+	if err != nil {
+		log.Fatalf("APP_URL: %v", err)
+	}
+	return types.Authentication{Authenticator: provider, Passwords: provider, Proxies: proxies}
+}

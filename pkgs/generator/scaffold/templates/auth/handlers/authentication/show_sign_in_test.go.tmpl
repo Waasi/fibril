@@ -1,0 +1,17 @@
+package authentication_test
+
+import (
+	"net/url"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+)
+
+func TestShowSignIn(t *testing.T) {
+	site := openSite(t)
+	site.Get("/sign-in?return_to=/invoices", conventionstest.HTML).Expect(200).Shows("Sign in", "Forgot your password?").Keeps(url.Values{"return_to": {"/invoices"}})
+	page := site.Get("/sign-in?return_to=https://elsewhere.example", conventionstest.HTML).Expect(200)
+	if kept := page.Form().Get("return_to"); kept != "" {
+		t.Errorf("signing in would lead to %s", kept)
+	}
+}

@@ -1,0 +1,14 @@
+package types
+
+import (
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/pkgs/models/users"
+)
+
+type Authentication struct {
+	auth.Authenticator[users.User]
+	Passwords auth.PasswordSignIn
+	Proxies   conventions.Proxies
+}

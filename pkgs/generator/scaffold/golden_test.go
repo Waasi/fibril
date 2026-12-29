@@ -44,6 +44,17 @@ func TestGeneratedEmailsMatchTheGoldenFiles(t *testing.T) {
 	}
 }
 
+func TestGeneratedSignInMatchesTheGoldenFiles(t *testing.T) {
+	files, err := Auth{Module: "demo"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for index := range files {
+		files[index].Path = "auth/" + files[index].Path
+	}
+	compare(t, files)
+}
+
 func TestGeneratedUsersMatchTheGoldenFiles(t *testing.T) {
 	for folder, hasClerkID := range map[string]bool{"password": false, "clerk": true} {
 		model, err := schema.NewUserModel(hasClerkID)

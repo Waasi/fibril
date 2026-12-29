@@ -1,0 +1,47 @@
+package authentication_test
+
+import (
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func TestSignIn(t *testing.T) {
+	site := openSite(t)
+	first := site.signUp()
+	browser := site.inAnotherBrowser()
+	form := credentials(password)
+	form.Set("return_to", "/whoami")
+	response := browser.SubmitForm("/sign-in", form).Expect(303)
+	second := sessionOf(t, response)
+	if location := response.Header.Get("Location"); location != "/whoami" || first == second {
+		t.Errorf("it leads to %s with session %s after %s", location, second, first)
+	}
+	browser.expectUser(email)
+	if third := sessionOf(t, browser.SubmitForm("/sign-in", credentials(password)).Expect(303)); third == second {
+		t.Error("signing in again kept the session ID")
+	}
+}
+
+func TestSignInAnswersTheSameForUnknownEmails(t *testing.T) {
+	site := openSite(t)
+	site.signUp()
+	browser := site.inAnotherBrowser()
+	wrong := browser.SubmitForm("/sign-in", credentials(replacement)).Expect(422).Shows("Wrong email or password.")
+	unknown := browser.SubmitForm("/sign-in", url.Values{"email": {"eve@example.com"}, "password": {replacement}}).Expect(422)
+	if strings.ReplaceAll(unknown.Body, "eve@example.com", email) != wrong.Body {
+		t.Errorf("the answers differ: %s\n%s", wrong, unknown)
+	}
+	browser.expectUser("")
+}
+
+func TestSignInIsLimited(t *testing.T) {
+	site := openSite(t)
+	site.signUp()
+	browser := site.inAnotherBrowser()
+	for range 10 {
+		browser.SubmitForm("/sign-in", credentials(replacement)).Expect(422)
+	}
+	browser.SubmitForm("/sign-in", url.Values{"email": {" ADA@example.com "}, "password": {password}}).Expect(429)
+	browser.SubmitForm("/sign-in", url.Values{"email": {"eve@example.com"}, "password": {password}}).Expect(422)
+}

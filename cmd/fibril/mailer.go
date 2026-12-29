@@ -153,7 +153,7 @@ func planMailer(found project.Project, adapter string, skipTests bool) (mailerPl
 }
 
 func providedMailer(root string) (string, error) {
-	isDeclared, err := declaresMailer(root, nil)
+	isDeclared, err := declares(root, mailerDependency, nil)
 	if err != nil || !isDeclared {
 		return "", err
 	}
@@ -233,15 +233,24 @@ func (plan *mailerPlan) addTestMailer(found project.Project) error {
 }
 
 func (plan *mailerPlan) addSettings(found project.Project, adapter string) error {
-	current, err := readProjectFile(found.Root, exampleSettings)
-	if err != nil || current == nil {
-		return err
-	}
-	updated := string(current)
 	settings := []string{"MAILER=" + consoleAdapter}
 	if adapter == sesAdapter {
 		settings = append(settings, sesSettings...)
 	}
+	return plan.addLines(found.Root, exampleSettings, settings)
+}
+
+func (plan *mailerPlan) addLines(root, name string, settings []string) error {
+	current, err := readProjectFile(root, name)
+	if err != nil || current == nil {
+		return err
+	}
+	for _, planned := range plan.files {
+		if planned.Path == name {
+			current = planned.Content
+		}
+	}
+	updated := string(current)
 	for _, setting := range settings {
 		name, _, _ := strings.Cut(setting, "=")
 		if strings.Contains("\n"+updated, "\n"+name+"=") {
@@ -253,7 +262,7 @@ func (plan *mailerPlan) addSettings(found project.Project, adapter string) error
 		updated += setting + "\n"
 	}
 	if updated != string(current) {
-		plan.files = append(plan.files, models.File{Path: exampleSettings, Content: []byte(updated), Update: true})
+		plan.replace(models.File{Path: name, Content: []byte(updated), Update: true})
 	}
 	return nil
 }
@@ -281,6 +290,11 @@ func (plan *mailerPlan) addEmail(found project.Project, email models.Email, skip
 	if skipTests {
 		files = scaffold.WithoutTests(files)
 	}
+	plan.files = append(plan.files, files...)
+	return plan.addLayout(found, known)
+}
+
+func (plan *mailerPlan) addLayout(found project.Project, known []string) error {
 	shared, err := scaffold.EmailSupport{Name: filepath.Base(found.Root), HTML: hasTempl(found)}.Files()
 	if err != nil {
 		return err
@@ -295,9 +309,8 @@ func (plan *mailerPlan) addEmail(found project.Project, email models.Email, skip
 		if file.Content, err = resource.WithoutDeclarations(file.Path, file.Content, known); err != nil {
 			return err
 		}
-		files = append(files, file)
+		plan.files = append(plan.files, file)
 	}
-	plan.files = append(plan.files, files...)
 	return nil
 }
 
