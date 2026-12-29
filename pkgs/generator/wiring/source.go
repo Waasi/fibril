@@ -14,20 +14,7 @@ import (
 )
 
 func (parsed source) dependencies() (*ast.FieldList, error) {
-	for _, declaration := range parsed.file.Decls {
-		general, ok := declaration.(*ast.GenDecl)
-		if !ok {
-			continue
-		}
-		for _, spec := range general.Specs {
-			if named, ok := spec.(*ast.TypeSpec); ok && named.Name.Name == container {
-				if shape, ok := named.Type.(*ast.StructType); ok {
-					return shape.Fields, nil
-				}
-			}
-		}
-	}
-	return nil, fmt.Errorf("%w: there is no struct %s", ErrUnexpectedShape, container)
+	return parsed.structure(container)
 }
 
 func (parsed source) provided(name string) (*ast.CompositeLit, ast.Expr, error) {
@@ -93,8 +80,11 @@ func (parsed source) choice(function string) *ast.SwitchStmt {
 }
 
 func (parsed source) refersTo(expression ast.Expr, dependency Dependency) bool {
+	if local, ok := expression.(*ast.Ident); ok {
+		return dependency.Import == "" && local.Name == dependency.Type
+	}
 	selector, ok := expression.(*ast.SelectorExpr)
-	if !ok || selector.Sel.Name != dependency.Type {
+	if !ok || dependency.Import == "" || selector.Sel.Name != dependency.Type {
 		return false
 	}
 	owner, ok := selector.X.(*ast.Ident)
@@ -118,14 +108,17 @@ func (parsed source) imported() map[string]string {
 }
 
 func (parsed source) insert(position token.Pos, text string, imports ...string) ([]byte, error) {
+	return parsed.replace(position, position, text, imports...)
+}
+
+func (parsed source) replace(start, end token.Pos, text string, imports ...string) ([]byte, error) {
 	taken := parsed.imported()
 	for _, wanted := range imports {
 		if other := taken[packageName(wanted)]; other != "" && other != wanted {
 			return nil, fmt.Errorf("%w: %s is imported from %s", ErrConflict, packageName(wanted), other)
 		}
 	}
-	offset := parsed.offset(position)
-	changed, err := newSource(slices.Concat(parsed.content[:offset], []byte(text), parsed.content[offset:]))
+	changed, err := newSource(slices.Concat(parsed.content[:parsed.offset(start)], []byte(text), parsed.content[parsed.offset(end):]))
 	if err != nil {
 		return nil, err
 	}

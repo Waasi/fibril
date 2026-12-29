@@ -131,6 +131,31 @@ func TestAfterUpRunsOnlyAfterSuccess(t *testing.T) {
 	}
 }
 
+func TestEveryStepAfterUpRunsInOrder(t *testing.T) {
+	database := mongotest.Database(t)
+	var order []string
+	step := func(name string, err error) migrate.Step[mongo.Database] {
+		return func(context.Context, mongo.Database) error {
+			order = append(order, name)
+			return err
+		}
+	}
+	runner, err := migrate.NewRunner(database, mongo.NewHistory(database), &bytes.Buffer{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shared := runner.AfterUp(step("first", nil))
+	if _, err := shared.AfterUp(step("second", errBroken)).AfterUp(step("third", nil)).Up(t.Context()); !errors.Is(err, errBroken) {
+		t.Errorf("got %v", err)
+	}
+	if _, err := shared.AfterUp(step("other", nil)).Up(t.Context()); err != nil {
+		t.Error(err)
+	}
+	if got := strings.Join(order, " "); got != "first second first other" {
+		t.Errorf("ran %s", got)
+	}
+}
+
 func TestInvalidMigrationsAreRejected(t *testing.T) {
 	for name, migrations := range map[string][]migrate.Migration[mongo.Database]{
 		"no Up":          {{Version: 1, Name: "empty"}},

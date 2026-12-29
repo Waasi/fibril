@@ -10,7 +10,7 @@ import (
 )
 
 func (runner Runner[DB]) AfterUp(step Step[DB]) Runner[DB] {
-	runner.afterUp = step
+	runner.afterUp = append(slices.Clone(runner.afterUp), step)
 	return runner
 }
 
@@ -72,8 +72,13 @@ func (runner Runner[DB]) Up(ctx context.Context) (int, error) {
 		}
 		count++
 	}
-	if runner.afterUp != nil && !runner.isDryRun {
-		return count, runner.afterUp(ctx, runner.database)
+	if runner.isDryRun {
+		return count, nil
+	}
+	for _, step := range runner.afterUp {
+		if err := step(ctx, runner.database); err != nil {
+			return count, err
+		}
 	}
 	return count, nil
 }

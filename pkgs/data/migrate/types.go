@@ -39,6 +39,6 @@ type Runner[DB any] struct {
 	history    History
 	migrations []Migration[DB]
 	output     io.Writer
-	afterUp    Step[DB]
+	afterUp    []Step[DB]
 	isDryRun   bool
 }

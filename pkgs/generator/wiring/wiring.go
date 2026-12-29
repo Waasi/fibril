@@ -47,6 +47,9 @@ func Declare(content []byte, dependency Dependency) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	if dependency.Import == "" {
+		return parsed.insert(fields.Closing, "\n"+dependency.Name+" "+dependency.Type+"\n")
+	}
 	field := "\n" + dependency.Name + " " + packageName(dependency.Import) + "." + dependency.Type + "\n"
 	return parsed.insert(fields.Closing, field, dependency.Import)
 }
