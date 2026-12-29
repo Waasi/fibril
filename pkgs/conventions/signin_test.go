@@ -2,6 +2,8 @@ package conventions_test
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -128,6 +130,46 @@ func TestFormValuesOutliveTheRequest(t *testing.T) {
 	}
 }
 
+func TestValuesComeFromTheBodyOfEveryKindOfForm(t *testing.T) {
+	routes := fiber.New(fiber.Config{ErrorHandler: conventions.ErrorHandler})
+	routes.Use(conventions.CheckBody())
+	routes.Post("/", func(ctx fiber.Ctx) error { return ctx.SendString("<" + conventions.FormValue(ctx, "email") + ">") })
+	multipart := "--x\r\nContent-Disposition: form-data; name=\"email\"\r\n\r\nada\r\n--x--\r\n"
+	for name, test := range map[string]struct {
+		contentType, body string
+		status            int
+		want              string
+	}{
+		"a form":            {"application/x-www-form-urlencoded", "email=ada", 200, "<ada>"},
+		"a multipart form":  {"multipart/form-data; boundary=x", multipart, 200, "<ada>"},
+		"JSON":              {"application/json; charset=utf-8", `{"email":"ada"}`, 200, "<ada>"},
+		"JSON without it":   {"application/json", `{"Email":"ada"}`, 200, "<>"},
+		"JSON of a number":  {"application/json", `{"email":5}`, 200, "<>"},
+		"a form without it": {"application/x-www-form-urlencoded", "name=ada", 200, "<>"},
+		"parts without it":  {"multipart/form-data; boundary=x", strings.ReplaceAll(multipart, "email", "name"), 200, "<>"},
+		"nothing":           {"", "", 200, "<>"},
+		"broken JSON":       {"application/json", `{"email":`, 400, "JSON object"},
+		"a JSON list":       {"application/json", `["email"]`, 400, "JSON object"},
+		"a JSON null":       {"application/json", `null`, 400, "JSON object"},
+		"text":              {"text/plain", "email=ada", 415, "a form or JSON"},
+		"no type":           {"", "email=ada", 415, "a form or JSON"},
+	} {
+		request := httptest.NewRequest(http.MethodPost, "/?email=query", strings.NewReader(test.body))
+		request.Header.Set("Content-Type", test.contentType)
+		response, err := routes.Test(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(response.Body)
+		if err := errors.Join(err, response.Body.Close()); err != nil {
+			t.Fatal(err)
+		}
+		if response.StatusCode != test.status || !strings.Contains(string(body), test.want) {
+			t.Errorf("%s: got %d %s", name, response.StatusCode, body)
+		}
+	}
+}
+
 func TestLimitedRequestsAreRefusedPerKey(t *testing.T) {
 	app := newApp(t, func(app *fiber.App) {
 		limit := conventions.LimitRequests(2, time.Minute, func(ctx fiber.Ctx) string { return conventions.FormValue(ctx, "email") })
@@ -142,7 +184,7 @@ func TestLimitedRequestsAreRefusedPerKey(t *testing.T) {
 		t.Errorf("retry after %q: %s", wait, refused)
 	}
 	app.SubmitForm("/", grace).Expect(204)
-	app.SendJSON(http.MethodPost, "/?email=ada@example.com", nil).Expect(429).Shows(`"status":429`)
+	app.SendJSON(http.MethodPost, "/", map[string]string{"email": "ada@example.com"}).Expect(429).Shows(`"status":429`)
 }
 
 func TestLimitsThatAllowNothingAreMistakes(t *testing.T) {
