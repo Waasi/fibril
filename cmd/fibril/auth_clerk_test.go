@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -95,6 +97,7 @@ func TestClerkUsesYourUserModel(t *testing.T) {
 	for problem, model := range map[string]string{
 		"ClerkID string": strings.Replace(clerkUser, "ClerkID ", "Other ", 1),
 		"Email string":   strings.Replace(clerkUser, "omitempty,email", "required,email", 1),
+		"omitempty":      strings.Replace(clerkUser, "omitempty,email", "email", 1),
 	} {
 		refused := seedWholeProject(t, pages(), models.Mongo)
 		writeSeed(t, refused, "pkgs/models/users/user.go", model)
@@ -108,13 +111,35 @@ func TestClerkUsesYourUserModel(t *testing.T) {
 }
 
 func TestAnUnusualLayoutIsExplained(t *testing.T) {
-	root := seedWholeProject(t, pages(), models.Mongo)
-	writeSeed(t, root, "views/components/page.templ", "package components\n\ntempl Page(title string) {\n\t{ children... }\n}\n")
-	before := readSeed(t, root, "views/components/page.templ")
-	if output := installClerk(t); !strings.Contains(output, "@clerk()") {
-		t.Errorf("the step is not explained:\n%s", output)
+	for name, layout := range map[string]string{
+		"no head":       "templ Page(title string) {\n\t{ children... }\n}\n",
+		"one-line head": "templ Page(title string) {\n\t<html>\n\t\t<head><title>{ title }</title></head>\n\t\t<body>{ children... }</body>\n\t</html>\n}\n",
+	} {
+		root := seedWholeProject(t, pages(), models.Mongo)
+		layout = "package components\n\n" + layout
+		writeSeed(t, root, "views/components/page.templ", layout)
+		if output := installClerk(t); !strings.Contains(output, "@clerk()") {
+			t.Errorf("%s: the step is not explained:\n%s", name, output)
+		}
+		if got := readSeed(t, root, "views/components/page.templ"); got != layout {
+			t.Errorf("%s was changed:\n%s", name, got)
+		}
 	}
-	if readSeed(t, root, "views/components/page.templ") != before {
-		t.Error("an unusual layout was changed")
+}
+
+func TestAMovedAuthenticationTypeIsNotWrittenAgain(t *testing.T) {
+	for _, provider := range []string{"password", "clerk"} {
+		root := seedWholeProject(t, pages(), models.Mongo)
+		installClerk(t)
+		moved := readSeed(t, root, signInTypesFile)
+		if err := os.Remove(filepath.Join(root, signInTypesFile)); err != nil {
+			t.Fatal(err)
+		}
+		writeSeed(t, root, "types/signin.go", moved)
+		before := snapshotOf(t, root)
+		if output, err := execute(t, "", "g", "auth", "--provider", provider); err == nil || !strings.Contains(err.Error(), signInTypesFile) {
+			t.Errorf("%s: %v\n%s", provider, err, output)
+		}
+		checkUnchanged(t, before, snapshotOf(t, root))
 	}
 }

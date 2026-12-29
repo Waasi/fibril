@@ -24,6 +24,7 @@ func (fake *Clerk) Settings() clerk.Settings {
 	return clerk.Settings{
 		Issuer:            Issuer,
 		SecretKey:         apiKey,
+		PublishableKey:    PublishableKey,
 		WebhookSecret:     WebhookSecret,
 		AuthorizedParties: []string{Party},
 		ReadsCookie:       true,

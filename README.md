@@ -152,7 +152,7 @@ Copy the settings from [Clerk's dashboard](https://dashboard.clerk.com) to `.env
 | Setting | What it is |
 |---|---|
 | `CLERK_ISSUER` | The Frontend API URL, such as `https://your-app.clerk.accounts.dev` |
-| `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` | The API keys. Both must belong to the same Clerk instance |
+| `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` | The API keys. Both must belong to the same Clerk instance. The server notices if one is for testing and the other for production, but not a secret key of another instance of the same kind |
 | `CLERK_WEBHOOK_SECRET` | The signing secret of the webhook. Without it, webhooks are refused |
 | `CLERK_AUTHORIZED_PARTIES` | The addresses of your pages, separated by commas. Tokens made for other pages are refused |
 | `CLERK_ACCEPT_MISSING_PARTY` | `true` also accepts tokens that name no page. Only set it if your apps need it |

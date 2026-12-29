@@ -49,7 +49,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Sign-in with Clerk
 
 - **How to reach it**: `fibril g auth --provider clerk` in a `--db mongo` project with pages
-- **What it does**: adds `/sign-up`, `/sign-in` and `/sign-out` with Clerk's components, the webhook `POST /webhooks/clerk`, a `User` model with a `ClerkID` if there is none, and tests that use an in-memory Clerk. `@clerk()` in `components.Page` loads Clerk's script on the pages that use that layout, which keeps its short-lived cookie fresh. Someone whose cookie expired passes through `/sign-in` and returns to the page they asked for. If the server refuses them again, the page says so instead of redirecting forever. The server doesn't start with a wrong `CLERK_` setting, or with keys of two Clerk instances, and names the setting. A project has one provider: the command refuses a second one and changes nothing.
+- **What it does**: adds `/sign-up`, `/sign-in` and `/sign-out` with Clerk's components, the webhook `POST /webhooks/clerk`, a `User` model with a `ClerkID` if there is none, and tests that use an in-memory Clerk. `@clerk()` in `components.Page` loads Clerk's script on the pages that use that layout, which keeps its short-lived cookie fresh. Someone whose cookie expired passes through `/sign-in` and returns to the page they asked for. If the server refuses them again, the page says so instead of redirecting forever. The server doesn't start with a wrong `CLERK_` setting, with a publishable key of another instance, or with a test key next to a live one, and names the setting. It can't notice a secret key of another instance of the same kind. A project has one provider: the command refuses a second one and changes nothing.
 
 ## Migrations
 

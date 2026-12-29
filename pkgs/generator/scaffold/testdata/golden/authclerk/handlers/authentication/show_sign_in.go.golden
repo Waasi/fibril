@@ -10,6 +10,7 @@ import (
 
 func showSignIn(_ types.Deps) fiber.Handler {
 	return func(ctx fiber.Ctx) error {
-		return conventions.Render(ctx, conventions.HTML(views.SignInHTML(conventions.ReturnPath(ctx, "/"))))
+		_, isSignedIn := conventions.CurrentSession(ctx)
+		return conventions.Render(ctx, conventions.HTML(views.SignInHTML(conventions.ReturnPath(ctx, "/"), isSignedIn)))
 	}
 }

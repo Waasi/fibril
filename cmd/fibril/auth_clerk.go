@@ -27,11 +27,11 @@ func (plan *authPlan) connectClerkPages(root string) error {
 		return nil
 	}
 	before, after, hasHead := strings.Cut(content, headEnd)
-	if !hasHead || strings.Contains(after, headEnd) {
+	indent := before[strings.LastIndex(before, "\n")+1:]
+	if !hasHead || strings.TrimSpace(indent) != "" || strings.Contains(after, headEnd) {
 		plan.manual = append(plan.manual, "In your page layout in views/components, add this inside <head>, so that Clerk loads on your pages:\n  "+clerkComponent)
 		return nil
 	}
-	indent := before[strings.LastIndex(before, "\n")+1:]
 	plan.replace(models.File{Path: pageLayout, Content: []byte(before + "\t" + clerkComponent + "\n" + indent + headEnd + after), Update: true})
 	return nil
 }
@@ -47,9 +47,14 @@ func (plan *authPlan) contentOf(root, name string) ([]byte, error) {
 
 func checkClerkUser(fields []wiring.Field) error {
 	isClerkID := func(field wiring.Field) bool { return isStoredAs(field, "ClerkID", "clerkId") }
-	isEmail := func(field wiring.Field) bool { return isStoredAs(field, "Email", "email") && !isRequired(field) }
+	isEmail := func(field wiring.Field) bool { return isStoredAs(field, "Email", "email") && allowsEmpty(field) }
 	if slices.ContainsFunc(fields, isClerkID) && slices.ContainsFunc(fields, isEmail) {
 		return nil
 	}
 	return errors.New("users of Clerk have an ID, and an email only once it's verified. Give the User model in pkgs/models/users these fields, then run the command again:\n  Email string `json:\"email\" bson:\"email\" validate:\"omitempty,email\"`\n  ClerkID string `json:\"clerkId\" bson:\"clerkId\" validate:\"required\"`")
+}
+
+func allowsEmpty(field wiring.Field) bool {
+	rules := field.Tag.Get("validate")
+	return rules == "" || (slices.Contains(strings.Split(rules, ","), "omitempty") && !isRequired(field))
 }

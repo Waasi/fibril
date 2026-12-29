@@ -2,6 +2,7 @@ package authentication_test
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +31,11 @@ func TestClerkSessionsSignPeopleIn(t *testing.T) {
 	site.WithBearer(signed).Get("/whoami", "").Expect(http.StatusOK).Shows("[" + email + "]")
 	if stored := site.stored(); len(stored) != 1 || stored[0].ClerkID != clerkID {
 		t.Errorf("stored %+v", stored)
+	}
+	for session, isAccepted := range map[string]bool{signed: true, "": false} {
+		if _, body, _ := site.visit("/sign-in", session); strings.Contains(body, " data-accepted") != isAccepted {
+			t.Errorf("the page should know that accepting the session is %t:\n%s", isAccepted, body)
+		}
 	}
 	token.ExpiresAt = time.Now().Add(-time.Minute)
 	if status, _, header := site.visit("/whoami?page=2", site.fake.Sign(t, token)); status != http.StatusSeeOther || header.Get("Location") != "/sign-in?return_to=%2Fwhoami%3Fpage%3D2" {

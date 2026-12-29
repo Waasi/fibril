@@ -31,8 +31,10 @@ func TestPagesUseTheInstanceOfTheirKey(t *testing.T) {
 }
 
 func TestWrongPublishableKeysAreRefused(t *testing.T) {
-	if _, err := clerkpage.New(keyFor("other.example.test"), "https://clerk.example.test"); !errors.Is(err, clerkpage.ErrAnotherInstance) {
-		t.Errorf("another instance: got %v", err)
+	for _, issuer := range []string{"https://clerk.example.test", "https://clerk.example.test/"} {
+		if _, err := clerkpage.New(keyFor("other.example.test"), issuer); !errors.Is(err, clerkpage.ErrAnotherInstance) {
+			t.Errorf("another instance than %s: got %v", issuer, err)
+		}
 	}
 	for _, key := range []string{"", "sk_test_abc", "pk_test_", "pk_test_%%%", "pk_test_" + base64.StdEncoding.EncodeToString([]byte("clerk.example.test"))} {
 		if _, err := clerkpage.New(key, "https://clerk.example.test"); !errors.Is(err, clerkpage.ErrInvalidKey) {

@@ -9,12 +9,14 @@ import (
 	sdk "github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/user"
 
+	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
 	"github.com/waasi/fibril/pkgs/models"
 )
 
 type Settings struct {
 	Issuer              string
 	SecretKey           string
+	PublishableKey      string
 	WebhookSecret       string
 	AuthorizedParties   []string
 	AcceptsMissingParty bool
@@ -40,6 +42,7 @@ type Provider[User any] struct {
 	keys       *keyring
 	users      *user.Client
 	webhookKey []byte
+	page       clerkpage.Settings
 }
 
 type keyring struct {

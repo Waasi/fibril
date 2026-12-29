@@ -441,6 +441,12 @@ func TestWrongSettingsAreNamed(t *testing.T) {
 		"SecretKey": {
 			func(settings *clerk.Settings) { settings.SecretKey = "" },
 			func(settings *clerk.Settings) { settings.SecretKey = "pk_test_private" },
+			func(settings *clerk.Settings) { settings.SecretKey = "sk_live_private" },
+		},
+		"PublishableKey": {
+			func(settings *clerk.Settings) { settings.PublishableKey = "" },
+			func(settings *clerk.Settings) { settings.PublishableKey = "pk_test_nope" },
+			func(settings *clerk.Settings) { settings.Issuer = "https://other.example.test/" },
 		},
 		"WebhookSecret": {
 			func(settings *clerk.Settings) { settings.WebhookSecret = "whsec_" },
@@ -462,6 +468,11 @@ func TestWrongSettingsAreNamed(t *testing.T) {
 		}
 	}
 	newFixture(t, func(settings *clerk.Settings) { settings.AuthorizedParties, settings.AcceptsMissingParty = nil, true })
+	newFixture(t, func(settings *clerk.Settings) { settings.PublishableKey, settings.ReadsCookie = "", false })
+	page := newFixture(t).provider.Page()
+	if page.PublishableKey != clerktest.PublishableKey || page.FrontendURL != clerktest.Issuer {
+		t.Errorf("the pages get %+v", page)
+	}
 	slash := newFixture(t, func(settings *clerk.Settings) { settings.Issuer += "/" })
 	if _, err := slash.bearer(slash.fake.Sign(t, clerktest.NewToken("user_ada"))); err != nil {
 		t.Errorf("an issuer with a slash: got %v", err)

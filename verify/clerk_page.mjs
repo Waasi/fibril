@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const source = readFileSync(process.argv[2], "utf8").match(/<script>\n([\s\S]*?)<\/script>/)[1];
-const run = async ({ kind, returnTo = "/invoices", signedIn = false, storage = new Map(), loadFails = false, signOutFails = false }) => {
+const run = async ({ kind, returnTo = "/invoices", signedIn = false, storage = new Map(), accepted = false, loadFails = false, signOutFails = false }) => {
   const log = []; let clicked;
   const problem = { hidden: true, textContent: "" };
-  const place = kind && { dataset: { clerk: kind, returnTo }, replaceChildren: () => log.push("cleared"), querySelector: () => ({ addEventListener: (_, f) => { clicked = f; } }) };
+  const place = kind && { dataset: { clerk: kind, returnTo, ...(accepted && { accepted: "" }) }, replaceChildren: () => log.push("cleared"), querySelector: () => ({ addEventListener: (_, f) => { clicked = f; } }) };
   const Clerk = {
     isSignedIn: signedIn,
     load: async (o) => { if (loadFails) throw new Error("offline"); log.push("load " + o.signInUrl + " ui=" + o.ui.ClerkUI); },
@@ -34,6 +34,9 @@ assert.deepEqual(await run({ kind: "sign-in", loadFails: true }), ["PROBLEM Sign
 assert.deepEqual(await run(expired), [loaded, "getToken true", "go /invoices"]);
 assert.deepEqual(await run(expired), [loaded, "cleared", refused]);
 assert.deepEqual(await run({ ...expired, returnTo: "/orders" }), [loaded, "getToken true", "go /orders"]);
+assert.deepEqual(await run({ ...expired, returnTo: "/orders", accepted: true }), [loaded, "getToken true", "go /orders"]);
+expired.storage.set("clerk-return", JSON.stringify(["/invoices", Date.now() - 40000]));
+assert.deepEqual(await run(expired), [loaded, "cleared", refused]);
 expired.storage.set("clerk-return", JSON.stringify(["/invoices", Date.now() - 60000]));
 assert.deepEqual(await run(expired), [loaded, "getToken true", "go /invoices"]);
 

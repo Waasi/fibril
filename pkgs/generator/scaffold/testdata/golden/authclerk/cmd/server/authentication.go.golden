@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/waasi/fibril/pkgs/clerk"
-	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
 	"github.com/waasi/fibril/pkgs/data/accounts"
 	"github.com/waasi/fibril/pkgs/data/mongo"
 
@@ -21,6 +20,7 @@ func newAuthentication(database mongo.Database) types.Authentication {
 	provider, err := clerk.New(accounts.NewClerk[users.User](stores.NewUserStore(database), users.NewAccount), clerk.Settings{
 		Issuer:              os.Getenv("CLERK_ISSUER"),
 		SecretKey:           os.Getenv("CLERK_SECRET_KEY"),
+		PublishableKey:      os.Getenv("CLERK_PUBLISHABLE_KEY"),
 		WebhookSecret:       os.Getenv("CLERK_WEBHOOK_SECRET"),
 		AuthorizedParties:   authorizedParties(),
 		AcceptsMissingParty: acceptsMissingParty(),
@@ -28,14 +28,10 @@ func newAuthentication(database mongo.Database) types.Authentication {
 	})
 	if err != nil {
 		invalid, _ := errors.AsType[clerk.InvalidSetting](err)
-		variable := map[string]string{"Issuer": "CLERK_ISSUER", "SecretKey": "CLERK_SECRET_KEY", "WebhookSecret": "CLERK_WEBHOOK_SECRET", "AuthorizedParties": "CLERK_AUTHORIZED_PARTIES"}[invalid.Name]
+		variable := map[string]string{"Issuer": "CLERK_ISSUER", "SecretKey": "CLERK_SECRET_KEY", "PublishableKey": "CLERK_PUBLISHABLE_KEY", "WebhookSecret": "CLERK_WEBHOOK_SECRET", "AuthorizedParties": "CLERK_AUTHORIZED_PARTIES"}[invalid.Name]
 		log.Fatalf("%s: %v", variable, invalid.Err)
 	}
-	page, err := clerkpage.New(os.Getenv("CLERK_PUBLISHABLE_KEY"), os.Getenv("CLERK_ISSUER"))
-	if err != nil {
-		log.Fatalf("CLERK_PUBLISHABLE_KEY: %v", err)
-	}
-	return types.Authentication{Authenticator: provider, Webhooks: provider, Page: page}
+	return types.Authentication{Authenticator: provider, Webhooks: provider, Page: provider.Page()}
 }
 
 func authorizedParties() []string {

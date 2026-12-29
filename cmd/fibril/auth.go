@@ -166,8 +166,11 @@ func (plan *authPlan) addProvider(found project.Project) error {
 
 func checkProvider(root, provider string) error {
 	content, err := readProjectFile(root, signInTypesFile)
-	if err != nil || content == nil {
+	if err != nil {
 		return err
+	}
+	if content == nil {
+		return errors.New("Deps already has " + authDependency.Name + " " + authDependency.Type + ", but " + signInTypesFile + " doesn't exist: move the " + authDependency.Type + " type back to that file first")
 	}
 	fields, err := wiring.Fields(content, "Authentication")
 	if err != nil {

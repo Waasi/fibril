@@ -2,17 +2,17 @@ package authentication
 
 import "demo/views/components"
 
-templ SignUpHTML(returnTo string) {
+templ SignUpHTML(returnTo string, isSignedIn bool) {
 	@page("Create an account") {
-		<div data-clerk="sign-up" data-return-to={ returnTo }>
+		<div data-clerk="sign-up" data-return-to={ returnTo } data-accepted?={ isSignedIn }>
 			@loading()
 		</div>
 	}
 }
 
-templ SignInHTML(returnTo string) {
+templ SignInHTML(returnTo string, isSignedIn bool) {
 	@page("Sign in") {
-		<div data-clerk="sign-in" data-return-to={ returnTo }>
+		<div data-clerk="sign-in" data-return-to={ returnTo } data-accepted?={ isSignedIn }>
 			@loading()
 		</div>
 	}

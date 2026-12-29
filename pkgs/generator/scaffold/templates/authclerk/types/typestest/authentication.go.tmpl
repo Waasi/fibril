@@ -2,7 +2,6 @@ package typestest
 
 import (
 	"github.com/waasi/fibril/pkgs/clerk"
-	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
 	"github.com/waasi/fibril/pkgs/clerk/clerktest"
 	"github.com/waasi/fibril/pkgs/data/accounts"
 
@@ -15,11 +14,7 @@ func WithClerk(deps types.Deps, fake *clerktest.Clerk) types.Deps {
 	if err != nil {
 		panic(err)
 	}
-	page, err := clerkpage.New(clerktest.PublishableKey, clerktest.Issuer)
-	if err != nil {
-		panic(err)
-	}
-	deps.Auth = types.Authentication{Authenticator: provider, Webhooks: provider, Page: page}
+	deps.Auth = types.Authentication{Authenticator: provider, Webhooks: provider, Page: provider.Page()}
 	return deps
 }
 

@@ -11,6 +11,7 @@ func New(publishableKey, issuer string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	issuer = strings.TrimSuffix(issuer, "/")
 	issuedBy, err := url.Parse(issuer)
 	if err != nil {
 		return Settings{}, err
@@ -18,5 +19,5 @@ func New(publishableKey, issuer string) (Settings, error) {
 	if issuedBy.Path == "" && issuedBy.Host != host {
 		return Settings{}, fmt.Errorf("%w: it is for %s, and the issuer is %s", ErrAnotherInstance, host, issuedBy.Host)
 	}
-	return Settings{PublishableKey: publishableKey, FrontendURL: strings.TrimSuffix(issuer, "/")}, nil
+	return Settings{PublishableKey: publishableKey, FrontendURL: issuer}, nil
 }

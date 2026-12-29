@@ -23,7 +23,8 @@ templ clerk() {
 				};
 				const comeBack = async (destination) => {
 					const [previous, at] = JSON.parse(sessionStorage.getItem(attempts) || "[]");
-					if (previous === destination && Date.now() - at < 10000) {
+					const isAccepted = place.dataset.accepted !== undefined;
+					if (!isAccepted && previous === destination && Date.now() - at < 50000) {
 						place.replaceChildren();
 						explain("You're signed in, but this site didn't accept it. Sign out at /sign-out, then try again.");
 						return;

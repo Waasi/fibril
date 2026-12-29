@@ -11,6 +11,7 @@ import (
 	sdk "github.com/clerk/clerk-sdk-go/v2"
 	"github.com/clerk/clerk-sdk-go/v2/jwt"
 
+	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/models/auth"
 )
@@ -42,6 +43,10 @@ func (provider Provider[User]) Authenticate(ctx context.Context, credentials aut
 		CreatedAt: time.Unix(*claims.IssuedAt, 0),
 		ExpiresAt: time.Unix(*claims.Expiry, 0).Add(clockDifference),
 	}}, nil
+}
+
+func (provider Provider[User]) Page() clerkpage.Settings {
+	return provider.page
 }
 
 func (provider Provider[User]) verify(ctx context.Context, token string) (*sdk.SessionClaims, error) {

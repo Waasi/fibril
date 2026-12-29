@@ -762,6 +762,7 @@ clerk_pages() {
 	refuse_to_start "$port" CLERK_ISSUER CLERK_ISSUER=
 	export CLERK_ISSUER=https://clerk.example.test CLERK_SECRET_KEY=sk_test_verify CLERK_PUBLISHABLE_KEY=$key CLERK_WEBHOOK_SECRET=whsec_$secret CLERK_AUTHORIZED_PARTIES="$app, https://example.com"
 	refuse_to_start "$port" CLERK_SECRET_KEY CLERK_SECRET_KEY=pk_test
+	refuse_to_start "$port" CLERK_SECRET_KEY CLERK_SECRET_KEY=sk_live_verify
 	refuse_to_start "$port" CLERK_PUBLISHABLE_KEY "CLERK_PUBLISHABLE_KEY=pk_test_$(printf 'other.example.test$' | base64)"
 	refuse_to_start "$port" CLERK_WEBHOOK_SECRET CLERK_WEBHOOK_SECRET=nope
 	refuse_to_start "$port" CLERK_AUTHORIZED_PARTIES CLERK_AUTHORIZED_PARTIES=
