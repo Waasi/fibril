@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/models"
 )
 
@@ -22,7 +23,7 @@ var (
 func runAuth(t *testing.T, provider string, flags ...string) (string, error) {
 	t.Helper()
 	t.Setenv("GOPROXY", "off")
-	return execute(t, "", append([]string{"g", "auth", "--provider", provider}, flags...)...)
+	return execute(t, "", append([]string{"g", "auth", "--skip-check", "--provider", provider}, flags...)...)
 }
 
 func mustSignInWith(t *testing.T, provider string, flags ...string) string {
@@ -42,6 +43,13 @@ func openSignIn(t *testing.T, formats []models.Format, provider string) string {
 	return root
 }
 
+func withoutName(root, name, content string) string {
+	if name != "views/mailers/layout.templ" {
+		return content
+	}
+	return strings.ReplaceAll(content, ">"+filepath.Base(root)+"<", ">demo<")
+}
+
 func relativeSnapshot(t *testing.T, root string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -50,10 +58,7 @@ func relativeSnapshot(t *testing.T, root string) map[string]string {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if relative == "views/mailers/layout.templ" {
-			content = strings.ReplaceAll(content, ">"+filepath.Base(root)+"<", ">demo<")
-		}
-		files[relative] = content
+		files[relative] = withoutName(root, relative, content)
 	}
 	return files
 }
@@ -227,42 +232,12 @@ func TestSwitchingKeepsHowAccountsStart(t *testing.T) {
 	}
 }
 
-func TestSwitchingRefusesToBreakYourCode(t *testing.T) {
-	for name, test := range map[string]struct {
-		from, file, source, want string
-	}{
-		"passwords in a handler": {passwordProvider, "handlers/home/own.go", "package home\n\nfunc own(deps types.Deps) any { return deps.Auth.Passwords }\n", "handlers/home/own.go uses Auth.Passwords"},
-		"a limit":                {passwordProvider, "routers/home/own.go", "package home\n\nfunc (router HomeRouter) own() any { return router.middlewares.RateLimit.SignUpByAddress }\n", "routers/home/own.go uses middlewares.RateLimit"},
-		"the reset email":        {passwordProvider, "handlers/home/own.go", "package home\n\nimport emails \"demo/views/mailers\"\n\nvar own = emails.SendResetPassword\n", "handlers/home/own.go uses mailers.SendResetPassword"},
-		"a handler":              {passwordProvider, "routers/home/own.go", "package home\n\nfunc (router HomeRouter) own() any { return router.handlers.Authentication.ForgotPassword }\n", "uses Authentication.ForgotPassword"},
-		"a helper":               {passwordProvider, "handlers/authentication/own.go", "package authentication\n\nvar own = renderProblems\n", "handlers/authentication/own.go uses renderProblems"},
-		"a test":                 {clerkProvider, "handlers/home/own_test.go", "package home_test\n\nimport \"demo/types/typestest\"\n\nvar own = typestest.WithClerk\n", "handlers/home/own_test.go uses typestest.WithClerk"},
-		"webhooks":               {clerkProvider, "handlers/home/own.go", "package home\n\nfunc own(deps types.Deps) any { return deps.Auth.Webhooks }\n", "uses Auth.Webhooks"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			root := openSignIn(t, pages(), test.from)
-			writeSeed(t, root, test.file, test.source)
-			expectRefusal(t, root, otherProvider[test.from], test.want)
-			expectRefusal(t, root, otherProvider[test.from], test.want, "--force")
-		})
-	}
-}
-
-func TestSwitchingIgnoresNamesOfYourOwn(t *testing.T) {
-	root := openSignIn(t, pages(), passwordProvider)
-	writeSeed(t, root, "handlers/home/own.go", "package home\n\ntype limits struct{ RateLimit, Passwords int }\n\nfunc refuse(UploadRateLimit limits) int { return UploadRateLimit.RateLimit + UploadRateLimit.Passwords }\n\nvar own = refuse(limits{})\n")
-	writeSeed(t, root, "handlers/authentication/own.go", "package authentication\n\nfunc own() int { refuse := 1; return refuse }\n")
-	mustSignInWith(t, clerkProvider)
-}
-
 func TestSwitchingRefusesNamesThatAreTaken(t *testing.T) {
 	for name, test := range map[string]struct {
 		to, file, source, want string
 	}{
-		"a file":     {clerkProvider, "handlers/authentication/receive_webhook.go", "package authentication\n", "handlers/authentication/receive_webhook.go"},
-		"a function": {clerkProvider, "cmd/server/own.go", "package main\n\nfunc authorizedParties() {}\n", "cmd/server already declares authorizedParties"},
-		"a constant": {passwordProvider, "pkgs/utils/own.go", "package utils\n\nconst SessionLifetime = 1\n", "pkgs/utils already declares SessionLifetime"},
-		"a folder":   {passwordProvider, "middlewares/ratelimit/own.go", "package ratelimit\n", "middlewares/ratelimit"},
+		"a file":   {clerkProvider, "handlers/authentication/receive_webhook.go", "package authentication\n", "handlers/authentication/receive_webhook.go"},
+		"a folder": {passwordProvider, "middlewares/ratelimit/own.go", "package ratelimit\n", "middlewares/ratelimit"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := openSignIn(t, pages(), otherProvider[test.to])
@@ -317,51 +292,155 @@ func TestSwitchingRemovesClerkFromTheLayout(t *testing.T) {
 	}
 }
 
-func TestAMigrationKnowsTheCollectionOfTheUsers(t *testing.T) {
-	root := openSignIn(t, pages(), passwordProvider)
-	for name, content := range relativeSnapshot(t, root) {
-		if name == "pkgs/mongo/users.go" {
-			writeSeed(t, root, name, strings.Replace(strings.Replace(content, `"users")`, `"people")`, 1), `EnsureUniqueIndexes(ctx, "email")`, `EnsureUniqueIndexes(ctx, "clerkId")`, 1))
+func applied(t *testing.T, root string, plan authPlan) map[string]string {
+	t.Helper()
+	files := relativeSnapshot(t, root)
+	for _, file := range plan.files {
+		files[file.Path] = withoutName(root, file.Path, string(file.Content))
+	}
+	for _, name := range plan.change.removed {
+		delete(files, name)
+	}
+	delete(files, ".env")
+	for _, name := range slices.Collect(maps.Keys(files)) {
+		if _, migration, isMigration := strings.Cut(name, "_switch_to_"); isMigration {
+			delete(files, name)
+			files["migration "+migration] = ""
 		}
 	}
-	mustSignInWith(t, clerkProvider)
-	for name, content := range relativeSnapshot(t, root) {
-		if strings.HasSuffix(name, "_switch_to_clerk.go") && strings.Contains(content, `database.Collection("people"), "email"`) {
-			return
-		}
-	}
-	t.Error("the migration changes another collection")
+	return files
 }
 
-func TestAnInterruptedSwitchCanBeFinished(t *testing.T) {
+func TestASwitchThatStoppedAnywhereCanBeFinished(t *testing.T) {
 	for from, to := range otherProvider {
-		whole := openSignIn(t, pages(), from)
-		mustSignInWith(t, to)
-		finished := relativeSnapshot(t, whole)
 		root := openSignIn(t, pages(), from)
-		blocked := map[string]string{passwordProvider: "handlers/authentication/sign_in.go", clerkProvider: "handlers/authentication/receive_webhook.go"}[from]
-		folder := filepath.Join(root, filepath.Dir(blocked))
-		content := readSeed(t, root, blocked)
-		mustSignInWith(t, to)
-		if err := os.MkdirAll(folder, 0o755); err != nil {
+		found, err := project.Find(root)
+		if err != nil {
 			t.Fatal(err)
 		}
-		writeSeed(t, root, blocked, content)
-		types := openSignIn(t, pages(), from)
-		installed := readSeed(t, types, signInTypesFile)
-		t.Chdir(root)
-		writeSeed(t, root, signInTypesFile, installed)
-		mustSignInWith(t, to)
-		resumed := relativeSnapshot(t, root)
-		strip := func(files map[string]string) map[string]string {
-			kept := maps.Clone(files)
-			maps.DeleteFunc(kept, func(name, _ string) bool {
-				return name == ".env" || name == "fibril.lock.json" || strings.HasPrefix(name, "pkgs/db/migrations/")
-			})
-			return kept
+		first, err := planAuth(found, to)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !maps.Equal(strip(resumed), strip(finished)) || !slices.Equal(migrationsIn(resumed), migrationsIn(finished)) {
-			t.Errorf("to %s: the second run left another project than a switch that wasn't interrupted: %v, %v", to, migrationsIn(resumed), migrationsIn(finished))
+		want := applied(t, root, first)
+		expectSame := func(step string) {
+			t.Helper()
+			again, err := planAuth(found, to)
+			if err != nil || len(again.outdated) > 0 {
+				t.Fatalf("to %s, stopped after %s: %v, %v", to, step, again.outdated, err)
+			}
+			if got := applied(t, root, again); !maps.Equal(got, want) {
+				for name := range maps.All(got) {
+					if got[name] != want[name] {
+						t.Errorf("to %s, stopped after %s: %s differs", to, step, name)
+					}
+				}
+			}
+		}
+		for _, file := range first.files {
+			if file.Path != signInTypesFile {
+				writeSeed(t, root, file.Path, string(file.Content))
+				expectSame(file.Path)
+			}
+		}
+		for _, name := range first.change.removed {
+			if err := deleteFiles(root, []string{name}); err != nil {
+				t.Fatal(err)
+			}
+			expectSame("deleting " + name)
+		}
+	}
+}
+
+func TestAFailedSwitchPutsEveryFileBack(t *testing.T) {
+	for from, to := range otherProvider {
+		root := openSignIn(t, pages(), from)
+		writeSeed(t, root, "views/components/clerk_templ.go", "package components\n")
+		before := snapshotOf(t, root)
+		output, err := execute(t, "", "g", "auth", "--provider", to)
+		if err == nil || !strings.Contains(err.Error(), "every file is back as it was") {
+			t.Errorf("to %s: %v\n%s", to, err, output)
+		}
+		checkUnchanged(t, before, snapshotOf(t, root))
+	}
+}
+
+func TestASwitchThatIsKeptIsExplainedEvenIfItFails(t *testing.T) {
+	root := openSignIn(t, pages(), passwordProvider)
+	writeSeed(t, root, "handlers/generate.go", "package handlers\n\n//go:generate false\n")
+	output, err := runAuth(t, clerkProvider)
+	if err == nil || !strings.Contains(err.Error(), "go generate") {
+		t.Errorf("got %v", err)
+	}
+	for _, want := range []string{"delete  handlers/authentication/sign_in.go", "fibril db:migrate", "TOKEN_KEY"} {
+		if !strings.Contains(output, want) {
+			t.Errorf("the output doesn't say %q:\n%s", want, output)
+		}
+	}
+}
+
+func TestAnEditedUserKeepsItsTestsInStepWithTheStore(t *testing.T) {
+	fitting := strings.Replace(strings.Replace(editedUser, "required,email", "omitempty,email", 1), "\tEmail", "\tClerkID string `json:\"clerkId\" bson:\"clerkId\"`\n\tEmail", 1)
+	root := openSignIn(t, pages(), passwordProvider)
+	writeSeed(t, root, "pkgs/models/users/types.go", fitting)
+	mustSignInWith(t, clerkProvider)
+	if test := readSeed(t, root, "pkgs/mongo/users_test.go"); !strings.Contains(test, `"clerkId"`) || strings.Contains(test, `"email"`) {
+		t.Errorf("the test of the store became:\n%s", test)
+	}
+	if sample := readSeed(t, root, "pkgs/models/users/userstest/new.go"); !strings.Contains(sample, "ClerkID:") {
+		t.Errorf("the sample became:\n%s", sample)
+	}
+	edited := openSignIn(t, pages(), passwordProvider)
+	writeSeed(t, edited, "pkgs/models/users/types.go", fitting)
+	test := readSeed(t, edited, "pkgs/mongo/users_test.go") + "\nfunc own() {}\n"
+	writeSeed(t, edited, "pkgs/mongo/users_test.go", test)
+	if output := mustSignInWith(t, clerkProvider); !strings.Contains(output, "You changed pkgs/mongo/users_test.go") || readSeed(t, edited, "pkgs/mongo/users_test.go") != test {
+		t.Errorf("the edited test is not explained or was changed:\n%s", output)
+	}
+}
+
+func TestRunningTheSameProviderAgainAllowsMovedFunctions(t *testing.T) {
+	root := openSignIn(t, pages(), passwordProvider)
+	wiring := readSeed(t, root, "cmd/server/authentication.go")
+	at := strings.Index(wiring, "func newTokenKeys(")
+	if at < 0 {
+		t.Fatal("the wiring has no newTokenKeys")
+	}
+	writeSeed(t, root, "cmd/server/authentication.go", wiring[:at])
+	writeSeed(t, root, "cmd/server/tokens.go", "package main\n\n"+wiring[at:])
+	before := snapshotOf(t, root)
+	mustSignInWith(t, passwordProvider)
+	checkUnchanged(t, before, snapshotOf(t, root))
+}
+
+func TestAnotherCheckoutInsideTheProjectDoesNotKeepSettings(t *testing.T) {
+	root := openSignIn(t, pages(), passwordProvider)
+	writeSeed(t, root, ".claude/worktrees/copy/go.mod", "module demo\n")
+	writeSeed(t, root, ".claude/worktrees/copy/own.go", "package demo\n\nconst own = \"TOKEN_KEY\"\n")
+	writeSeed(t, root, ".github/workflows/ci.yml", "env:\n  TOKEN_GRACE: 5s\n")
+	mustSignInWith(t, clerkProvider)
+	if example := readSeed(t, root, ".env.example"); strings.Contains(example, "TOKEN_KEY=") || !strings.Contains(example, "TOKEN_GRACE=10s") {
+		t.Errorf("got:\n%s", example)
+	}
+}
+
+func TestTheMigrationNamesTheCollectionOfTheUsers(t *testing.T) {
+	for from, to := range otherProvider {
+		root := openSignIn(t, pages(), from)
+		store := strings.Replace(readSeed(t, root, userStoreFile), `EnsureUniqueIndexes(ctx, "email")`, `EnsureUniqueIndexes(ctx, "clerkId")`, 1)
+		writeSeed(t, root, userStoreFile, strings.Replace(store, `"users")`, "collectionName)", 1))
+		expectRefusal(t, root, to, "can't read its name", "--force")
+		writeSeed(t, root, userStoreFile, strings.Replace(store, `"users")`, "\n\t\t\"people\",\n\t)", 1))
+		mustSignInWith(t, to)
+		isNamed := func(name, content string) bool {
+			return strings.Contains(name, "_switch_to_") && strings.Contains(content, `database.Collection("people")`)
+		}
+		found := false
+		for name, content := range relativeSnapshot(t, root) {
+			found = found || isNamed(name, content)
+		}
+		if !found {
+			t.Errorf("the migration to %s changes another collection", to)
 		}
 	}
 }

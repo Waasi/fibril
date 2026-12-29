@@ -750,8 +750,6 @@ clerk_pages() {
 	before=$(snapshot)
 	fibril g auth --provider clerk
 	[[ $(snapshot) == "$before" ]] || fail "installing Clerk twice changed files"
-	if fibril g auth --provider password; then fail "a project got two sign-in providers"; fi
-	[[ $(snapshot) == "$before" ]] || fail "a refused provider changed files"
 	if grep -rn 't.Skip' handlers views; then fail "sign-in got tests to fill in"; fi
 
 	step "a page for signed-in people"
@@ -1013,6 +1011,21 @@ switch_provider() {
 	go build -o "$TMPDIR/server" ./cmd/server
 }
 
+refuse_switch() {
+	local provider=$1 file=$2 want=$3 before
+	mkdir -p "$(dirname "$file")"
+	cat >"$file"
+	go generate ./...
+	go vet ./... || fail "$file does not compile before the switch"
+	before=$(snapshot)
+	if fibril g auth --provider "$provider" --force >"$TMPDIR/refused.txt" 2>&1; then fail "the switch broke $file"; fi
+	cat "$TMPDIR/refused.txt"
+	grep -qF "$want" "$TMPDIR/refused.txt" || fail "the switch did not say $want"
+	[[ $(snapshot) == "$before" ]] || fail "a refused switch changed files"
+	rm "$file"
+	rm -f "${file%.templ}_templ.go"
+}
+
 link_clerk_user() {
 	mkdir cmd/link
 	cat >cmd/link/main.go <<-'GO'
@@ -1071,6 +1084,10 @@ switch_pages() {
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
 
+	step "a switch that breaks the project's own code changes nothing"
+	refuse_switch clerk handlers/accounts/own.go Passwords <<<$'package accounts\n\nimport "switching/types"\n\nfunc own(deps types.Deps) any {\n\tsignIn := deps.Auth\n\treturn signIn.Passwords\n}'
+	refuse_switch clerk views/accounts/own.templ FormData <<<$'package accounts\n\nimport "switching/views/authentication"\n\ntempl Own(form authentication.FormData) {\n\t<p>{ form.Email }</p>\n}'
+
 	switch_provider clerk
 	if grep -rnE 'Passwords|ratelimit|ResetPassword' cmd handlers middlewares routers types views --include=*.go --include=*.templ | grep .; then fail "sign-in with a password was left behind"; fi
 	step "people keep their accounts with Clerk"
@@ -1083,6 +1100,7 @@ switch_pages() {
 	wait "$server" || fail "the server did not shut down cleanly"
 	link_clerk_user
 
+	refuse_switch password handlers/authentication/own.go 'renderProblems redeclared' <<<$'package authentication\n\nfunc renderProblems() {}\n\nvar _ = renderProblems'
 	switch_provider password
 	if grep -rnE '@clerk\(|clerkpage|Webhooks' cmd handlers middlewares routers types views --include=*.go --include=*.templ | grep .; then fail "sign-in with Clerk was left behind"; fi
 	step "whoever set the password of a linked account can't use it anymore"

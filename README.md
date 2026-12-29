@@ -174,7 +174,7 @@ In tests, `clerktest.New()` replaces Clerk, so they need no account or network.
 
 #### Switching providers
 
-To move a project from passwords to Clerk, or back, run the command with the other provider. Commit first, and see what would change:
+To move a project from passwords to Clerk, or back, run the command with the other provider. Commit first, and look at what would change:
 
 ```sh
 fibril g auth --provider clerk --dry-run
@@ -182,11 +182,15 @@ fibril g auth --provider clerk
 fibril db:migrate
 ```
 
-Your handlers, policies and views stay as they are, because `RequireUser` and `CurrentUser` work the same way with both. The command replaces the sign-in files, the wiring and the settings, and lists what it did. It adds a migration, so run `fibril db:migrate` before you start the server. It writes nothing if:
+Your handlers, policies and views stay as they are, because `RequireUser` and `CurrentUser` work the same way with both. The command replaces the sign-in files, the wiring and the settings, and lists what it did. It adds a migration, so run `fibril db:migrate` before you start the server.
 
-- your code uses something that only the old provider has, such as `Auth.Passwords`: it names each file
+The command stops before it writes anything if:
+
 - you changed a sign-in file that has to be replaced or deleted. `--force` does it anyway
 - your `User` doesn't fit the new provider: it says what to change
+- one of your files has a name that the new provider needs
+
+Then it compiles the project. If your code still uses something that only the old provider has, such as `Auth.Passwords`, it shows the compiler's errors and puts every file back as it was. To keep the new files and fix your code afterwards, pass `--skip-check`.
 
 If it's interrupted, run it again.
 

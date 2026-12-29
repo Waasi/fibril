@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,8 +12,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/waasi/fibril/pkgs/generator/engine"
-	"github.com/waasi/fibril/pkgs/generator/lockfile"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/roots"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
@@ -61,10 +57,10 @@ func (plan *authPlan) prepareSwitch(found project.Project) error {
 	if plan.change.wanted, err = plan.parts.files(found.Module, plan.provider); err != nil {
 		return err
 	}
-	return plan.checkNewNames(found.Root)
+	return plan.checkNewFolders(found.Root)
 }
 
-func (plan *authPlan) checkNewNames(root string) error {
+func (plan *authPlan) checkNewFolders(root string) error {
 	change := plan.change
 	for _, folder := range authFolders[plan.provider] {
 		if slices.ContainsFunc(change.old, func(file models.File) bool { return path.Dir(file.Path) == folder }) {
@@ -76,20 +72,6 @@ func (plan *authPlan) checkNewNames(root string) error {
 		}
 		if slices.ContainsFunc(sources, func(source models.File) bool { return !change.isWanted(source.Path) }) {
 			return nameIsTaken(folder)
-		}
-	}
-	for file, names := range authNames[plan.provider] {
-		if !change.isWanted(file) {
-			continue
-		}
-		known, err := declaredBesides(root, path.Dir(file), func(name string) bool { return change.isOld(name) || change.isWanted(name) })
-		if err != nil {
-			return err
-		}
-		for _, name := range names {
-			if slices.Contains(known, name) {
-				return declarationIsTaken(path.Dir(file), name)
-			}
 		}
 	}
 	return nil
@@ -171,12 +153,12 @@ func (plan *authPlan) switchUser(found project.Project) error {
 	if err != nil {
 		return err
 	}
-	isGenerated := bytes.Equal(contentIn(sources, userTypesFile), contentIn(old, userTypesFile))
+	types := contentIn(sources, userTypesFile)
+	isGenerated := types != nil && (bytes.Equal(types, contentIn(old, userTypesFile)) || bytes.Equal(types, contentIn(wanted, userTypesFile)))
 	if !isGenerated {
 		if err := checkClerkUser(fields); err != nil {
 			return err
 		}
-		wanted = slices.DeleteFunc(wanted, func(file models.File) bool { return file.Path != userStoreFile })
 	}
 	for _, file := range wanted {
 		current, err := readProjectFile(found.Root, file.Path)
@@ -184,15 +166,22 @@ func (plan *authPlan) switchUser(found project.Project) error {
 			return err
 		}
 		known := contentIn(old, file.Path)
-		switch {
-		case current == nil || bytes.Equal(current, file.Content) || bytes.Equal(known, file.Content):
-		case bytes.Equal(current, known) || file.Path != userStoreFile:
-			if !bytes.Equal(current, known) {
-				plan.outdated = append(plan.outdated, file.Path)
-			}
-			file.Update = true
-			plan.files = append(plan.files, file)
+		if current == nil || bytes.Equal(current, file.Content) || bytes.Equal(known, file.Content) || !isGenerated && file.Path == userTypesFile {
+			continue
 		}
+		isEdited := !bytes.Equal(current, known)
+		if isEdited && file.Path == userStoreFile {
+			continue
+		}
+		if isEdited && !isGenerated {
+			plan.manual = append(plan.manual, "You changed "+file.Path+", so it stays as it is. If its tests fail, expect a unique clerkId instead of a unique email, and give the sample a ClerkID.")
+			continue
+		}
+		if isEdited {
+			plan.outdated = append(plan.outdated, file.Path)
+		}
+		file.Update = true
+		plan.files = append(plan.files, file)
 	}
 	return plan.checkStoreIndexes(found.Root)
 }
@@ -214,7 +203,7 @@ func (plan *authPlan) checkStoreIndexes(root string) error {
 		if planned := contentIn(plan.files, store.Path); planned != nil {
 			store.Content = planned
 		}
-		if usersCollection.Match(store.Content) && uniqueEmail.Match(store.Content) {
+		if holdsUsers.Match(store.Content) && uniqueEmail.Match(store.Content) {
 			return errors.New("Clerk can move an email from one user to another, so it can't be unique anymore. In " + store.Path + ", replace\n  EnsureUniqueIndexes(ctx, \"email\")\nwith\n  EnsureUniqueIndexes(ctx, \"clerkId\")\nthen run the command again")
 		}
 	}
@@ -226,9 +215,6 @@ func (plan *authPlan) finishSwitch(found project.Project) error {
 		if err := plan.disconnectClerkPages(found.Root); err != nil {
 			return err
 		}
-	}
-	if err := plan.checkUses(found); err != nil {
-		return err
 	}
 	if err := plan.addSwitchMigration(found.Root); err != nil {
 		return err
@@ -276,23 +262,30 @@ func (plan *authPlan) addSwitchMigration(root string) error {
 	for number := 2; slices.ContainsFunc(existing, func(migration models.Migration) bool { return migration.Name == name }); number++ {
 		name = base + "_" + strconv.Itoa(number)
 	}
+	collection, err := collectionOfUsers(root)
+	if err != nil {
+		return err
+	}
 	migration, err := models.ParseMigration(name, existing, time.Now())
 	if err != nil {
 		return err
 	}
-	stores, err := readPackage(root, "pkgs/mongo")
-	if err != nil {
-		return err
-	}
-	collection := "users"
-	for _, store := range stores {
-		if match := usersCollection.FindSubmatch(store.Content); match != nil {
-			collection = string(match[1])
-		}
-	}
 	files, err := scaffold.AuthSwitch{Migration: migration, Collection: collection, ToClerk: plan.provider == clerkProvider}.Files()
 	plan.files = append(plan.files, files...)
 	return err
+}
+
+func collectionOfUsers(root string) (string, error) {
+	stores, err := readPackage(root, "pkgs/mongo")
+	if err != nil {
+		return "", err
+	}
+	for _, store := range stores {
+		if match := usersCollection.FindSubmatch(store.Content); match != nil {
+			return string(match[1]), nil
+		}
+	}
+	return "", errors.New("the switch changes the collection of the users, but fibril can't read its name. In pkgs/mongo, write it like this, then run the command again:\n  mongo.NewStore[users.User](database, \"users\")")
 }
 
 func (plan *authPlan) replacePublicWrites(root string) error {
@@ -306,91 +299,6 @@ func (plan *authPlan) replacePublicWrites(root string) error {
 		return err
 	}
 	plan.replace(models.File{Path: project.ConfigFilename, Content: updated, Update: true})
-	return nil
-}
-
-func (plan *authPlan) removeSettings(root string) error {
-	remaining, err := plan.remainingFiles(root)
-	if err != nil {
-		return err
-	}
-	kept := plan.parts.settings(plan.provider, "")
-	var unused []string
-	for _, setting := range plan.change.parts.settings(plan.change.from, "") {
-		name := settingName(setting)
-		if slices.ContainsFunc(kept, func(other string) bool { return settingName(other) == name }) {
-			continue
-		}
-		if !mentions(remaining, name) {
-			unused = append(unused, setting)
-			plan.change.unused = append(plan.change.unused, name)
-		}
-	}
-	example, err := plan.contentOf(root, exampleSettings)
-	if err != nil || example == nil {
-		return err
-	}
-	lines := slices.DeleteFunc(strings.SplitAfter(string(example), "\n"), func(line string) bool {
-		return slices.Contains(unused, strings.TrimSpace(line))
-	})
-	if updated := strings.Join(lines, ""); updated != string(example) {
-		plan.replace(models.File{Path: exampleSettings, Content: []byte(updated), Update: true})
-	}
-	return nil
-}
-
-func settingName(setting string) string {
-	name, _, _ := strings.Cut(setting, "=")
-	return name
-}
-
-func writeSwitch(command *cobra.Command, root string, plan authPlan, options engine.Options) (models.Report, error) {
-	lock, err := lockfile.Read(root)
-	if err != nil {
-		return models.Report{}, err
-	}
-	generated := append(pristineUpdates(root, plan.files, lock), plan.outdated...)
-	isLast := func(file models.File) bool { return file.Path == signInTypesFile }
-	report, err := engine.Write(root, slices.DeleteFunc(slices.Clone(plan.files), isLast), options)
-	report.Deleted = plan.change.removed
-	if err != nil {
-		return report, err
-	}
-	if !options.DryRun {
-		if err := deleteFiles(root, plan.change.removed); err != nil {
-			return report, err
-		}
-	}
-	types, err := engine.Write(root, slices.DeleteFunc(slices.Clone(plan.files), func(file models.File) bool { return !isLast(file) }), options)
-	report.Created, report.Updated = append(report.Created, types.Created...), append(report.Updated, types.Updated...)
-	if err != nil || options.DryRun {
-		return report, err
-	}
-	lock.Forget(plan.change.removed)
-	lock.Record(plan.files, append(generated, report.Created...))
-	if err := lock.Save(root); err != nil {
-		return report, err
-	}
-	return report, regenerate(command, root)
-}
-
-func deleteFiles(root string, names []string) error {
-	for _, name := range names {
-		target := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.Remove(target); err != nil {
-			return err
-		}
-		folder := filepath.Dir(target)
-		entries, err := os.ReadDir(folder)
-		if err != nil {
-			return err
-		}
-		if len(entries) == 0 {
-			if err := os.Remove(folder); err != nil {
-				return err
-			}
-		}
-	}
 	return nil
 }
 

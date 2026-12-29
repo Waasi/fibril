@@ -16,7 +16,7 @@ const (
 	userTypesFile       = "pkgs/models/users/types.go"
 	userStoreFile       = "pkgs/mongo/users.go"
 	clerkIDDeclaration  = "ClerkID string `json:\"clerkId\" bson:\"clerkId\"`"
-	signInHandlerFile   = "handlers/authentication/types.go"
+	onlyCompile         = "-framepointer"
 	largestSource       = 1 << 20
 	signInTypesFile     = "types/authentication.go"
 	emailPage           = "views/mailers/reset_password.templ"
