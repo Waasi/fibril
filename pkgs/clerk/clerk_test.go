@@ -93,7 +93,7 @@ func (members *members) all() map[string]member {
 
 func newFixture(t *testing.T, changes ...func(*clerk.Settings)) fixture {
 	t.Helper()
-	fake := clerktest.New(t)
+	fake := clerktest.New()
 	fake.SaveUser("user_ada", "ada@example.com")
 	people := &members{stored: map[string]member{}}
 	settings := fake.Settings()
@@ -140,7 +140,7 @@ func TestSessionTokensSignPeopleIn(t *testing.T) {
 
 func TestWrongTokensSignNobodyIn(t *testing.T) {
 	fixture := newFixture(t)
-	other := clerktest.New(t)
+	other := clerktest.New()
 	other.AddKey(t, clerktest.FirstKey, 2048)
 	refused := map[string]func(*clerktest.Token){
 		"expired":         func(token *clerktest.Token) { token.ExpiresAt = time.Now().Add(-time.Minute) },
@@ -253,7 +253,7 @@ func TestKeysAreFetchedOnlyForNewOnes(t *testing.T) {
 	if reads := fixture.fake.KeyReads(); reads != 1 {
 		t.Errorf("%d reads for one key", reads)
 	}
-	stranger := clerktest.New(t)
+	stranger := clerktest.New()
 	stranger.AddKey(t, "ins_forged", 2048)
 	for range 5 {
 		if _, err := fixture.bearer(stranger.Sign(t, clerktest.NewToken("user_ada"))); !errors.Is(err, models.ErrNotFound) {
@@ -384,7 +384,7 @@ func TestWebhooksThatFailAreSentAgain(t *testing.T) {
 	fixture := newFixture(t)
 	event := fixture.fake.Event(t, "user.created", "user_ada")
 	fixture.fake.Intercept(func(string) error { return errOffline })
-	if err := fixture.receive(event); !errors.Is(err, errOffline) || errors.Is(err, clerk.ErrInvalidWebhook) {
+	if err := fixture.receive(event); !errors.Is(err, errOffline) || errors.Is(err, auth.ErrInvalidWebhook) {
 		t.Errorf("got %v", err)
 	}
 	fixture.members.err = errOffline
@@ -414,7 +414,7 @@ func TestOnlySignedAndRecentWebhooksAreRead(t *testing.T) {
 		"no user":        noUser,
 	}
 	for name, webhook := range refused {
-		if err := fixture.receive(webhook); !errors.Is(err, clerk.ErrInvalidWebhook) || len(fixture.members.all()) != 0 {
+		if err := fixture.receive(webhook); !errors.Is(err, auth.ErrInvalidWebhook) || len(fixture.members.all()) != 0 {
 			t.Errorf("%s: got %+v, %v", name, fixture.members.all(), err)
 		}
 	}
@@ -453,7 +453,7 @@ func TestWrongSettingsAreNamed(t *testing.T) {
 	}
 	for name, changes := range wrong {
 		for index, change := range changes {
-			settings := clerktest.New(t).Settings()
+			settings := clerktest.New().Settings()
 			change(&settings)
 			_, err := clerk.New(&members{}, settings)
 			if invalid, _ := errors.AsType[clerk.InvalidSetting](err); invalid.Name != name || !strings.HasPrefix(err.Error(), name+": ") || strings.Contains(err.Error(), "private") {

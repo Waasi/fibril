@@ -113,3 +113,7 @@ type FieldError struct {
 type Authenticator[User any] interface {
 	Authenticate(ctx context.Context, credentials Credentials) (Identity[User], error)
 }
+
+type WebhookReceiver interface {
+	Receive(ctx context.Context, header func(name string) string, body []byte) error
+}

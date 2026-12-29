@@ -1,19 +1,13 @@
 package clerktest
 
 import (
-	"testing"
 	"time"
 
 	"github.com/clerk/clerk-sdk-go/v2/jwt"
 )
 
-func New(t testing.TB) *Clerk {
-	t.Helper()
-	secret, err := sharedKey()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &Clerk{users: map[string]account{}, keys: []signingKey{{id: FirstKey, secret: secret}}}
+func New() *Clerk {
+	return &Clerk{users: map[string]account{}, keys: []signingKey{{id: FirstKey, secret: sharedKey()}}}
 }
 
 func NewToken(userID string) Token {

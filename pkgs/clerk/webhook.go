@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/waasi/fibril/pkgs/models"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 func (provider Provider[User]) Receive(ctx context.Context, header func(name string) string, body []byte) error {
@@ -20,11 +21,11 @@ func (provider Provider[User]) Receive(ctx context.Context, header func(name str
 		return ErrWebhooksOff
 	}
 	if !provider.isSigned(header, body) {
-		return ErrInvalidWebhook
+		return auth.ErrInvalidWebhook
 	}
 	var received event
 	if err := json.Unmarshal(body, &received); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidWebhook, err)
+		return fmt.Errorf("%w: %w", auth.ErrInvalidWebhook, err)
 	}
 	switch received.Type {
 	case userCreated, userUpdated, userDeleted:
@@ -32,7 +33,7 @@ func (provider Provider[User]) Receive(ctx context.Context, header func(name str
 		return nil
 	}
 	if received.Data.ID == "" {
-		return fmt.Errorf("%w: %s has no user ID", ErrInvalidWebhook, received.Type)
+		return fmt.Errorf("%w: %s has no user ID", auth.ErrInvalidWebhook, received.Type)
 	}
 	if received.Type == userDeleted {
 		return provider.remove(ctx, received.Data.ID)

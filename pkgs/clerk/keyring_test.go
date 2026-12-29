@@ -72,7 +72,7 @@ func TestAForgedTokenDelaysNobodyElse(t *testing.T) {
 		if _, err := fixture.bearer(signed); err != nil {
 			t.Fatal(err)
 		}
-		stranger := clerktest.New(t)
+		stranger := clerktest.New()
 		stranger.AddKey(t, "ins_forged", 2048)
 		forged := stranger.Sign(t, token)
 		advance(t, time.Minute)
