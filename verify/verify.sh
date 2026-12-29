@@ -1293,11 +1293,11 @@ annotate() {
 	[[ -n ${GITHUB_ACTIONS:-} ]] || return 0
 	reason=$(
 		grep '^FAILED: ' "$file" | tail -n 1 || true
-		awk '/^== / { count = 0 } /^[[:space:]]*--- FAIL|_test\.go:[0-9]+:/ { found[count++] = $0 } END { for (i = (count > 8 ? count - 8 : 0); i < count; i++) print found[i] }' "$file"
+		awk '/^== / { count = 0 } /^[[:space:]]*--- FAIL|_test\.go:[0-9]+:|^panic: |^FAIL[[:space:]]|^[^[:space:]]+\.go:[0-9]+:[0-9]+: / { found[count++] = $0 } END { for (i = (count > 8 ? count - 8 : 0); i < count; i++) print found[i] }' "$file"
 		echo 'The output ends with:'
 		tail -n 8 "$file"
 	)
-	reason=$(sed 's/%/%25/g' <<<"$reason" | awk '{ printf "%s%s", separator, $0; separator = "%0A" }')
+	reason=$(tr -d '\r' <<<"$reason" | sed 's/%/%25/g' | awk '{ printf "%s%s", separator, $0; separator = "%0A" }')
 	printf '::error title=%s failed::%s\n' "$1" "$reason"
 }
 
