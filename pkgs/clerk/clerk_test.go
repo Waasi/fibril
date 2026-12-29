@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/clerk/clerk-sdk-go/v2/jwt"
+
 	"github.com/waasi/fibril/pkgs/clerk"
 	"github.com/waasi/fibril/pkgs/clerk/clerktest"
 	"github.com/waasi/fibril/pkgs/models"
@@ -27,6 +29,7 @@ type members struct {
 	mutex  sync.Mutex
 	stored map[string]member
 	err    error
+	stuck  error
 }
 
 type fixture struct {
@@ -74,6 +77,9 @@ func (members *members) DeleteByClerkID(_ context.Context, clerkID string) error
 	}
 	if _, isKnown := members.stored[clerkID]; !isKnown {
 		return models.ErrNotFound
+	}
+	if members.stuck != nil {
+		return members.stuck
 	}
 	delete(members.stored, clerkID)
 	return nil
@@ -185,6 +191,31 @@ func TestTokensWithoutAPageNeedTheSetting(t *testing.T) {
 	}
 }
 
+func TestTokensWithoutACategoryAreAccepted(t *testing.T) {
+	fixture := newFixture(t)
+	token := clerktest.NewToken("user_ada")
+	if token.Category != jwt.SessionTokenCategory {
+		t.Errorf("tokens for tests have the category %q", token.Category)
+	}
+	token.Category = ""
+	if _, err := fixture.bearer(fixture.fake.Sign(t, token)); err != nil {
+		t.Errorf("got %v", err)
+	}
+}
+
+func TestAProxyCanBeTheIssuer(t *testing.T) {
+	const proxy = "https://example.test/__clerk"
+	fixture := newFixture(t, func(settings *clerk.Settings) { settings.Issuer = proxy })
+	token := clerktest.NewToken("user_ada")
+	if _, err := fixture.bearer(fixture.fake.Sign(t, token)); !errors.Is(err, models.ErrNotFound) {
+		t.Errorf("the instance's own issuer: got %v", err)
+	}
+	token.Issuer = proxy
+	if _, err := fixture.bearer(fixture.fake.Sign(t, token)); err != nil {
+		t.Errorf("the proxy: got %v", err)
+	}
+}
+
 func TestTheCookieIsOnlyReadWhenAsked(t *testing.T) {
 	fixture := newFixture(t)
 	signed := fixture.fake.Sign(t, clerktest.NewToken("user_ada"))
@@ -256,6 +287,16 @@ func TestFailuresToReachClerkAreNotSignedOut(t *testing.T) {
 func TestAUserDeletedDuringTheFirstRequestStaysDeleted(t *testing.T) {
 	fixture := newFixture(t)
 	signed := fixture.fake.Sign(t, clerktest.NewToken("user_ada"))
+	fixture.deleteAfterTheFirstRead()
+	if _, err := fixture.bearer(signed); !errors.Is(err, models.ErrNotFound) {
+		t.Errorf("got %v", err)
+	}
+	if stored := fixture.members.all(); len(stored) != 0 {
+		t.Errorf("stored %+v", stored)
+	}
+}
+
+func (fixture fixture) deleteAfterTheFirstRead() {
 	var once sync.Once
 	fixture.fake.Intercept(func(path string) error {
 		if strings.HasSuffix(path, "user_ada") {
@@ -263,11 +304,26 @@ func TestAUserDeletedDuringTheFirstRequestStaysDeleted(t *testing.T) {
 		}
 		return nil
 	})
-	if _, err := fixture.bearer(signed); !errors.Is(err, models.ErrNotFound) {
-		t.Errorf("got %v", err)
+}
+
+func TestAFailedRemovalIsNotHidden(t *testing.T) {
+	fixture := newFixture(t)
+	signed := fixture.fake.Sign(t, clerktest.NewToken("user_ada"))
+	fixture.members.stuck = errOffline
+	fixture.deleteAfterTheFirstRead()
+	if _, err := fixture.bearer(signed); !errors.Is(err, errOffline) || errors.Is(err, models.ErrNotFound) {
+		t.Errorf("a request: got %v", err)
 	}
-	if stored := fixture.members.all(); len(stored) != 0 {
-		t.Errorf("stored %+v", stored)
+	hooked := newFixture(t)
+	created := hooked.fake.Event(t, "user.created", "user_ada")
+	hooked.members.stuck = errOffline
+	hooked.deleteAfterTheFirstRead()
+	if err := hooked.receive(created); !errors.Is(err, errOffline) || errors.Is(err, models.ErrNotFound) {
+		t.Errorf("a webhook: got %v", err)
+	}
+	hooked.members.stuck = nil
+	if err := hooked.receive(created); err != nil || len(hooked.members.all()) != 0 {
+		t.Errorf("the webhook sent again: got %+v, %v", hooked.members.all(), err)
 	}
 }
 
@@ -374,24 +430,36 @@ func TestOnlySignedAndRecentWebhooksAreRead(t *testing.T) {
 }
 
 func TestWrongSettingsAreNamed(t *testing.T) {
-	wrong := map[string]func(*clerk.Settings){
-		"Issuer":            func(settings *clerk.Settings) { settings.Issuer = "http://clerk.example.test" },
-		"SecretKey":         func(settings *clerk.Settings) { settings.SecretKey = "" },
-		"WebhookSecret":     func(settings *clerk.Settings) { settings.WebhookSecret = "whsec_" },
-		"AuthorizedParties": func(settings *clerk.Settings) { settings.AuthorizedParties = nil },
+	wrong := map[string][]func(*clerk.Settings){
+		"Issuer": {
+			func(settings *clerk.Settings) { settings.Issuer = "" },
+			func(settings *clerk.Settings) { settings.Issuer = "http://clerk.example.test" },
+			func(settings *clerk.Settings) { settings.Issuer = "https://ada:secret@clerk.example.test" },
+			func(settings *clerk.Settings) { settings.Issuer = "https://clerk.example.test/?a=b" },
+			func(settings *clerk.Settings) { settings.Issuer = "https://clerk.example.test/#a" },
+		},
+		"SecretKey": {
+			func(settings *clerk.Settings) { settings.SecretKey = "" },
+			func(settings *clerk.Settings) { settings.SecretKey = "pk_test_private" },
+		},
+		"WebhookSecret": {
+			func(settings *clerk.Settings) { settings.WebhookSecret = "whsec_" },
+			func(settings *clerk.Settings) { settings.WebhookSecret = "c2VjcmV0" },
+		},
+		"AuthorizedParties": {
+			func(settings *clerk.Settings) { settings.AuthorizedParties = nil },
+			func(settings *clerk.Settings) { settings.AuthorizedParties = []string{"https://example.com/app"} },
+		},
 	}
-	for name, change := range wrong {
-		settings := clerktest.New(t).Settings()
-		change(&settings)
-		_, err := clerk.New(&members{}, settings)
-		if invalid, _ := errors.AsType[clerk.InvalidSetting](err); invalid.Name != name || !strings.HasPrefix(err.Error(), name+": ") {
-			t.Errorf("%s: got %v", name, err)
+	for name, changes := range wrong {
+		for index, change := range changes {
+			settings := clerktest.New(t).Settings()
+			change(&settings)
+			_, err := clerk.New(&members{}, settings)
+			if invalid, _ := errors.AsType[clerk.InvalidSetting](err); invalid.Name != name || !strings.HasPrefix(err.Error(), name+": ") || strings.Contains(err.Error(), "private") {
+				t.Errorf("%s %d: got %v", name, index, err)
+			}
 		}
-	}
-	settings := clerktest.New(t).Settings()
-	settings.AuthorizedParties = []string{"https://example.com/app"}
-	if _, err := clerk.New(&members{}, settings); err == nil {
-		t.Error("a page with a path was accepted")
 	}
 	newFixture(t, func(settings *clerk.Settings) { settings.AuthorizedParties, settings.AcceptsMissingParty = nil, true })
 	slash := newFixture(t, func(settings *clerk.Settings) { settings.Issuer += "/" })

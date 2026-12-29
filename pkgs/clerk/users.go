@@ -1,6 +1,7 @@
 package clerk
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -23,7 +24,7 @@ func (provider Provider[User]) sync(ctx context.Context, clerkID string) (User, 
 		}
 		latest, err := provider.fetch(ctx, clerkID)
 		if errors.Is(err, models.ErrNotFound) {
-			return nobody, errors.Join(err, provider.remove(ctx, clerkID))
+			return nobody, cmp.Or(provider.remove(ctx, clerkID), err)
 		}
 		if err != nil {
 			return nobody, err

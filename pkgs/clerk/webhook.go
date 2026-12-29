@@ -37,8 +37,12 @@ func (provider Provider[User]) Receive(ctx context.Context, header func(name str
 	if received.Type == userDeleted {
 		return provider.remove(ctx, received.Data.ID)
 	}
-	if _, err := provider.sync(ctx, received.Data.ID); err != nil && !errors.Is(err, models.ErrNotFound) {
+	_, err := provider.sync(ctx, received.Data.ID)
+	if !errors.Is(err, models.ErrNotFound) {
 		return err
+	}
+	if received.Type == userCreated {
+		return provider.remove(ctx, received.Data.ID)
 	}
 	return nil
 }

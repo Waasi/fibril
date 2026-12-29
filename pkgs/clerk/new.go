@@ -15,10 +15,10 @@ import (
 
 func New[User any](accounts Accounts[User], settings Settings) (Provider[User], error) {
 	settings.Issuer = strings.TrimSuffix(settings.Issuer, "/")
-	if !isOrigin(settings.Issuer) || !strings.HasPrefix(settings.Issuer, "https://") {
-		return Provider[User]{}, invalid("Issuer", "it must be the Frontend API URL in Clerk's dashboard, such as https://your-app.clerk.accounts.dev, not %q", settings.Issuer)
+	if !isIssuer(settings.Issuer) {
+		return Provider[User]{}, invalid("Issuer", "it must be the Frontend API URL in Clerk's dashboard, such as https://your-app.clerk.accounts.dev, or the URL of your proxy to it")
 	}
-	if settings.SecretKey == "" {
+	if !strings.HasPrefix(settings.SecretKey, secretKeyPrefix) {
 		return Provider[User]{}, invalid("SecretKey", "it must be the secret key in Clerk's dashboard, which starts with sk_")
 	}
 	if len(settings.AuthorizedParties) == 0 && !settings.AcceptsMissingParty {
@@ -52,6 +52,11 @@ func newKeyring(client *jwks.Client) *keyring {
 func isOrigin(address string) bool {
 	parsed, err := url.Parse(address)
 	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != "" && address == parsed.Scheme+"://"+parsed.Host
+}
+
+func isIssuer(address string) bool {
+	parsed, err := url.Parse(address)
+	return err == nil && parsed.Scheme == "https" && parsed.Host != "" && address == "https://"+parsed.Host+parsed.EscapedPath()
 }
 
 func decodeWebhookSecret(secret string) ([]byte, error) {

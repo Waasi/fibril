@@ -3,6 +3,8 @@ package clerktest
 import (
 	"testing"
 	"time"
+
+	"github.com/clerk/clerk-sdk-go/v2/jwt"
 )
 
 func New(t testing.TB) *Clerk {
@@ -21,6 +23,7 @@ func NewToken(userID string) Token {
 		SessionID: "sess_" + userID,
 		Issuer:    Issuer,
 		Party:     Party,
+		Category:  jwt.SessionTokenCategory,
 		IssuedAt:  now,
 		ExpiresAt: now.Add(time.Minute),
 	}

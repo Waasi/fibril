@@ -12,6 +12,7 @@ const (
 	userUpdated      = "user.updated"
 	userDeleted      = "user.deleted"
 	secretPrefix     = "whsec_"
+	secretKeyPrefix  = "sk_"
 	signatureVersion = "v1,"
 
 	clockDifference  = 5 * time.Second
