@@ -53,12 +53,19 @@ func (plan *authPlan) switchProvider(command *cobra.Command, root string, option
 	if restoreErr := saved.restore(root); restoreErr != nil {
 		return report, errors.Join(err, fmt.Errorf("some files could not be put back, get them from git: %w", restoreErr))
 	}
-	failure := fmt.Errorf("every file is back as it was, because the switch to %s failed: %w", plan.provider, err)
+	failure := undone(untilStopped, plan.provider, err)
 	command.SetContext(context.WithoutCancel(started))
 	if err := regenerate(command, root); err != nil {
 		return report, errors.Join(failure, fmt.Errorf("go generate ./... fails without the switch too. Fix what it reports above and run it again: %w", err))
 	}
 	return report, failure
+}
+
+func undone(ctx context.Context, provider string, err error) error {
+	if ctx.Err() != nil {
+		return fmt.Errorf("the switch to %s was stopped, so every file is back as it was. Run the command again to switch: %w", provider, ctx.Err())
+	}
+	return fmt.Errorf("every file is back as it was, because the switch to %s failed: %w", provider, err)
 }
 
 func (plan *authPlan) compile(command *cobra.Command, root string) error {

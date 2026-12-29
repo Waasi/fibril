@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"maps"
 	"os"
@@ -460,10 +461,22 @@ func TestAStoppedCheckPutsEveryFileBack(t *testing.T) {
 	command.SetOut(io.Discard)
 	command.SetErr(io.Discard)
 	err := generateAuth(command, authRequest{provider: clerkProvider, version: "v0.5.0"}, engine.Options{})
-	if err == nil || !strings.Contains(err.Error(), "every file is back as it was") {
+	if err == nil || !strings.Contains(err.Error(), "was stopped, so every file is back as it was") {
 		t.Errorf("got %v", err)
 	}
 	checkUnchanged(t, before, snapshotOf(t, root))
+}
+
+func TestAStoppedCompilerIsNotBlamedOnYourCode(t *testing.T) {
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	killed := errors.New("the project wouldn't compile with it: signal: killed")
+	if err := undone(stopped, clerkProvider, killed); strings.Contains(err.Error(), "compile") || !strings.Contains(err.Error(), "stopped") || !errors.Is(err, context.Canceled) {
+		t.Errorf("a stopped switch: got %v", err)
+	}
+	if err := undone(t.Context(), clerkProvider, killed); !errors.Is(err, killed) || strings.Contains(err.Error(), "stopped") {
+		t.Errorf("a failed switch: got %v", err)
+	}
 }
 
 func TestAFailureOfYourOwnGeneratorIsNotCalledALostFile(t *testing.T) {

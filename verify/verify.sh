@@ -1045,6 +1045,7 @@ stop_switch() {
 	kill -TERM "$switching"
 	if wait "$switching"; then fail "a stopped switch succeeded"; fi
 	cat "$TMPDIR/stopped.txt"
+	grep -q 'was stopped, so every file is back' "$TMPDIR/stopped.txt" || fail "nobody is told that the switch was stopped"
 	[[ $(snapshot) == "$before" ]] || fail "a stopped switch changed files"
 	rm handlers/pause.go
 }
