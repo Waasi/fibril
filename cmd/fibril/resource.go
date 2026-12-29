@@ -124,7 +124,7 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 		return err
 	}
 	if crud.RequiresUser && !options.skipTests {
-		if err := checkSignInPage(found.Root, formats); err != nil {
+		if err := checkSignInPage(found, formats); err != nil {
 			return err
 		}
 	}

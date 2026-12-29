@@ -229,11 +229,16 @@ func TestPagesWaitForASignInPage(t *testing.T) {
 		if output, err := execute(t, "", "g", "handler", "reports", "index"); err != nil {
 			t.Fatalf("%s: an API: %v\n%s", provider, err, output)
 		}
+		withoutPages := snapshotOf(t, root)
+		if output, err := execute(t, "", "g", "handler", "accounts", "index", "--formats", "html"); err == nil || !strings.Contains(err.Error(), "add html to the formats in fibril.json, run fibril g auth --provider "+provider) {
+			t.Errorf("%s: a page in a project without html: %v\n%s", provider, err, output)
+		}
+		checkUnchanged(t, withoutPages, snapshotOf(t, root))
 		setFormats(t, root, `"html", "json"`)
 		writeSeed(t, root, "go.mod", readSeed(t, root, "go.mod")+templTool)
 		before := snapshotOf(t, root)
 		for _, arguments := range [][]string{{"g", "resource", "note", "title:string!"}, {"g", "handler", "accounts", "index"}} {
-			if output, err := execute(t, "", arguments...); err == nil || !strings.Contains(err.Error(), "fibril g auth --provider "+provider) {
+			if output, err := execute(t, "", arguments...); err == nil || !strings.Contains(err.Error(), "fibril g auth --provider "+provider) || strings.Contains(err.Error(), "fibril.json") {
 				t.Errorf("%s: %v: %v\n%s", provider, arguments, err, output)
 			}
 			checkUnchanged(t, before, snapshotOf(t, root))

@@ -132,7 +132,7 @@ func describeRequest(found project.Project, name string, actionNames []string, o
 		}
 	}
 	if request.RequiresUser && !options.skipTests {
-		return request, checkSignInPage(found.Root, request.Formats)
+		return request, checkSignInPage(found, request.Formats)
 	}
 	return request, nil
 }
