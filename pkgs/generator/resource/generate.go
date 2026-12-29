@@ -39,7 +39,7 @@ func (request Request) Plan() (Plan, error) {
 	}
 	plan := Plan{Files: append(shared, actionFiles...), RoutesFile: request.path("routers", "routes.go")}
 	if existing != nil || request.SkipRoutes {
-		described, err := request.scaffoldRoutes(added)
+		described, err := request.scaffoldRoutes(added, existing == nil && !request.SkipRoutes)
 		if err != nil {
 			return Plan{}, err
 		}
@@ -95,7 +95,7 @@ func (request Request) sharedFiles(added []models.Action, exists bool) ([]models
 	if exists && len(added) == 0 {
 		return nil, nil
 	}
-	described, err := request.scaffoldRoutes(added)
+	described, err := request.scaffoldRoutes(added, !exists && !request.SkipRoutes)
 	if err != nil {
 		return nil, err
 	}

@@ -155,18 +155,33 @@ func TestRoutesOutsideTheirGroupDeclareTheirAccess(t *testing.T) {
 	}
 }
 
+func TestRoutesWithoutARouterDeclareTheirAccess(t *testing.T) {
+	root := t.TempDir()
+	first := newRequest(t, root, []models.Format{models.JSON}, "get_user")
+	first.SkipRoutes = true
+	apply(t, first)
+	plan, _ := apply(t, newRequest(t, root, []models.Format{models.JSON}, "archive"))
+	if !slices.Equal(plan.RouteLines, []string{`app.Post("/users/:id/archive", conventions.Public, router.handlers.User.Archive)`}) {
+		t.Errorf("routes %v", plan.RouteLines)
+	}
+}
+
 func TestNewRoutesFollowTheGroupsOfTheRouter(t *testing.T) {
 	const inline = `app.Post("/users/:id/archive", conventions.Public, router.handlers.User.Archive)`
 	const covered = `app.Post("/users/:id/archive", router.handlers.User.Archive)`
 	for routes, want := range map[string]string{
-		`app.Use("/users", conventions.Public)`:                            covered,
-		`app.Use("/users", conventions.Negotiate("text/html"))`:            inline,
-		`app.Use("/users", router.middlewares.Authentication.RequireUser)`: covered,
-		`app.Use([]string{"/people", "/users"}, conventions.Public)`:       covered,
-		`app.Use(conventions.Public)`:                                      covered,
-		`app.Use("/people", conventions.Public)`:                           inline,
-		`app.Use("/users/:id/archive/all", conventions.Public)`:            inline,
-		`app.Group("/x").Use("/users", conventions.Public)`:                inline,
+		`app.Use("/users", conventions.Public)`:                              covered,
+		`app.Use("/users", conventions.Negotiate("text/html"))`:              inline,
+		`app.Use("/users", router.middlewares.Authentication.RequireUser)`:   covered,
+		`app.Use([]string{"/people", "/users"}, conventions.Public)`:         covered,
+		`app.Use(conventions.Public)`:                                        covered,
+		`app.Use("/people", conventions.Public)`:                             inline,
+		`app.Use("/users/:id/archive/all", conventions.Public)`:              inline,
+		`app.Use(adminPath, conventions.Public)`:                             inline,
+		`app.Use("/x"+adminPath, conventions.Public)`:                        inline,
+		`app.Use(conventions.Negotiate("text/html"), conventions.Public)`:    covered,
+		`app.Use(router.middlewares.Logging.LogRequest, conventions.Public)`: covered,
+		`app.Group("/x").Use("/users", conventions.Public)`:                  inline,
 	} {
 		root := t.TempDir()
 		apply(t, newRequest(t, root, []models.Format{models.JSON}, "get_user"))

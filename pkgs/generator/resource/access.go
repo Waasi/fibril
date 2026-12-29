@@ -11,8 +11,8 @@ import (
 	"github.com/waasi/fibril/pkgs/models"
 )
 
-func (request Request) declareAccess(resource *scaffold.Resource) error {
-	covered, err := request.coveredPaths()
+func (request Request) declareAccess(resource *scaffold.Resource, isNew bool) error {
+	covered, err := request.coveredPaths(isNew)
 	if err != nil {
 		return err
 	}
@@ -24,13 +24,13 @@ func (request Request) declareAccess(resource *scaffold.Resource) error {
 	return nil
 }
 
-func (request Request) coveredPaths() ([]string, error) {
+func (request Request) coveredPaths(isNew bool) ([]string, error) {
 	source, err := request.read("routers", "routes.go")
 	if err != nil {
 		return nil, err
 	}
 	if source == nil {
-		if len(request.Formats) == 0 || request.SkipRoutes {
+		if len(request.Formats) == 0 || !isNew {
 			return nil, nil
 		}
 		return []string{"/" + request.Resource.Collection()}, nil
@@ -71,7 +71,25 @@ func declaredPaths(register *ast.FuncDecl, statement ast.Stmt) []string {
 	case *ast.CompositeLit:
 		return texts(path.Elts...)
 	}
-	return []string{"/"}
+	if isMiddleware(call.Args[0]) {
+		return []string{"/"}
+	}
+	return nil
+}
+
+func isMiddleware(expression ast.Expr) bool {
+	if call, ok := expression.(*ast.CallExpr); ok {
+		expression = call.Fun
+	}
+	selector, ok := expression.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	if owner, ok := selector.X.(*ast.Ident); ok {
+		return owner.Name == "conventions"
+	}
+	group, ok := selector.X.(*ast.SelectorExpr)
+	return ok && isSelector(group.X, "router", "middlewares")
 }
 
 func isAccess(middleware ast.Expr) bool {
@@ -90,7 +108,7 @@ func texts(expressions ...ast.Expr) []string {
 	return found
 }
 
-func (request Request) scaffoldRoutes(actions []models.Action) (scaffold.Resource, error) {
+func (request Request) scaffoldRoutes(actions []models.Action, isNew bool) (scaffold.Resource, error) {
 	resource := request.scaffold(actions)
-	return resource, request.declareAccess(&resource)
+	return resource, request.declareAccess(&resource, isNew)
 }
