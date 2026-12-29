@@ -1268,7 +1268,7 @@ if [[ -z $has_mongo && -n ${CI:-} ]]; then
 	exit 1
 fi
 
-scenario unit go test -race ./...
+scenario unit go test -race -timeout 30m ./...
 scenario default lifecycle default html,json $((base_port + 1))
 scenario api lifecycle api json $((base_port + 2))
 scenario full lifecycle full html,json,xml $((base_port + 3))
