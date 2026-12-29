@@ -138,3 +138,19 @@ func TestLinkedAccountsLoseTheirPasswordsAndEveryoneIsSignedOut(t *testing.T) {
 		}
 	}
 }
+
+func TestAPasswordThatCannotBeRemovedStopsTheSwitch(t *testing.T) {
+	for _, collection := range []string{"passwords", "password_resets", "sessions"} {
+		database := mongotest.Database(t)
+		if err := database.CreateView(t.Context(), collection, "elsewhere", bson.A{}); err != nil {
+			t.Fatal(err)
+		}
+		users := database.Collection("users")
+		if _, err := users.InsertOne(t.Context(), bson.D{{Key: "clerkId", Value: "user_ada"}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := mongo.EndLinkedSignIns(t.Context(), database, users, "clerkId"); err == nil {
+			t.Errorf("%s can't be changed, but the switch went on", collection)
+		}
+	}
+}

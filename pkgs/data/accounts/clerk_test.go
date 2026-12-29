@@ -23,6 +23,8 @@ type clerkMember struct {
 	Plan        string `json:"plan" bson:"plan"`
 }
 
+var errUnreachable = errors.New("the database is unreachable")
+
 type clerkPeople = accounts.ClerkAccounts[clerkMember, *clerkMember]
 
 type countingStore struct {
@@ -31,6 +33,15 @@ type countingStore struct {
 }
 
 type latecomerStore struct {
+	data.Store[clerkMember]
+	first *sync.Once
+}
+
+type brokenSearchStore struct {
+	data.Store[clerkMember]
+}
+
+type overtakenStore struct {
 	data.Store[clerkMember]
 	first *sync.Once
 }
@@ -60,6 +71,23 @@ func (store latecomerStore) Create(ctx context.Context, member clerkMember) (cle
 		return clerkMember{}, err
 	}
 	return store.Store.Create(ctx, member)
+}
+
+func (store brokenSearchStore) Find(context.Context, data.Query) (data.Page[clerkMember], error) {
+	return data.Page[clerkMember]{}, errUnreachable
+}
+
+func (store overtakenStore) UpdateByID(ctx context.Context, id data.ID, member clerkMember) (clerkMember, error) {
+	var err error
+	store.first.Do(func() {
+		if _, err = store.Create(ctx, clerkMember{ClerkID: member.ClerkID}); err == nil {
+			err = data.ErrDuplicate
+		}
+	})
+	if err != nil {
+		return clerkMember{}, err
+	}
+	return store.Store.UpdateByID(ctx, id, member)
 }
 
 func openClerkAccounts(store data.Store[clerkMember]) clerkPeople {
@@ -224,6 +252,28 @@ func TestAnEmailVerifiedLaterDoesNotLinkButIsLogged(t *testing.T) {
 	}
 	if text := logged.String(); strings.Count(text, "level=WARN") != 1 || !strings.Contains(text, account.ID.String()) || strings.Contains(text, "ada@example.com") {
 		t.Errorf("logged %s", text)
+	}
+}
+
+func TestAnotherServerCanCreateTheClerkUserBeforeTheLinkIsSaved(t *testing.T) {
+	store := overtakenStore{datatest.NewStore[clerkMember](), &sync.Once{}}
+	account := seedMembers(t, store, clerkMember{Email: "ada@example.com"})[0]
+	saved, err := openClerkAccounts(store).SaveClerkUser(t.Context(), "user_ada", "ada@example.com")
+	if err != nil || saved.ID == account.ID || saved.ClerkID != "user_ada" || saved.Email != "ada@example.com" {
+		t.Errorf("got %+v, %v", saved, err)
+	}
+	if after, err := store.FindByID(t.Context(), account.ID); err != nil || after.ClerkID != "" {
+		t.Errorf("the account became %+v, %v", after, err)
+	}
+}
+
+func TestNobodyIsCreatedWhileAccountsCannotBeSearched(t *testing.T) {
+	store := brokenSearchStore{datatest.NewStore[clerkMember]()}
+	if saved, err := openClerkAccounts(store).SaveClerkUser(t.Context(), "user_ada", "ada@example.com"); !errors.Is(err, errUnreachable) {
+		t.Errorf("got %+v, %v", saved, err)
+	}
+	if count, err := store.Count(t.Context(), data.Query{}); err != nil || count != 0 {
+		t.Errorf("%d stored, %v", count, err)
 	}
 }
 

@@ -38,6 +38,18 @@ func (accounts ClerkAccounts[User, Pointer]) addClerkUser(ctx context.Context, c
 		var nobody User
 		return nobody, err
 	}
+	added, err := accounts.linkOrCreate(ctx, unlinked, clerkID, email)
+	if !errors.Is(err, data.ErrDuplicate) {
+		return added, err
+	}
+	user, err := accounts.createdElsewhere(ctx, clerkID, err)
+	if err != nil {
+		return user, err
+	}
+	return accounts.updateEmail(ctx, user, email)
+}
+
+func (accounts ClerkAccounts[User, Pointer]) linkOrCreate(ctx context.Context, unlinked []User, clerkID, email string) (User, error) {
 	if len(unlinked) == 1 {
 		account := unlinked[0]
 		Pointer(&account).SetClerkUser(clerkID)
@@ -46,15 +58,7 @@ func (accounts ClerkAccounts[User, Pointer]) addClerkUser(ctx context.Context, c
 	created := accounts.newUser()
 	Pointer(&created).SetClerkUser(clerkID)
 	Pointer(&created).SetSignInEmail(email)
-	created, err = accounts.users.Create(ctx, created)
-	if !errors.Is(err, data.ErrDuplicate) {
-		return created, err
-	}
-	user, err := accounts.createdElsewhere(ctx, clerkID, err)
-	if err != nil {
-		return user, err
-	}
-	return accounts.updateEmail(ctx, user, email)
+	return accounts.users.Create(ctx, created)
 }
 
 func (accounts ClerkAccounts[User, Pointer]) updateEmail(ctx context.Context, user User, email string) (User, error) {

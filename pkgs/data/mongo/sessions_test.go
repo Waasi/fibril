@@ -228,6 +228,43 @@ func TestUniqueIndexesRefuseRepeatedValues(t *testing.T) {
 	}
 }
 
+func TestUniqueIndexesCoverEveryKindOfValue(t *testing.T) {
+	amount, err := bson.ParseDecimal128("-12.50")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]any{
+		"text": "one", "an id": bson.NewObjectID(), "a number": -7, "zero": 0, "a large number": int64(1) << 40, "a fraction": 1.5, "a decimal": amount,
+		"a date": time.Date(1950, 1, 2, 0, 0, 0, 0, time.UTC), "no date": time.Time{}, "a yes or no": false, "bytes": []byte("one"), "a group": bson.D{{Key: "city", Value: "Paris"}}, "a list": bson.A{"one"},
+	} {
+		store := open(t)
+		if err := store.EnsureUniqueIndexes(t.Context(), "value"); err != nil {
+			t.Fatal(err)
+		}
+		document := bson.D{{Key: "value", Value: value}}
+		if _, err := store.Collection().InsertOne(t.Context(), document); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Collection().InsertOne(t.Context(), document); !driver.IsDuplicateKeyError(err) {
+			t.Errorf("%s: a repeated value got %v", name, err)
+		}
+	}
+}
+
+func TestSearchesUseUniqueIndexes(t *testing.T) {
+	store := open(t)
+	if err := store.EnsureUniqueIndexes(t.Context(), "value"); err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]any{"text": "one", "an id": bson.NewObjectID(), "a number": 7, "a date": time.Now()} {
+		search := bson.D{{Key: "find", Value: store.Collection().Name()}, {Key: "filter", Value: bson.D{{Key: "value", Value: value}}}}
+		plan, err := store.Collection().Database().RunCommand(t.Context(), bson.D{{Key: "explain", Value: search}}).Raw()
+		if err != nil || !strings.Contains(plan.String(), "IXSCAN") {
+			t.Errorf("%s: the search doesn't use the index: %s, %v", name, plan, err)
+		}
+	}
+}
+
 func TestUniqueIndexesIgnoreMissingAndEmptyValues(t *testing.T) {
 	store := open(t)
 	if err := store.EnsureUniqueIndexes(t.Context(), "title"); err != nil {
@@ -240,10 +277,6 @@ func TestUniqueIndexesIgnoreMissingAndEmptyValues(t *testing.T) {
 				t.Errorf("a value that is %s: got %v", name, err)
 			}
 		}
-	}
-	explained := store.Collection().Database().RunCommand(t.Context(), bson.D{{Key: "explain", Value: bson.D{{Key: "find", Value: store.Collection().Name()}, {Key: "filter", Value: bson.D{{Key: "title", Value: "one"}}}}}})
-	if plan, err := explained.Raw(); err != nil || !strings.Contains(plan.String(), "IXSCAN") {
-		t.Errorf("searching doesn't use the index: %s, %v", plan, err)
 	}
 }
 
