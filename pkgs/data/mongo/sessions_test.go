@@ -227,3 +227,39 @@ func TestUniqueIndexesRefuseRepeatedValues(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestUniqueIndexesIgnoreMissingAndEmptyValues(t *testing.T) {
+	store := open(t)
+	if err := store.EnsureUniqueIndexes(t.Context(), "title"); err != nil {
+		t.Fatal(err)
+	}
+	seed(t, store, invoice{Title: "one"})
+	for name, document := range map[string]bson.D{"missing": {}, "null": {{Key: "title", Value: nil}}, "empty": {{Key: "title", Value: ""}}} {
+		for range 2 {
+			if _, err := store.Collection().InsertOne(t.Context(), document); err != nil {
+				t.Errorf("a value that is %s: got %v", name, err)
+			}
+		}
+	}
+	explained := store.Collection().Database().RunCommand(t.Context(), bson.D{{Key: "explain", Value: bson.D{{Key: "find", Value: store.Collection().Name()}, {Key: "filter", Value: bson.D{{Key: "title", Value: "one"}}}}}})
+	if plan, err := explained.Raw(); err != nil || !strings.Contains(plan.String(), "IXSCAN") {
+		t.Errorf("searching doesn't use the index: %s, %v", plan, err)
+	}
+}
+
+func TestDroppedUniqueIndexesAllowRepeatedValues(t *testing.T) {
+	store := open(t)
+	if err := mongo.DropUniqueIndex(t.Context(), store.Collection(), "title"); err != nil {
+		t.Errorf("without a collection: %v", err)
+	}
+	if err := store.EnsureUniqueIndexes(t.Context(), "title", "customer"); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := mongo.DropUniqueIndex(t.Context(), store.Collection(), "title"); err != nil {
+			t.Error(err)
+		}
+	}
+	mongotest.ExpectIndexes(t, store.Collection(), "customer")
+	seed(t, store, invoice{Title: "one"}, invoice{Title: "one"})
+}

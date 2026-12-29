@@ -14,14 +14,6 @@ func TestUserAcceptsValidFields(t *testing.T) {
 	datatest.Seed(t, datatest.NewStore[users.User](), userstest.New())
 }
 
-func TestUserRequiresFields(t *testing.T) {
-	for field, empty := range map[string]func(document *users.User){
-		"clerkId": func(document *users.User) { document.ClerkID = "" },
-	} {
-		expectProblem(t, field, empty)
-	}
-}
-
 func TestUserRejectsInvalidValues(t *testing.T) {
 	for field, spoil := range map[string]func(document *users.User){
 		"email": func(document *users.User) { document.Email = "nope" },

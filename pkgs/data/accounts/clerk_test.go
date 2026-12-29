@@ -1,8 +1,11 @@
 package accounts_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 
@@ -15,7 +18,7 @@ import (
 
 type clerkMember struct {
 	data.Record `bson:",inline"`
-	ClerkID     string `json:"clerkId" bson:"clerkId" validate:"required"`
+	ClerkID     string `json:"clerkId" bson:"clerkId"`
 	Email       string `json:"email" bson:"email" validate:"omitempty,email"`
 	Plan        string `json:"plan" bson:"plan"`
 }
@@ -150,5 +153,100 @@ func TestAnotherUsersValueIsNotACreatedClerkUser(t *testing.T) {
 	}
 	if saved, err := people.SaveClerkUser(t.Context(), "user_eve", "ada@example.com"); !errors.Is(err, data.ErrDuplicate) {
 		t.Errorf("got %+v, %v", saved, err)
+	}
+}
+
+func seedMembers(t *testing.T, store data.Store[clerkMember], members ...clerkMember) []clerkMember {
+	t.Helper()
+	var created []clerkMember
+	for _, member := range members {
+		saved, err := store.Create(t.Context(), member)
+		if err != nil {
+			t.Fatal(err)
+		}
+		created = append(created, saved)
+	}
+	return created
+}
+
+func TestAnAccountIsLinkedByItsVerifiedEmail(t *testing.T) {
+	for name, email := range map[string]string{"the same": "ada@example.com", "capitals and spaces": " Ada@Example.com "} {
+		store := datatest.NewStore[clerkMember]()
+		account := seedMembers(t, store, clerkMember{Email: "grace@example.com"}, clerkMember{Email: "ada@example.com", Plan: "paid"})[1]
+		for range 2 {
+			linked, err := openClerkAccounts(store).SaveClerkUser(t.Context(), "user_ada", email)
+			if err != nil || linked.ID != account.ID || linked.ClerkID != "user_ada" || linked.Email != "ada@example.com" || linked.Plan != "paid" {
+				t.Errorf("%s: got %+v, %v", name, linked, err)
+			}
+		}
+		if count, err := store.Count(t.Context(), data.Query{}); err != nil || count != 2 {
+			t.Errorf("%s: %d stored, %v", name, count, err)
+		}
+	}
+}
+
+func TestOnlyOneAccountWithoutAClerkUserIsLinked(t *testing.T) {
+	for name, test := range map[string]struct {
+		email    string
+		existing []clerkMember
+	}{
+		"no verified email":         {"", []clerkMember{{Email: ""}, {Email: "ada@example.com"}}},
+		"another person":            {"ada@example.com", []clerkMember{{Email: "grace@example.com"}}},
+		"another Clerk user has it": {"ada@example.com", []clerkMember{{Email: "ada@example.com", ClerkID: "user_eve"}}},
+		"several accounts have it":  {"ada@example.com", []clerkMember{{Email: "ada@example.com"}, {Email: "ada@example.com"}}},
+	} {
+		store := datatest.NewStore[clerkMember]()
+		existing := seedMembers(t, store, test.existing...)
+		created, err := openClerkAccounts(store).SaveClerkUser(t.Context(), "user_ada", test.email)
+		if err != nil || created.ClerkID != "user_ada" || created.Plan != "free" {
+			t.Errorf("%s: got %+v, %v", name, created, err)
+		}
+		for _, before := range existing {
+			if after, err := store.FindByID(t.Context(), before.ID); err != nil || after.ClerkID != before.ClerkID || after.Email != before.Email {
+				t.Errorf("%s: %+v became %+v, %v", name, before, after, err)
+			}
+		}
+	}
+}
+
+func TestAnEmailVerifiedLaterDoesNotLinkButIsLogged(t *testing.T) {
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	store := datatest.NewStore[clerkMember]()
+	account := seedMembers(t, store, clerkMember{Email: "ada@example.com"})[0]
+	people := openClerkAccounts(store)
+	for _, email := range []string{"", "", "ada@example.com", "ada@example.com"} {
+		if saved, err := people.SaveClerkUser(t.Context(), "user_ada", email); err != nil || saved.ID == account.ID || saved.Email != email {
+			t.Errorf("got %+v, %v", saved, err)
+		}
+	}
+	if text := logged.String(); strings.Count(text, "level=WARN") != 1 || !strings.Contains(text, account.ID.String()) || strings.Contains(text, "ada@example.com") {
+		t.Errorf("logged %s", text)
+	}
+}
+
+func TestSeveralServersLinkOneAccount(t *testing.T) {
+	store := mongo.NewStore[clerkMember](mongotest.Database(t), "users")
+	if err := store.EnsureUniqueIndexes(t.Context(), "clerkId"); err != nil {
+		t.Fatal(err)
+	}
+	account := seedMembers(t, store, clerkMember{Email: "ada@example.com", Plan: "paid"}, clerkMember{Email: "grace@example.com"})[0]
+	start := make(chan struct{})
+	var servers sync.WaitGroup
+	for range 20 {
+		people := openClerkAccounts(store)
+		servers.Go(func() {
+			<-start
+			if saved, err := people.SaveClerkUser(t.Context(), "user_ada", "ada@example.com"); err != nil || saved.ID != account.ID || saved.Plan != "paid" {
+				t.Errorf("got %+v, %v", saved, err)
+			}
+		})
+	}
+	close(start)
+	servers.Wait()
+	if count, err := store.Count(t.Context(), data.Query{}); err != nil || count != 2 {
+		t.Errorf("%d stored, %v", count, err)
 	}
 }

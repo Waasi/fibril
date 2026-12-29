@@ -44,7 +44,7 @@ func NewUserModel(hasClerkID bool) (Model, error) {
 	}
 	model.Fields = []Field{{Name: "Email", Key: "email", Type: "string", Kind: Email, Required: !hasClerkID, Unique: !hasClerkID}}
 	if hasClerkID {
-		model.Fields = append(model.Fields, Field{Name: "ClerkID", Key: "clerkId", Type: "string", Kind: String, Required: true, Unique: true})
+		model.Fields = append(model.Fields, Field{Name: "ClerkID", Key: "clerkId", Type: "string", Kind: String, Unique: true})
 	}
 	return model, nil
 }

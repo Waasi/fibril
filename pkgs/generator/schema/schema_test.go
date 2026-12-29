@@ -96,7 +96,7 @@ func TestUserModels(t *testing.T) {
 		false: {"Email string `json:\"email\" bson:\"email\" validate:\"required,email\"`"},
 		true: {
 			"Email string `json:\"email\" bson:\"email\" validate:\"omitempty,email\"`",
-			"ClerkID string `json:\"clerkId\" bson:\"clerkId\" validate:\"required\"`",
+			"ClerkID string `json:\"clerkId\" bson:\"clerkId\"`",
 		},
 	} {
 		model, err := NewUserModel(hasClerkID)

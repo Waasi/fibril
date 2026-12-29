@@ -43,7 +43,7 @@ func checkClerkUser(fields []wiring.Field) error {
 	if slices.ContainsFunc(fields, isClerkID) && slices.ContainsFunc(fields, isEmail) {
 		return nil
 	}
-	return errors.New("users of Clerk have an ID, and an email only once it's verified. Give the User model in pkgs/models/users these fields, then run the command again:\n  Email string `json:\"email\" bson:\"email\" validate:\"omitempty,email\"`\n  ClerkID string `json:\"clerkId\" bson:\"clerkId\" validate:\"required\"`")
+	return errors.New("users of Clerk have an ID, and an email only once it's verified. Give the User model in pkgs/models/users these fields, then run the command again:\n  Email string `json:\"email\" bson:\"email\" validate:\"omitempty,email\"`\n  ClerkID string `json:\"clerkId\" bson:\"clerkId\"`")
 }
 
 func allowsEmpty(field wiring.Field) bool {

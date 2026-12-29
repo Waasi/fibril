@@ -95,3 +95,46 @@ func TestDuplicateKeysAreReported(t *testing.T) {
 		}
 	}
 }
+
+func TestLinkedAccountsLoseTheirPasswordsAndEveryoneIsSignedOut(t *testing.T) {
+	database := mongotest.Database(t)
+	users, passwords, resets := database.Collection("users"), mongo.NewPasswords(database), mongo.NewResetTokens(database)
+	sessions, err := mongo.NewSessions(database, auth.Settings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := mongo.EndLinkedSignIns(t.Context(), database, users, "clerkId"); err != nil {
+		t.Errorf("an empty database: %v", err)
+	}
+	const linked, unlinked, emptied = data.ID("65a000000000000000000001"), data.ID("65a000000000000000000002"), data.ID("65a000000000000000000003")
+	tokens, signedIn := map[data.ID]string{}, map[data.ID]auth.Session{}
+	for id, user := range map[data.ID]bson.D{linked: {{Key: "clerkId", Value: "user_ada"}}, unlinked: {}, emptied: {{Key: "clerkId", Value: ""}}} {
+		_, insertErr := users.InsertOne(t.Context(), append(bson.D{{Key: "_id", Value: id}}, user...))
+		token, resetErr := resets.Create(t.Context(), auth.ResetToken{UserID: id, Email: "ada@example.com", ExpiresAt: time.Now().Add(time.Hour)})
+		session, sessionErr := sessions.Create(t.Context(), auth.Session{UserID: id, Kind: auth.PageSession, ExpiresAt: time.Now().Add(time.Hour)})
+		if err := errors.Join(insertErr, resetErr, sessionErr, passwords.Save(t.Context(), id, "hash")); err != nil {
+			t.Fatal(err)
+		}
+		tokens[id], signedIn[id] = token, session
+	}
+	for range 2 {
+		if err := mongo.EndLinkedSignIns(t.Context(), database, users, "clerkId"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, session := range signedIn {
+		var want error
+		if id == linked {
+			want = data.ErrNotFound
+		}
+		if _, err := passwords.Find(t.Context(), id); !errors.Is(err, want) {
+			t.Errorf("the password of %s: got %v", id, err)
+		}
+		if _, err := resets.Consume(t.Context(), tokens[id]); !errors.Is(err, want) {
+			t.Errorf("the reset token of %s: got %v", id, err)
+		}
+		if found, err := sessions.Find(t.Context(), session.ID); !errors.Is(err, data.ErrNotFound) {
+			t.Errorf("the session of %s: got %+v, %v", id, found, err)
+		}
+	}
+}

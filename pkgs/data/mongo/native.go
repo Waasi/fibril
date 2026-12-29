@@ -29,7 +29,7 @@ func (store Store[T, PT]) EnsureIndexes(ctx context.Context, fields ...string) e
 func (store Store[T, PT]) EnsureUniqueIndexes(ctx context.Context, fields ...string) error {
 	var indexes []driver.IndexModel
 	for _, field := range fields {
-		indexes = append(indexes, index(field, options.Index().SetUnique(true)))
+		indexes = append(indexes, index(field, options.Index().SetUnique(true).SetPartialFilterExpression(hasText(field))))
 	}
 	return createIndexes(ctx, store.collection, indexes...)
 }
@@ -88,6 +88,10 @@ func convert(source any, target *bson.D) error {
 
 func index(field string, settings *options.IndexOptionsBuilder) driver.IndexModel {
 	return driver.IndexModel{Keys: bson.D{{Key: field, Value: 1}}, Options: settings}
+}
+
+func hasText(field string) bson.D {
+	return bson.D{{Key: field, Value: bson.D{{Key: "$gt", Value: ""}}}}
 }
 
 func createIndexes(ctx context.Context, collection *driver.Collection, indexes ...driver.IndexModel) error {
