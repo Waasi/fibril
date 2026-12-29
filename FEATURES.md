@@ -46,6 +46,11 @@ One entry per feature. Update this file when a feature is added, changed or remo
 - **How to reach it**: `fibril g auth --provider password` in a `--db mongo` project with pages and `json` in `fibril.json`
 - **What it does**: lets apps use `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` with JSON. They get an access token and a refresh token, never a cookie. `POST /refresh` replaces both. Wrong passwords and used refresh tokens get a 401, other problems a 422 with a message per field. The limits on how often people can try are shared with the pages. The public keys are at `/.well-known/jwks.json`, unless the key is a shared secret. The `TOKEN_` settings choose the key, the algorithm, how long tokens last and how sessions are checked, and `.env` gets a random key. In a project that adds `json` later, run the command again. It updates the sign-in files, and stops if you changed one that needs a new version. The server doesn't start with a wrong setting and names it.
 
+## Sign-in with Clerk
+
+- **How to reach it**: `fibril g auth --provider clerk` in a `--db mongo` project with pages
+- **What it does**: adds `/sign-up`, `/sign-in` and `/sign-out` with Clerk's components, the webhook `POST /webhooks/clerk`, a `User` model with a `ClerkID` if there is none, and tests that use an in-memory Clerk. `@clerk()` in `components.Page` loads Clerk's script on the pages that use that layout, which keeps its short-lived cookie fresh. Someone whose cookie expired passes through `/sign-in` and returns to the page they asked for. If the server refuses them again, the page says so instead of redirecting forever. The server doesn't start with a wrong `CLERK_` setting, or with keys of two Clerk instances, and names the setting. A project has one provider: the command refuses a second one and changes nothing.
+
 ## Migrations
 
 - **How to reach it**: `fibril g migration <name>`, `fibril db:migrate`, `fibril db:rollback [n]`, `fibril db:status`
@@ -118,7 +123,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Clerk sign-in
 
-- **How to reach it**: `clerk.New` in `pkgs/clerk`, with `accounts.NewClerk` from `pkgs/data/accounts`. It's an `auth.Authenticator`, and a handler passes webhooks to `Receive`. The user model needs a unique index on `clerkId`. `fibril g auth` doesn't connect it yet. Tests use `clerktest`, which needs no network.
+- **How to reach it**: `clerk.New` in `pkgs/clerk`, with `accounts.NewClerk` from `pkgs/data/accounts`. It's an `auth.Authenticator`, and a handler passes webhooks to `Receive`. The user model needs a unique index on `clerkId`. `fibril g auth` connects it: see "Sign-in with Clerk". `clerkpage` hands the publishable key to the pages. Tests use `clerktest`, which needs no network.
 - **What it does**: signs in people who have a Clerk session token in `Authorization: Bearer`, or in Clerk's `__session` cookie with `ReadsCookie`. It checks the signature, the issuer and the page the token was made for, which must be in `AuthorizedParties`. Tokens that name no page are refused unless `AcceptsMissingParty` is set. Clerk's `sid` is the session's `FamilyID`. Clerk's keys are kept in memory and read again only when a token names a new one. If Clerk can't be reached, the request fails instead of signing people out. A user is created on their first request or by the `user.created` webhook, whichever comes first, and `user.updated` and `user.deleted` keep them current. Webhooks must be signed and at most 5 minutes old. For new and changed users, the user is read from Clerk again, so late or repeated webhooks do no harm. If saving or removing a user fails, the webhook fails too, and Clerk sends it again. Only a verified primary email is stored. Wrong settings are a `clerk.InvalidSetting` that names the setting.
 
 ## Data library

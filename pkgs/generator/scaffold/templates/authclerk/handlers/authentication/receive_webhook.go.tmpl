@@ -1,0 +1,24 @@
+package authentication
+
+import (
+	"errors"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/types"
+)
+
+func receiveWebhook(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		header := func(name string) string { return ctx.Get(name) }
+		err := deps.Auth.Webhooks.Receive(ctx.Context(), header, ctx.BodyRaw())
+		if errors.Is(err, auth.ErrInvalidWebhook) {
+			return fiber.ErrBadRequest
+		}
+		if err != nil {
+			return err
+		}
+		return ctx.SendStatus(fiber.StatusNoContent)
+	}
+}

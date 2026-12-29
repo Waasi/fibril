@@ -98,6 +98,10 @@ func (auth Auth) Files() ([]models.File, error) {
 	return slices.DeleteFunc(files, func(file models.File) bool { return !auth.JSON && tokenFiles[file.Path] }), err
 }
 
+func (auth ClerkAuth) Files() ([]models.File, error) {
+	return render("templates/authclerk", auth)
+}
+
 func (support EmailSupport) Files() ([]models.File, error) {
 	files, err := render("templates/emailsupport", support)
 	return withTempl(files, support.HTML), err

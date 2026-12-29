@@ -1,0 +1,11 @@
+package authentication
+
+import (
+	"[%.Module%]/handlers"
+	"[%.Module%]/middlewares"
+)
+
+type AuthenticationRouter struct {
+	handlers    handlers.Handlers
+	middlewares middlewares.Middlewares
+}

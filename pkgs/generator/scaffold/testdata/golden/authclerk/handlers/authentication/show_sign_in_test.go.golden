@@ -1,0 +1,41 @@
+package authentication_test
+
+import (
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/waasi/fibril/pkgs/clerk/clerktest"
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+)
+
+func TestShowSignIn(t *testing.T) {
+	site := openSite(t)
+	for path, want := range map[string]string{
+		"/sign-in":                     `data-return-to="/"`,
+		"/sign-in?return_to=/invoices": `data-return-to="/invoices"`,
+		"/sign-in?return_to=https://elsewhere.example": `data-return-to="/"`,
+	} {
+		site.expectMarkup(path, `data-clerk="sign-in"`, want, `data-clerk-publishable-key="`+clerktest.PublishableKey+`"`, `src="`+clerktest.Issuer+`/npm/@clerk/clerk-js@`)
+	}
+}
+
+func TestClerkSessionsSignPeopleIn(t *testing.T) {
+	site := openSite(t)
+	token := clerktest.NewToken(clerkID)
+	signed := site.fake.Sign(t, token)
+	if status, body, _ := site.visit("/whoami", signed); status != http.StatusOK || body != "["+email+"]" {
+		t.Errorf("the cookie: got %d, %s", status, body)
+	}
+	site.WithBearer(signed).Get("/whoami", "").Expect(http.StatusOK).Shows("[" + email + "]")
+	if stored := site.stored(); len(stored) != 1 || stored[0].ClerkID != clerkID {
+		t.Errorf("stored %+v", stored)
+	}
+	token.ExpiresAt = time.Now().Add(-time.Minute)
+	if status, _, header := site.visit("/whoami?page=2", site.fake.Sign(t, token)); status != http.StatusSeeOther || header.Get("Location") != "/sign-in?return_to=%2Fwhoami%3Fpage%3D2" {
+		t.Errorf("an expired cookie: got %d, %s", status, header.Get("Location"))
+	}
+	token = clerktest.NewToken(clerkID)
+	token.Party = "https://elsewhere.example"
+	site.WithBearer(site.fake.Sign(t, token)).Get("/whoami", conventionstest.JSON).Expect(http.StatusUnauthorized)
+}

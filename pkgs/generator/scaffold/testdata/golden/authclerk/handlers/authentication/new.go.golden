@@ -1,0 +1,12 @@
+package authentication
+
+import "demo/types"
+
+func New(deps types.Deps) AuthenticationHandler {
+	return AuthenticationHandler{
+		ShowSignUp:     showSignUp(deps),
+		ShowSignIn:     showSignIn(deps),
+		ShowSignOut:    showSignOut(deps),
+		ReceiveWebhook: receiveWebhook(deps),
+	}
+}

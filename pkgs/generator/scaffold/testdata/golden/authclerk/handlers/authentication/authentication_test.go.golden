@@ -1,0 +1,97 @@
+package authentication_test
+
+import (
+	"bytes"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/clerk"
+	"github.com/waasi/fibril/pkgs/clerk/clerktest"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data"
+
+	"demo/pkgs/models/users"
+	"demo/routers"
+	"demo/types"
+	"demo/types/typestest"
+)
+
+const (
+	clerkID = "user_ada"
+	email   = "ada@example.com"
+)
+
+type site struct {
+	conventionstest.App
+	t      *testing.T
+	fake   *clerktest.Clerk
+	deps   types.Deps
+	routes *fiber.App
+}
+
+func openSite(t *testing.T) site {
+	t.Helper()
+	fake := clerktest.New()
+	fake.SaveUser(clerkID, email)
+	deps := typestest.WithClerk(typestest.NewDeps(), fake)
+	app := routers.NewApp(deps)
+	app.Get("/whoami", conventions.RequireUser("/sign-in"), func(ctx fiber.Ctx) error {
+		user, _ := conventions.CurrentUser[users.User](ctx)
+		return ctx.SendString("[" + user.Email + "]")
+	})
+	return site{App: conventionstest.New(t, app), t: t, fake: fake, deps: deps, routes: app}
+}
+
+func (site site) send(request *http.Request) (int, string, http.Header) {
+	site.t.Helper()
+	response, err := site.routes.Test(request)
+	if err != nil {
+		site.t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		site.t.Fatal(err)
+	}
+	return response.StatusCode, string(body), response.Header
+}
+
+func (site site) visit(path, session string) (int, string, http.Header) {
+	site.t.Helper()
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	request.Header.Set("Accept", fiber.MIMETextHTML)
+	request.AddCookie(&http.Cookie{Name: clerk.SessionCookie, Value: session})
+	return site.send(request)
+}
+
+func (site site) expectMarkup(path string, wanted ...string) {
+	site.t.Helper()
+	status, body, _ := site.visit(path, "")
+	for _, want := range wanted {
+		if status != http.StatusOK || !strings.Contains(body, want) {
+			site.t.Errorf("%s: got %d without %s:\n%s", path, status, want, body)
+		}
+	}
+}
+
+func (site site) deliver(webhook clerktest.Webhook) int {
+	site.t.Helper()
+	request := httptest.NewRequest(http.MethodPost, "/webhooks/clerk", bytes.NewReader(webhook.Body))
+	request.Header = webhook.Header
+	status, _, _ := site.send(request)
+	return status
+}
+
+func (site site) stored() []users.User {
+	site.t.Helper()
+	found, err := site.deps.Models.Users().Find(site.t.Context(), data.Query{})
+	if err != nil {
+		site.t.Fatal(err)
+	}
+	return found.Items
+}

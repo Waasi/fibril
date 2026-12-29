@@ -1,0 +1,120 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/models"
+)
+
+const clerkUser = `package users
+
+import "github.com/waasi/fibril/pkgs/data"
+
+type User struct {
+	data.Record ` + "`bson:\",inline\"`" + `
+	Email       string ` + "`json:\"email\" bson:\"email\" validate:\"omitempty,email\"`" + `
+	ClerkID     string ` + "`json:\"clerkId\" bson:\"clerkId\" validate:\"required\"`" + `
+	Name        string ` + "`json:\"name\" bson:\"name\" validate:\"required\"`" + `
+}
+`
+
+func installClerk(t *testing.T) string {
+	t.Helper()
+	output, err := execute(t, "", "g", "auth", "--provider", "clerk")
+	if err == nil || !strings.Contains(err.Error(), "not compiled") {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	return output
+}
+
+func TestClerkIsWrittenAndConnectedOnce(t *testing.T) {
+	for _, formats := range [][]models.Format{pages(), {models.HTML}} {
+		root := seedWholeProject(t, formats, models.Mongo)
+		writeSeed(t, root, ".env", "MONGO_DB=demo\n")
+		installClerk(t)
+		for file, wanted := range map[string][]string{
+			"types/types.go":                   {"Auth Authentication"},
+			"cmd/server/main.go":               {"Auth: newAuthentication(database)"},
+			"cmd/migrate/main.go":              {".AfterUp(createAuthenticationIndexes)"},
+			"routers/app.go":                   {"shared.Authentication.Authenticate)"},
+			"types/typestest/deps.go":          {"withAuthentication(types.Deps{"},
+			".env.example":                     {"CLERK_ISSUER=\n", "CLERK_SECRET_KEY=\n", "CLERK_PUBLISHABLE_KEY=\n", "CLERK_WEBHOOK_SECRET=\n", "CLERK_AUTHORIZED_PARTIES=http://localhost:3000\n", "CLERK_ACCEPT_MISSING_PARTY=false\n"},
+			".env":                             {"CLERK_SECRET_KEY=\n"},
+			"pkgs/models/users/types.go":       {"ClerkID "},
+			"pkgs/models/users/account.go":     {"func NewAccount("},
+			"views/components/page.templ":      {"\t\t\t@clerk()\n\t\t</head>"},
+			"views/components/clerk.templ":     {"templ clerk()"},
+			"routers/authentication/routes.go": {`app.Post("/webhooks/clerk"`},
+		} {
+			content := readSeed(t, root, file)
+			for _, want := range wanted {
+				if strings.Count(content, want) != 1 {
+					t.Errorf("%s should have %q once:\n%s", file, want, content)
+				}
+			}
+		}
+		for _, setting := range []string{"TOKEN_KEY", "MAILER", "APP_URL"} {
+			if strings.Contains(readSeed(t, root, ".env.example"), setting) {
+				t.Errorf("Clerk doesn't need %s", setting)
+			}
+		}
+		before := snapshotOf(t, root)
+		installClerk(t)
+		checkUnchanged(t, before, snapshotOf(t, root))
+	}
+}
+
+func TestAProjectHasOneProvider(t *testing.T) {
+	for installed, other := range map[string]string{"password": "clerk", "clerk": "password"} {
+		root := seedWholeProject(t, pages(), models.Mongo)
+		if output, err := execute(t, "", "g", "auth", "--provider", installed); err == nil || !strings.Contains(err.Error(), "not compiled") {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		before := snapshotOf(t, root)
+		if output, err := execute(t, "", "g", "auth", "--provider", other); err == nil || !strings.Contains(err.Error(), "already signs people in with "+installed) {
+			t.Errorf("%s after %s: %v\n%s", other, installed, err, output)
+		}
+		checkUnchanged(t, before, snapshotOf(t, root))
+	}
+}
+
+func TestClerkUsesYourUserModel(t *testing.T) {
+	root := seedWholeProject(t, pages(), models.Mongo)
+	writeSeed(t, root, "pkgs/models/users/user.go", clerkUser)
+	writeSeed(t, root, "pkgs/mongo/users.go", ownStore)
+	if output := installClerk(t); !strings.Contains(output, "requires Name") {
+		t.Errorf("the required field is not named:\n%s", output)
+	}
+	password := seedWholeProject(t, pages(), models.Mongo)
+	writeSeed(t, password, "pkgs/models/users/user.go", clerkUser)
+	writeSeed(t, password, "pkgs/mongo/users.go", ownStore)
+	if plan, err := planFor(t, password); err != nil || strings.Join(plan.unfilled, ",") != "ClerkID,Name" {
+		t.Errorf("a password can't fill in %v, %v", plan.unfilled, err)
+	}
+	for problem, model := range map[string]string{
+		"ClerkID string": strings.Replace(clerkUser, "ClerkID ", "Other ", 1),
+		"Email string":   strings.Replace(clerkUser, "omitempty,email", "required,email", 1),
+	} {
+		refused := seedWholeProject(t, pages(), models.Mongo)
+		writeSeed(t, refused, "pkgs/models/users/user.go", model)
+		writeSeed(t, refused, "pkgs/mongo/users.go", ownStore)
+		before := snapshotOf(t, refused)
+		if output, err := execute(t, "", "g", "auth", "--provider", "clerk"); err == nil || !strings.Contains(err.Error(), problem) {
+			t.Errorf("%s: %v\n%s", problem, err, output)
+		}
+		checkUnchanged(t, before, snapshotOf(t, refused))
+	}
+}
+
+func TestAnUnusualLayoutIsExplained(t *testing.T) {
+	root := seedWholeProject(t, pages(), models.Mongo)
+	writeSeed(t, root, "views/components/page.templ", "package components\n\ntempl Page(title string) {\n\t{ children... }\n}\n")
+	before := readSeed(t, root, "views/components/page.templ")
+	if output := installClerk(t); !strings.Contains(output, "@clerk()") {
+		t.Errorf("the step is not explained:\n%s", output)
+	}
+	if readSeed(t, root, "views/components/page.templ") != before {
+		t.Error("an unusual layout was changed")
+	}
+}

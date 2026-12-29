@@ -7,7 +7,7 @@
 [%- end%]
 - Generate emails with `fibril g mailer` and send them through `deps.Mailer`.
 [%- if and .Mongo .HTML%]
-- Generate sign-in with `fibril g auth --provider password`, not by hand.
+- Generate sign-in with `fibril g auth --provider password` or `--provider clerk`, not by hand.
 [%- end%]
 - Run `make verify` before saying work is done.[%if .Mongo%] It needs the MongoDB at `MONGO_URI`[%if .Compose%], which `docker compose up -d --wait` starts[%end%].[%end%]
 

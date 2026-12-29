@@ -8,6 +8,10 @@ const (
 	skipTestsHelp    = "don't create tests"
 
 	passwordProvider    = "password"
+	clerkProvider       = "clerk"
+	pageLayout          = "views/components/page.templ"
+	clerkComponent      = "@clerk()"
+	headEnd             = "</head>"
 	accountFile         = "pkgs/models/users/account.go"
 	signInTypesFile     = "types/authentication.go"
 	localSettings       = ".env"

@@ -1,0 +1,28 @@
+package typestest
+
+import (
+	"github.com/waasi/fibril/pkgs/clerk"
+	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
+	"github.com/waasi/fibril/pkgs/clerk/clerktest"
+	"github.com/waasi/fibril/pkgs/data/accounts"
+
+	"[%.Module%]/pkgs/models/users"
+	"[%.Module%]/types"
+)
+
+func WithClerk(deps types.Deps, fake *clerktest.Clerk) types.Deps {
+	provider, err := clerk.New(accounts.NewClerk[users.User](deps.Models.Users(), users.NewAccount), fake.Settings())
+	if err != nil {
+		panic(err)
+	}
+	page, err := clerkpage.New(clerktest.PublishableKey, clerktest.Issuer)
+	if err != nil {
+		panic(err)
+	}
+	deps.Auth = types.Authentication{Authenticator: provider, Webhooks: provider, Page: page}
+	return deps
+}
+
+func withAuthentication(deps types.Deps) types.Deps {
+	return WithClerk(deps, clerktest.New())
+}

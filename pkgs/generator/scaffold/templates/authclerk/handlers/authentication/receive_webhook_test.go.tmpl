@@ -1,0 +1,48 @@
+package authentication_test
+
+import (
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/waasi/fibril/pkgs/clerk/clerktest"
+)
+
+func TestReceiveWebhook(t *testing.T) {
+	site := openSite(t)
+	if status := site.deliver(site.fake.Event(t, "user.created", clerkID)); status != http.StatusNoContent || len(site.stored()) != 1 || site.stored()[0].Email != email {
+		t.Fatalf("created: got %d, %+v", status, site.stored())
+	}
+	site.fake.SaveUser(clerkID, "countess@example.com")
+	if status := site.deliver(site.fake.Event(t, "user.updated", clerkID)); status != http.StatusNoContent || site.stored()[0].Email != "countess@example.com" {
+		t.Errorf("updated: got %d, %+v", status, site.stored())
+	}
+	if status := site.deliver(site.fake.Event(t, "user.deleted", clerkID)); status != http.StatusNoContent || len(site.stored()) != 0 {
+		t.Errorf("deleted: got %d, %+v", status, site.stored())
+	}
+}
+
+func TestReceiveWebhookRefusesWhatClerkDidNotSend(t *testing.T) {
+	site := openSite(t)
+	body := site.fake.Event(t, "user.created", clerkID).Body
+	unsigned := clerktest.SignEvent(t, clerktest.WebhookSecret, time.Now(), body)
+	unsigned.Header.Del("Svix-Signature")
+	for name, webhook := range map[string]clerktest.Webhook{
+		"unsigned":       unsigned,
+		"another secret": clerktest.SignEvent(t, "whsec_b3RoZXI=", time.Now(), body),
+		"old":            clerktest.SignEvent(t, clerktest.WebhookSecret, time.Now().Add(-time.Hour), body),
+	} {
+		if status := site.deliver(webhook); status != http.StatusBadRequest || len(site.stored()) != 0 {
+			t.Errorf("%s: got %d, %+v", name, status, site.stored())
+		}
+	}
+}
+
+func TestReceiveWebhookAsksClerkToTryAgain(t *testing.T) {
+	site := openSite(t)
+	site.fake.Intercept(func(string) error { return errors.New("offline") })
+	if status := site.deliver(site.fake.Event(t, "user.created", clerkID)); status != http.StatusInternalServerError {
+		t.Errorf("got %d", status)
+	}
+}

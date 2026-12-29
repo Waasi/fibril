@@ -1,0 +1,14 @@
+package types
+
+import (
+	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/pkgs/models/users"
+)
+
+type Authentication struct {
+	auth.Authenticator[users.User]
+	Webhooks auth.WebhookReceiver
+	Page     clerkpage.Settings
+}

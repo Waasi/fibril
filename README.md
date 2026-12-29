@@ -52,7 +52,7 @@ The app uses the MongoDB at `MONGO_URI` in `.env`, `mongodb://127.0.0.1:27017` a
 | `generate model`, `g model` | Adds a model, its store and its indexes | `fibril g model invoice title:string! total:int` |
 | `generate migration`, `g migration` | Adds a migration | `fibril g migration add_currency` |
 | `generate mailer`, `g mailer` | Adds an email and the function that sends it, or an adapter that sends emails | `fibril g mailer welcome` |
-| `generate auth`, `g auth` | Adds pages to sign up, sign in, sign out and reset a password, and tokens for apps | `fibril g auth --provider password` |
+| `generate auth`, `g auth` | Adds sign-in with a password, with pages and tokens for apps, or with [Clerk](https://clerk.com) | `fibril g auth --provider password` |
 | `db:migrate` | Applies pending migrations and creates missing indexes | `fibril db:migrate` |
 | `db:rollback` | Undoes the last migration, or the last few | `fibril db:rollback 2` |
 | `db:status` | Lists applied and pending migrations | `fibril db:status` |
@@ -142,6 +142,26 @@ The settings are in `.env`:
 | `TOKEN_LIFETIME` | How long an access token lasts, such as `15m` |
 | `TOKEN_GRACE` | How long a used refresh token still returns the same answer, for requests sent twice, such as `10s` |
 | `TOKEN_SESSION_CHECK` | `always` ends access tokens as soon as their session ends. `refresh` lets them expire, and reads the database less |
+
+#### Sign-in with Clerk
+
+`fibril g auth --provider clerk` uses Clerk's sign-in and sign-up forms instead. It adds `/sign-up`, `/sign-in` and `/sign-out`, and keeps a local `User` for each Clerk user. `RequireUser` and `CurrentUser` work the same way, and apps send Clerk's session token as `Authorization: Bearer <token>`. A project uses one provider.
+
+Copy the settings from [Clerk's dashboard](https://dashboard.clerk.com) to `.env`:
+
+| Setting | What it is |
+|---|---|
+| `CLERK_ISSUER` | The Frontend API URL, such as `https://your-app.clerk.accounts.dev` |
+| `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` | The API keys. Both must belong to the same Clerk instance |
+| `CLERK_WEBHOOK_SECRET` | The signing secret of the webhook. Without it, webhooks are refused |
+| `CLERK_AUTHORIZED_PARTIES` | The addresses of your pages, separated by commas. Tokens made for other pages are refused |
+| `CLERK_ACCEPT_MISSING_PARTY` | `true` also accepts tokens that name no page. Only set it if your apps need it |
+
+In the dashboard, add a webhook to `/webhooks/clerk` for `user.created`, `user.updated` and `user.deleted`. Users are also created on their first request, but only the webhook updates and deletes them. `User.Email` is their primary email, and stays empty until they verify it.
+
+Clerk's cookie lasts about a minute, and Clerk's script renews it while a page that uses `components.Page` is open. Someone who comes back later, or from another page, passes through `/sign-in` and returns by themselves. A form sent after the cookie expired isn't saved, and has to be filled in again.
+
+In tests, `clerktest.New()` replaces Clerk, so they need no account or network.
 
 ### Routes
 

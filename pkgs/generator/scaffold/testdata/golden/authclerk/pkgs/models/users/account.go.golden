@@ -1,0 +1,21 @@
+package users
+
+func NewAccount() User {
+	return User{}
+}
+
+func (user *User) SignInEmail() string {
+	return user.Email
+}
+
+func (user *User) SetSignInEmail(email string) {
+	user.Email = email
+}
+
+func (user *User) ClerkUser() string {
+	return user.ClerkID
+}
+
+func (user *User) SetClerkUser(clerkID string) {
+	user.ClerkID = clerkID
+}

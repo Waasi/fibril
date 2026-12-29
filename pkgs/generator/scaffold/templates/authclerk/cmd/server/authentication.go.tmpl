@@ -1,0 +1,55 @@
+package main
+
+import (
+	"errors"
+	"log"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/waasi/fibril/pkgs/clerk"
+	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
+	"github.com/waasi/fibril/pkgs/data/accounts"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+
+	"[%.Module%]/pkgs/models/users"
+	stores "[%.Module%]/pkgs/mongo"
+	"[%.Module%]/types"
+)
+
+func newAuthentication(database mongo.Database) types.Authentication {
+	provider, err := clerk.New(accounts.NewClerk[users.User](stores.NewUserStore(database), users.NewAccount), clerk.Settings{
+		Issuer:              os.Getenv("CLERK_ISSUER"),
+		SecretKey:           os.Getenv("CLERK_SECRET_KEY"),
+		WebhookSecret:       os.Getenv("CLERK_WEBHOOK_SECRET"),
+		AuthorizedParties:   authorizedParties(),
+		AcceptsMissingParty: acceptsMissingParty(),
+		ReadsCookie:         true,
+	})
+	if err != nil {
+		invalid, _ := errors.AsType[clerk.InvalidSetting](err)
+		variable := map[string]string{"Issuer": "CLERK_ISSUER", "SecretKey": "CLERK_SECRET_KEY", "WebhookSecret": "CLERK_WEBHOOK_SECRET", "AuthorizedParties": "CLERK_AUTHORIZED_PARTIES"}[invalid.Name]
+		log.Fatalf("%s: %v", variable, invalid.Err)
+	}
+	page, err := clerkpage.New(os.Getenv("CLERK_PUBLISHABLE_KEY"), os.Getenv("CLERK_ISSUER"))
+	if err != nil {
+		log.Fatalf("CLERK_PUBLISHABLE_KEY: %v", err)
+	}
+	return types.Authentication{Authenticator: provider, Webhooks: provider, Page: page}
+}
+
+func authorizedParties() []string {
+	return strings.FieldsFunc(os.Getenv("CLERK_AUTHORIZED_PARTIES"), func(character rune) bool { return character == ',' || character == ' ' })
+}
+
+func acceptsMissingParty() bool {
+	value := os.Getenv("CLERK_ACCEPT_MISSING_PARTY")
+	if value == "" {
+		return false
+	}
+	accepts, err := strconv.ParseBool(value)
+	if err != nil {
+		log.Fatalf("CLERK_ACCEPT_MISSING_PARTY must be true or false, not %q", value)
+	}
+	return accepts
+}

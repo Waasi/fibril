@@ -1,0 +1,21 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"[%.Module%]/pkgs/models/users"
+	"[%.Module%]/types"
+)
+
+func New(deps types.Deps) AuthenticationMiddleware {
+	authenticate := conventions.Authenticate[users.User](deps.Auth)
+	return AuthenticationMiddleware{
+		Authenticate: func(ctx fiber.Ctx) error {
+			ctx.SetContext(clerkpage.With(ctx.Context(), deps.Auth.Page))
+			return authenticate(ctx)
+		},
+		RequireUser: conventions.RequireUser("/sign-in"),
+	}
+}

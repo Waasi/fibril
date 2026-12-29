@@ -66,7 +66,7 @@ func planFor(t *testing.T, root string) (authPlan, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return planAuth(found)
+	return planAuth(found, passwordProvider)
 }
 
 func TestSignInIsWrittenAndConnectedOnce(t *testing.T) {

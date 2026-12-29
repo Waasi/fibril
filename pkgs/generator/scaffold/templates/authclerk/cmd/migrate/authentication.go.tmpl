@@ -1,0 +1,13 @@
+package main
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/mongo"
+
+	stores "[%.Module%]/pkgs/mongo"
+)
+
+func createAuthenticationIndexes(ctx context.Context, database mongo.Database) error {
+	return stores.NewUserStore(database).EnsureUniqueIndexes(ctx, "clerkId")
+}

@@ -1,0 +1,47 @@
+package authentication
+
+import "demo/views/components"
+
+templ SignUpHTML(returnTo string) {
+	@page("Create an account") {
+		<div data-clerk="sign-up" data-return-to={ returnTo }>
+			@loading()
+		</div>
+	}
+}
+
+templ SignInHTML(returnTo string) {
+	@page("Sign in") {
+		<div data-clerk="sign-in" data-return-to={ returnTo }>
+			@loading()
+		</div>
+	}
+}
+
+templ SignOutHTML() {
+	@page("Sign out") {
+		<div data-clerk="sign-out" data-return-to="/sign-in">
+			<p class="field">You can sign in again at any time.</p>
+			<div class="actions field">
+				<button type="button" class="button primary">Sign out</button>
+			</div>
+		</div>
+	}
+}
+
+templ loading() {
+	<p class="muted">Loading…</p>
+	<noscript><p>Turn on JavaScript to sign in.</p></noscript>
+}
+
+templ page(title string) {
+	@components.Page(title) {
+		<div style="max-width: 400px;">
+			<div class="title">
+				<h1>{ title }</h1>
+			</div>
+			<p class="problems error" role="alert" data-clerk-problem hidden></p>
+			{ children... }
+		</div>
+	}
+}

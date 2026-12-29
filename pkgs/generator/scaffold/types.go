@@ -37,6 +37,10 @@ type Auth struct {
 	JSON   bool
 }
 
+type ClerkAuth struct {
+	Module string
+}
+
 type EmailSupport struct {
 	Name string
 	HTML bool
