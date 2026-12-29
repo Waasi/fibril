@@ -28,7 +28,7 @@
 - `views/<resource>/`: view data and one file per format. Views take data and return output; they never see Fiber or `Deps`.
 - `views/mailers/`: emails. Each has its data, its text and a `Send<Email>` function that takes a `mail.Mailer`, the one interface views may use.
 - `views/errorpages/`: what the app answers when a handler returns an error
-[%- if and .Mongo (or .HTML .JSON)%]
+[%- if and .Mongo .HTML%]
 - `views/components/`: the layout, form fields, pagination and messages that every resource uses. Change the look here.
 [%- end%]
 - `pkgs/`: implementations of the interfaces in `types/`, plus `pkgs/models` and `pkgs/utils`

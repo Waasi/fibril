@@ -127,9 +127,14 @@ func describeRequest(found project.Project, name string, actionNames []string, o
 	if options.skipViews {
 		request.Formats = nil
 	} else if len(options.formats) > 0 {
-		request.Formats, err = models.ParseFormats(options.formats)
+		if request.Formats, err = models.ParseFormats(options.formats); err != nil {
+			return resource.Request{}, err
+		}
 	}
-	return request, err
+	if request.RequiresUser && !options.skipTests {
+		return request, checkSignInPage(found.Root, request.Formats)
+	}
+	return request, nil
 }
 
 func pristineUpdates(root string, files []models.File, lock lockfile.Lock) []string {

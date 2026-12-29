@@ -123,6 +123,11 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if crud.RequiresUser, err = signsIn(found.Root, options.skipTests); err != nil {
 		return err
 	}
+	if crud.RequiresUser && !options.skipTests {
+		if err := checkSignInPage(found.Root, formats); err != nil {
+			return err
+		}
+	}
 	if options.skipModel {
 		if crud.IsPartial, err = hasOtherFields(current, found.Module, model); err != nil {
 			return err

@@ -70,6 +70,21 @@ func installedParts(root string, unknown authParts) (authParts, error) {
 	return installed, nil
 }
 
+func checkSignInPage(root string, formats []models.Format) error {
+	if !slices.Contains(formats, models.HTML) {
+		return nil
+	}
+	installed, err := installedParts(root, authParts{HTML: true})
+	if err != nil || installed.HTML {
+		return err
+	}
+	provider, err := installedProvider(root)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("new pages send signed-out visitors to /sign-in, which this project doesn't have yet, so nothing was written: run fibril g auth --provider %s to add it, then this command again. Or pass --skip-tests, and choose in routes.go who may open them", provider)
+}
+
 func (parts authParts) files(module, provider string) ([]models.File, error) {
 	if provider == clerkProvider {
 		return scaffold.ClerkAuth{Module: module, HTML: parts.HTML}.Files()

@@ -117,7 +117,8 @@ Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON reques
 
 | Setting | What it is |
 |---|---|
-| `APP_URL` | The address of the app, for links in emails. It must start with `https://`, except on localhost. |
+| `APP_URL` | The address of the app, for links in emails. It must start with `https://`, except on localhost. Without pages, it's the address of the API, which its tokens name as their issuer. |
+| `FRONTEND_URL` | Only without pages: the address of your app or site, for the link that resets a password. It must start with `https://`, except on localhost. |
 | `TRUSTED_PROXIES` | The addresses of the proxies in front of the app, such as `10.0.0.0/8`, separated by commas. Without them, everyone behind a proxy shares the same limits. |
 
 Change the limits in `middlewares/ratelimit/new.go`. They are kept in memory, so each server counts its own requests.
