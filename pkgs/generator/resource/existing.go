@@ -261,10 +261,22 @@ func (registered registration) under(group group) registration {
 		registered.IsPlain = false
 		return registered
 	}
-	if !slices.ContainsFunc(group.paths, registered.Route.IsUnder) {
-		return registered
+	isCovered := func(path string) bool {
+		prefix, isWildcard := strings.CutSuffix(path, "/*")
+		return registered.Route.IsUnder(path) || isWildcard && registered.Route.Path != prefix && registered.Route.IsUnder(prefix)
 	}
-	return registered.behind(group.middlewares)
+	if slices.ContainsFunc(group.paths, isCovered) {
+		return registered.behind(group.middlewares)
+	}
+	if slices.ContainsFunc(group.paths, func(path string) bool { return mayMatch(path, registered.Route.Path) }) {
+		registered.IsPlain = false
+	}
+	return registered
+}
+
+func mayMatch(pattern, path string) bool {
+	special := strings.IndexAny(pattern, "*+:?")
+	return special >= 0 && (strings.HasPrefix(path, pattern[:special]) || strings.HasPrefix(pattern[:special], path))
 }
 
 func (registered registration) behind(middlewares []ast.Expr) registration {
