@@ -1,3 +1,6 @@
 package accounts
 
-const emailField = "email"
+const (
+	emailField   = "email"
+	clerkIDField = "clerkId"
+)

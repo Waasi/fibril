@@ -17,3 +17,15 @@ type Accounts[User any, Pointer Model[User]] struct {
 	newUser  func() User
 	creation *sync.Mutex
 }
+
+type ClerkModel[User any] interface {
+	Model[User]
+	ClerkUser() string
+	SetClerkUser(clerkID string)
+}
+
+type ClerkAccounts[User any, Pointer ClerkModel[User]] struct {
+	users    data.Store[User]
+	newUser  func() User
+	creation *sync.Mutex
+}
