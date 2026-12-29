@@ -88,6 +88,9 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 		return fmt.Errorf("the files were written, but the project doesn't have every library yet: run go mod tidy: %w", err)
 	}
 	printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. To keep signed-out visitors away from a route, add router.middlewares.Authentication.RequireUser before its handler.\nIn production, set APP_URL to the address of the app, such as https://example.com.")
+	if hasTokens(found) {
+		printLine(command, "Apps get tokens from the same addresses with JSON. In production, set TOKEN_KEY to a key of its own: openssl rand -base64 32")
+	}
 	return nil
 }
 
