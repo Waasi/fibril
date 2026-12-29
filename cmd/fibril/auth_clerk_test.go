@@ -143,3 +143,20 @@ func TestAMovedAuthenticationTypeIsNotWrittenAgain(t *testing.T) {
 		checkUnchanged(t, before, snapshotOf(t, root))
 	}
 }
+
+func TestAFieldGivenToDepsByHandIsUsed(t *testing.T) {
+	for _, provider := range []string{"password", "clerk"} {
+		root := seedWholeProject(t, pages(), models.Mongo)
+		types := readSeed(t, root, "types/types.go")
+		writeSeed(t, root, "types/types.go", strings.Replace(types, "type Deps struct {\n", "type Deps struct {\n\tAuth Authentication\n", 1))
+		if output, err := execute(t, "", "g", "auth", "--provider", provider); err == nil || !strings.Contains(err.Error(), "not compiled") {
+			t.Errorf("%s: %v\n%s", provider, err, output)
+		}
+		if written := readSeed(t, root, signInTypesFile); !strings.Contains(written, "type Authentication struct") {
+			t.Errorf("%s: the type is missing:\n%s", provider, written)
+		}
+		if deps := readSeed(t, root, "types/types.go"); strings.Count(deps, "Auth ") != 1 {
+			t.Errorf("%s: the field was added again:\n%s", provider, deps)
+		}
+	}
+}

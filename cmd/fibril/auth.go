@@ -111,7 +111,7 @@ func planAuth(found project.Project, provider string) (authPlan, error) {
 	if !isFolder(found.Root, "middlewares", "crossorigin") {
 		return authPlan{}, errors.New("sign-in needs middlewares/crossorigin, which refuses forms sent from other sites, but this project doesn't have it: copy it from a new project")
 	}
-	isInstalled, err := declares(found.Root, authDependency, nil)
+	isInstalled, err := hasAuthentication(found.Root)
 	if err != nil {
 		return authPlan{}, err
 	}
@@ -164,13 +164,22 @@ func (plan *authPlan) addProvider(found project.Project) error {
 	return plan.addLayout(found, known)
 }
 
+func hasAuthentication(root string) (bool, error) {
+	hasField, err := declares(root, authDependency, nil)
+	if err != nil || !hasField {
+		return false, err
+	}
+	known, err := declaredIn(root, "types")
+	return slices.Contains(known, authDependency.Type), err
+}
+
 func checkProvider(root, provider string) error {
 	content, err := readProjectFile(root, signInTypesFile)
 	if err != nil {
 		return err
 	}
 	if content == nil {
-		return errors.New("Deps already has " + authDependency.Name + " " + authDependency.Type + ", but " + signInTypesFile + " doesn't exist: move the " + authDependency.Type + " type back to that file first")
+		return errors.New("the " + authDependency.Type + " type isn't in " + signInTypesFile + ": move it back to that file first")
 	}
 	fields, err := wiring.Fields(content, "Authentication")
 	if err != nil {
