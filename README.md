@@ -292,7 +292,7 @@ Existing code keeps working. Projects older than v0.5.0 have to update fibril be
 go get github.com/waasi/fibril@latest && go mod tidy
 ```
 
-Projects with password sign-in from v0.5.0 get the `PASSWORD_ALGORITHM` setting when you run `fibril g auth --provider password` again. If you changed `cmd/server/authentication.go`, the command shows the line to add instead. Deleting a user removes their password as soon as you update fibril. If a model of your own has a method called `SignInEmail`, deleting one of its documents also removes the sign-in data with the same ID.
+Projects with password sign-in from v0.5.0 get the `PASSWORD_ALGORITHM` setting when you run `fibril g auth --provider password` again. If you changed `cmd/server/authentication.go`, the command shows what to add instead. Deleting a user removes their password as soon as you update fibril. If a model of your own has a method called `SignInEmail`, deleting one of its documents also removes the sign-in data with the same ID.
 
 Projects from v0.3.0 or earlier have two more steps:
 
