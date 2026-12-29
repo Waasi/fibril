@@ -48,9 +48,18 @@ func (provider Provider[User]) signUp(ctx context.Context, kind auth.Kind, email
 	}
 	id := provider.stores.Accounts.IDOf(user)
 	if err := provider.stores.Passwords.Save(ctx, id, hash); err != nil {
-		return auth.Session{}, errors.Join(err, insist(ctx, func(ctx context.Context) error { return provider.stores.Accounts.Delete(ctx, id) }))
+		return auth.Session{}, errors.Join(err, provider.undoSignUp(ctx, id))
 	}
 	return provider.start(ctx, id, kind, hash, password)
+}
+
+func (provider Provider[User]) undoSignUp(ctx context.Context, userID models.ID) error {
+	return insist(ctx, func(ctx context.Context) error {
+		if err := provider.stores.Accounts.Delete(ctx, userID); !errors.Is(err, models.ErrNotFound) {
+			return err
+		}
+		return nil
+	})
 }
 
 func (provider Provider[User]) signIn(ctx context.Context, kind auth.Kind, email, password string) (auth.Session, error) {

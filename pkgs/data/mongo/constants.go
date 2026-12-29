@@ -12,6 +12,7 @@ const (
 	passwordsCollection = "passwords"
 	resetsCollection    = "password_resets"
 	pingTimeout         = 2 * time.Second
+	cleanupTimeout      = 5 * time.Second
 
 	indexOptionsConflict = 85
 )

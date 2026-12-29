@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -87,6 +88,20 @@ func (sessions sessions) InvalidateUser(ctx context.Context, userID models.ID) e
 		}
 	}
 	return sessions.Sessions.InvalidateUser(ctx, userID)
+}
+
+type interruptedAccounts struct {
+	password.Accounts[member]
+	isInterrupted *sync.Once
+}
+
+func (accounts interruptedAccounts) Delete(ctx context.Context, id models.ID) error {
+	if _, err := accounts.FindByID(ctx, id); err != nil {
+		return err
+	}
+	err := accounts.Accounts.Delete(ctx, id)
+	accounts.isInterrupted.Do(func() { err = errors.Join(err, context.DeadlineExceeded) })
+	return err
 }
 
 func newFixture(t *testing.T) fixture {
@@ -225,6 +240,18 @@ func TestAFailedSignUpCanBeRepeated(t *testing.T) {
 	}
 	fixture.stores.Passwords = working
 	fixture.rebuilt().signUp()
+}
+
+func TestUndoingASignUpTwiceKeepsItsError(t *testing.T) {
+	fixture := newFixture(t)
+	fixture.stores.Passwords = passwords{Passwords: fixture.stores.Passwords, saveFailure: errOffline}
+	fixture.stores.Accounts = interruptedAccounts{Accounts: fixture.members, isInterrupted: new(sync.Once)}
+	if _, err := fixture.rebuilt().SignUp(t.Context(), email, first); !errors.Is(err, errOffline) || errors.Is(err, models.ErrNotFound) {
+		t.Errorf("got %v", err)
+	}
+	if count := len(fixture.members.values); count != 0 {
+		t.Errorf("%d accounts are left", count)
+	}
 }
 
 func TestWrongPasswordsAndUnknownEmailsGetTheSameAnswer(t *testing.T) {

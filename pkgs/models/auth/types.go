@@ -105,6 +105,10 @@ type TokenSignIn interface {
 	PublicKeys() (json.RawMessage, error)
 }
 
+type Account interface {
+	SignInEmail() string
+}
+
 type FieldError struct {
 	Field   string
 	Message string

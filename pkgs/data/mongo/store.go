@@ -12,6 +12,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/internal/documents"
+	"github.com/waasi/fibril/pkgs/models/auth"
 )
 
 func (store Store[T, PT]) Create(ctx context.Context, document T) (T, error) {
@@ -111,8 +112,14 @@ func (store Store[T, PT]) DeleteByID(ctx context.Context, id data.ID) error {
 		return err
 	}
 	result, err := store.collection.DeleteOne(ctx, filter)
-	if err == nil && result.DeletedCount == 0 {
-		return data.ErrNotFound
+	if err != nil {
+		return err
+	}
+	if result.DeletedCount == 0 {
+		err = data.ErrNotFound
+	}
+	if _, isAccount := any(PT(new(T))).(auth.Account); isAccount {
+		return errors.Join(err, deleteSignIn(ctx, store.collection.Database(), id))
 	}
 	return err
 }

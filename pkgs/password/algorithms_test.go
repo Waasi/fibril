@@ -55,35 +55,46 @@ func pbkdf2Hash(t *testing.T, iterations int, salt, key string) string {
 }
 
 func TestEveryAlgorithmHashesWithItsDefaultCost(t *testing.T) {
+	t.Parallel()
 	for algorithm, prefix := range map[string]string{
-		"":                "$argon2id$v=19$m=19456,t=2,p=1$",
-		password.Argon2id: "$argon2id$v=19$m=19456,t=2,p=1$",
-		password.Bcrypt:   "$2a$12$",
-		password.PBKDF2:   "$pbkdf2-sha256$i=600000,l=32$",
+		"":              "$argon2id$v=19$m=19456,t=2,p=1$",
+		password.Bcrypt: "$2a$12$",
+		password.PBKDF2: "$pbkdf2-sha256$i=600000,l=32$",
 	} {
 		hasher := newHasherWith(t, algorithm, password.Cost{})
+		if hash, err := hasher.Hash(t.Context(), "correct horse"); err != nil || !strings.HasPrefix(hash, prefix) || hasher.IsOutdated(hash) {
+			t.Errorf("%q: got %s, %v", algorithm, hash, err)
+		}
+	}
+}
+
+func TestEveryAlgorithmSaltsAndVerifiesItsHashes(t *testing.T) {
+	t.Parallel()
+	for algorithm, cost := range cheapest {
+		hasher := newHasherWith(t, algorithm, cost)
 		first, firstErr := hasher.Hash(t.Context(), "correct horse")
 		second, secondErr := hasher.Hash(t.Context(), "correct horse")
-		if err := errors.Join(firstErr, secondErr); err != nil || first == second || !strings.HasPrefix(first, prefix) || hasher.IsOutdated(first) {
-			t.Errorf("%q: got %s and %s, %v", algorithm, first, second, err)
+		if err := errors.Join(firstErr, secondErr); err != nil || first == second {
+			t.Errorf("%s: got %s and %s, %v", algorithm, first, second, err)
 		}
-		for attempt, want := range map[string]bool{"correct horse": true, "Correct horse": false, "": false} {
+		for attempt, want := range map[string]bool{"correct horse": true, "Correct horse": false, "correct horse ": false, "": false} {
 			if got, err := hasher.Verify(t.Context(), first, attempt); err != nil || got != want {
-				t.Errorf("%q with %q: got %v, %v", algorithm, attempt, got, err)
+				t.Errorf("%s with %q: got %v, %v", algorithm, attempt, got, err)
 			}
 		}
 	}
 }
 
 func TestHashesOfEveryAlgorithmAreVerifiedWhateverIsChosen(t *testing.T) {
+	t.Parallel()
 	const bcryptHash = "$10$XajjQvNhvvRt5GSeFk1xFeyqRrsxkhBkUiQeg0dt.wU1qD4aFDcga"
 	references := map[string]string{
 		"$2a" + bcryptHash: "allmine",
 		"$2b" + bcryptHash: "allmine",
 		"$2y" + bcryptHash: "allmine",
-		pbkdf2Hash(t, 1, "salt", "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"):     "passwd",
-		pbkdf2Hash(t, 80000, "NaCl", "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56a1d425a1225833549adb841b51c9b3176a272bdebba1d078478f62b397f33c8d"): "Password",
-		"$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc":                                                                         "password",
+		pbkdf2Hash(t, 1, "salt", "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc49ca9cccf179b645991664b39d77ef317c71b845b1e30bd509112041d3a19783"): "passwd",
+		pbkdf2Hash(t, 4096, "salt", "c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a"):                                                              "password",
+		"$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc":                                                                     "password",
 	}
 	for algorithm, cost := range cheapest {
 		hasher := newHasherWith(t, algorithm, cost)
@@ -98,6 +109,7 @@ func TestHashesOfEveryAlgorithmAreVerifiedWhateverIsChosen(t *testing.T) {
 }
 
 func TestMalformedHashesOfEveryAlgorithmAreErrors(t *testing.T) {
+	t.Parallel()
 	const salt, key = "c29tZXNhbHQ", "CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc"
 	hasher := newHasherWith(t, password.Bcrypt, cheapest[password.Bcrypt])
 	for _, hash := range []string{
@@ -118,6 +130,7 @@ func TestMalformedHashesOfEveryAlgorithmAreErrors(t *testing.T) {
 }
 
 func TestInvalidAlgorithmsAndCostsNameTheirSetting(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name     string
 		settings password.Settings
@@ -146,6 +159,7 @@ func TestInvalidAlgorithmsAndCostsNameTheirSetting(t *testing.T) {
 }
 
 func TestPeopleMoveToTheChosenAlgorithmWhenTheySignIn(t *testing.T) {
+	t.Parallel()
 	const secret = "correct horse battery"
 	for before := range cheapest {
 		for after := range cheapest {
@@ -172,6 +186,7 @@ func TestPeopleMoveToTheChosenAlgorithmWhenTheySignIn(t *testing.T) {
 }
 
 func TestBcryptRefusesPasswordsItCannotReadWhole(t *testing.T) {
+	t.Parallel()
 	longest := strings.Repeat("a", 72)
 	fixture := newFixture(t)
 	fixture.settings.Algorithm, fixture.settings.Cost = password.Bcrypt, cheapest[password.Bcrypt]
@@ -191,6 +206,7 @@ func TestBcryptRefusesPasswordsItCannotReadWhole(t *testing.T) {
 }
 
 func TestLongPasswordsKeepTheirHashWhenBcryptIsInvolved(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("é", 36) + "!"
 	fixture := newFixture(t)
 	if _, err := fixture.rebuilt().SignUp(t.Context(), email, long); err != nil {
