@@ -26,12 +26,18 @@ func run(pass *analysis.Pass) (any, error) {
 	if err != nil || !ok || (current.Folder != "routers" && current.Folder != "cmd") {
 		return nil, err
 	}
-	listed, err := publicWrites(pass)
+	root, listed, err := readConfig(pass)
 	if err != nil {
 		return nil, err
 	}
+	hasUsers := location.HasRequireUser(current.Module, pass.Pkg)
+	if !hasUsers && current.Folder == "cmd" && root != "" {
+		if hasUsers, err = location.DeclaresRequireUser(root, current.Module); err != nil {
+			return nil, err
+		}
+	}
 	found := &inspector{
-		pass: pass, current: current, listed: listed, hasUsers: location.HasRequireUser(current.Module, pass.Pkg),
+		pass: pass, current: current, listed: listed, hasUsers: hasUsers,
 		values: map[types.Object][]ast.Expr{}, groups: map[types.Object]*ast.CallExpr{},
 	}
 	for _, file := range pass.Files {

@@ -25,25 +25,39 @@ func (found *inspector) cover() {
 	}
 }
 
-func (found *inspector) usePaths(parent scope, arguments []ast.Expr) ([]scope, []ast.Expr) {
-	if len(arguments) == 0 {
-		return nil, nil
-	}
-	if basic, ok := found.pass.TypesInfo.TypeOf(arguments[0]).Underlying().(*types.Basic); ok && basic.Info()&types.IsString != 0 {
-		return []scope{found.under(parent, arguments[0])}, arguments[1:]
-	}
-	list, ok := ast.Unparen(arguments[0]).(*ast.CompositeLit)
-	if !ok {
-		if _, isHandler := found.pass.TypesInfo.TypeOf(arguments[0]).Underlying().(*types.Signature); !isHandler {
-			return nil, arguments[1:]
+func (found *inspector) usePaths(parent scope, arguments []ast.Expr) (paths []scope, handlers []ast.Expr) {
+	paths, isClear := []scope{parent}, true
+	for _, argument := range arguments {
+		switch kind := found.pass.TypesInfo.TypeOf(argument).Underlying().(type) {
+		case *types.Basic:
+			if isText(kind) {
+				paths = []scope{found.under(parent, argument)}
+			}
+		case *types.Slice:
+			list, ok := ast.Unparen(argument).(*ast.CompositeLit)
+			if !ok || !isText(kind.Elem()) {
+				isClear = false
+				continue
+			}
+			paths = make([]scope, 0, len(list.Elts))
+			for _, path := range list.Elts {
+				paths = append(paths, found.under(parent, path))
+			}
+		case *types.Interface:
+			isClear = isClear && !kind.Empty()
+		default:
+			handlers = append(handlers, argument)
 		}
-		return []scope{parent}, arguments
 	}
-	paths := make([]scope, 0, len(list.Elts))
-	for _, path := range list.Elts {
-		paths = append(paths, found.under(parent, path))
+	if !isClear {
+		return nil, handlers
 	}
-	return paths, arguments[1:]
+	return paths, handlers
+}
+
+func isText(kind types.Type) bool {
+	basic, ok := kind.Underlying().(*types.Basic)
+	return ok && basic.Info()&types.IsString != 0
 }
 
 func (found *inspector) declared(handlers []ast.Expr) access {

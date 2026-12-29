@@ -260,6 +260,20 @@ func TestSignInSaysWhichRoutesStayOpen(t *testing.T) {
 	if !strings.Contains(output, "routers/invoice/routes.go\n") || !strings.Contains(output, "routers/ping/routes.go\n") || strings.Contains(output, "routers/report/routes.go") || strings.Contains(output, "authentication/routes.go") {
 		t.Errorf("open routes:\n%s", output)
 	}
+	routes := readSeed(t, root, "routers/invoice/routes.go")
+	partly := strings.Replace(strings.ReplaceAll(routes, `app.Use("/invoices", `, `app.Use("/invoices", router.middlewares.Logging.LogRequest, `), "conventions.Public, ", "", 1)
+	writeSeed(t, root, "routers/invoice/routes.go", strings.Replace(partly, "router.handlers.Invoice.CreateInvoice", "router.middlewares.Authentication.RequireUser, router.handlers.Invoice.CreateInvoice", 1))
+	if output := installClerk(t); !strings.Contains(output, "routers/invoice/routes.go\n") {
+		t.Errorf("a file with one protected route isn't listed:\n%s", output)
+	}
+	writeSeed(t, root, "routers/invoice/routes.go", routes)
+	writeSeed(t, root, "routers/invoice/admin.go", "package invoice\n\nfunc (router InvoiceRouter) admin(app fiber.Router) {\n\tapp.All(\"/admin\", conventions.Public, router.handlers.Invoice.CreateInvoice)\n}\n")
+	if output := installClerk(t); !strings.Contains(output, "routers/invoice/admin.go\n") {
+		t.Errorf("a route in another file isn't listed:\n%s", output)
+	}
+	if err := os.Remove(filepath.Join(root, "routers/invoice/admin.go")); err != nil {
+		t.Fatal(err)
+	}
 	writeSeed(t, root, "routers/invoice/routes.go", strings.ReplaceAll(readSeed(t, root, "routers/invoice/routes.go"), "conventions.Public", "router.middlewares.Authentication.RequireUser"))
 	if output := installClerk(t); strings.Contains(output, "routers/invoice/routes.go") || !strings.Contains(output, "routers/ping/routes.go") {
 		t.Errorf("open routes after protecting one:\n%s", output)

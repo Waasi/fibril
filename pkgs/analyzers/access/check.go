@@ -22,11 +22,16 @@ func (found *inspector) check(registered registration) {
 	route := found.scopeOf(registered.method.X)
 	handlers := arguments
 	switch {
-	case name == "Use" || name == "Group":
-		if name == "Group" {
-			route, handlers = found.under(route, arguments[0]), arguments[1:]
+	case name == "Use":
+		paths, handlers := found.usePaths(route, arguments)
+		var outer access
+		for _, path := range paths {
+			outer.isSignedIn = outer.isSignedIn || found.covering(path, registered).isSignedIn
 		}
-		found.reportUseless(registered, found.declared(handlers), found.covering(route, registered))
+		found.reportUseless(registered, found.declared(handlers), outer)
+		return
+	case name == "Group":
+		found.reportUseless(registered, found.declared(arguments[1:]), found.covering(found.under(route, arguments[0]), registered))
 		return
 	case !isRoute:
 		return
@@ -72,7 +77,7 @@ func (found *inspector) checkWrites(registered registration, route scope, method
 		}
 		return
 	}
-	path := "/" + strings.Trim(route.path, "/")
+	path := "/" + strings.TrimPrefix(route.path, "/")
 	for _, method := range methods {
 		entry := method + " " + path
 		if !slices.Contains(found.writes, entry) {
@@ -111,9 +116,9 @@ func (found *inspector) isChain(receiver ast.Expr) bool {
 	return strings.HasSuffix(name, ".Register") || strings.HasSuffix(name, ".Registering")
 }
 
-func publicWrites(pass *analysis.Pass) ([]string, error) {
+func readConfig(pass *analysis.Pass) (root string, publicWrites []string, err error) {
 	if len(pass.Files) == 0 {
-		return nil, nil
+		return "", nil, nil
 	}
 	folder := filepath.Dir(pass.Fset.PositionFor(pass.Files[0].Package, false).Filename)
 	for {
@@ -121,16 +126,16 @@ func publicWrites(pass *analysis.Pass) ([]string, error) {
 		if err == nil {
 			var config models.Config
 			if err := json.Unmarshal(content, &config); err != nil {
-				return nil, fmt.Errorf("read %s: %w", configFile, err)
+				return "", nil, fmt.Errorf("read %s: %w", configFile, err)
 			}
-			return config.PublicWrites, nil
+			return folder, config.PublicWrites, nil
 		}
 		parent := filepath.Dir(folder)
 		if !errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("read %s: %w", configFile, err)
+			return "", nil, fmt.Errorf("read %s: %w", configFile, err)
 		}
 		if parent == folder {
-			return nil, nil
+			return "", nil, nil
 		}
 		folder = parent
 	}

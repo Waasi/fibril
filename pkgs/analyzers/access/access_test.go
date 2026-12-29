@@ -63,6 +63,10 @@ func TestAccess(t *testing.T) {
 		{"use of every path", "", `app.Use("/*", signedIn); app.Get("/a", show)`},
 		{"use of another wildcard", "", `app.Use("/a/*", signedIn); app.Get("/ab", show)` + undeclared},
 		{"use of a wildcard inside", "", `app.Use("/a/*/b", signedIn); app.Get("/a/:id/b", show)` + undeclared},
+		{"use with the path last", "", `app.Use(signedIn, "/a"); app.Post("/a", show); app.Get("/b", show)` + undeclared},
+		{"use with several paths last", "", `app.Use(signedIn, []string{"/a"}); app.Post("/a", show); app.Get("/b", show)` + undeclared},
+		{"use with a value of any type", "", `var first any = "/a"; app.Use(signedIn, first); app.Get("/b", show)` + undeclared},
+		{"use with a list of any type", "", `app.Use([]any{"/a", signedIn}...); app.Get("/b", show)` + undeclared},
 		{"use of an optional part", "", `app.Use("/a/:id", signedIn); app.Get("/a/:id?", show)` + undeclared},
 		{"use with another case", "", `app.Use("/A", signedIn); app.Get("/a", show)` + undeclared},
 		{"use in a condition", "", `if app != nil { app.Use("/a", signedIn); app.Get("/a", show) }; app.Get("/a", show)` + undeclared},
@@ -83,6 +87,11 @@ func TestAccess(t *testing.T) {
 		{"another app", "", `app.Use(signedIn); other := fiber.New(); other.Get("/a", show)` + undeclared},
 		{"public and signed-in", "", "app.Get(\"/a\", everyone, signedIn, show) // want `conventions.Public has no effect here`"},
 		{"public under signed-in", "", "app.Use(\"/a\", signedIn); app.Get(\"/a\", everyone, show) // want `conventions.Public has no effect here`"},
+		{"public use under signed-in", "", "app.Use(\"/a\", signedIn); app.Use(\"/a/b\", everyone) // want `conventions.Public has no effect here`\napp.Get(\"/a/b\", show)"},
+		{"public use of the same path", "", "app.Use(\"/a\", signedIn); app.Use([]string{\"/b\", \"/a\"}, everyone) // want `conventions.Public has no effect here`"},
+		{"public use of another path", "", `app.Use("/a", signedIn); app.Use("/b", everyone); app.Get("/b", show)`},
+		{"write with a trailing slash", "POST /a/", `app.Post("/a/", everyone, show)` + write("POST /a/")},
+		{"write to a group", "POST /", `app.Post("/", everyone, show)` + write("POST /")},
 		{"signed-in under public", "", `app.Use("/a", everyone); app.Get("/a", show); app.Post("/a", signedIn, show)`},
 		{"unlisted under public", "POST /a", `app.Use("/a", everyone); app.Post("/a", show)` + write("POST /a")},
 	} {
@@ -97,12 +106,13 @@ func TestPublicWritesOutsideTheRouters(t *testing.T) {
 	lintertest.Run(t, access.Analyzer, map[string]string{
 		"fibril.json":        listed,
 		"routers/roots.go":   alone,
-		"cmd/server/main.go": "package main\n\nimport (\n\t\"github.com/gofiber/fiber/v3\"\n\t\"github.com/waasi/fibril/pkgs/conventions\"\n\n\t_ \"demo/middlewares\"\n)\n\nfunc main() {\n\tapp := fiber.New()\n\tapp.Post(\"/sign-in\", conventions.Public, nil) // want `Anyone can change data with POST /sign-in\\. .*move the route to routers/`\n}\n",
+		"cmd/server/main.go": "package main\n\nimport (\n\t\"github.com/gofiber/fiber/v3\"\n\t\"github.com/waasi/fibril/pkgs/conventions\"\n)\n\nfunc main() {\n\tapp := fiber.New()\n\tapp.Post(\"/sign-in\", conventions.Public, nil) // want `Anyone can change data with POST /sign-in\\. .*move the route to routers/`\n}\n",
 	})
 }
 
 func TestPublicWritesWithoutSignIn(t *testing.T) {
 	lintertest.Run(t, access.Analyzer, map[string]string{
+		"cmd/server/main.go":   "package main\n\nimport (\n\t\"github.com/gofiber/fiber/v3\"\n\t\"github.com/waasi/fibril/pkgs/conventions\"\n)\n\nfunc main() {\n\tapp := fiber.New()\n\tapp.Post(\"/sign-in\", conventions.Public, nil)\n}\n",
 		"middlewares/roots.go": "package middlewares\n\nimport \"demo/middlewares/logging\"\n\ntype Middlewares struct {\n\tAuthentication struct{ RequireUser any }\n\tLogging logging.LoggingMiddleware\n}\n",
 		"fibril.json":          `{}`,
 		"routers/user/user.go": routes("POST /a", "\tapp.Post(\"/a\", everyone, show); app.Get(\"/b\", show)"+undeclared),

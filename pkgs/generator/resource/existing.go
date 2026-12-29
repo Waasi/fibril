@@ -252,7 +252,7 @@ func groupOf(register *ast.FuncDecl, call *ast.CallExpr, method *ast.SelectorExp
 		expression, ok := statement.(*ast.ExprStmt)
 		return ok && expression.X == call
 	})
-	paths, isKnown := pathsOf(call.Args[0])
+	paths, isKnown := pathsOf(call.Args)
 	return group{paths: paths, middlewares: call.Args, isKnown: isKnown && isStatement && isParameter(register, method.X)}
 }
 
@@ -261,11 +261,7 @@ func (registered registration) under(group group) registration {
 		registered.IsPlain = false
 		return registered
 	}
-	isCovered := func(path string) bool {
-		prefix, isWildcard := strings.CutSuffix(path, "/*")
-		return registered.Route.IsUnder(path) || isWildcard && registered.Route.IsUnder(prefix)
-	}
-	if slices.ContainsFunc(group.paths, isCovered) {
+	if slices.ContainsFunc(group.paths, func(path string) bool { return isCovered(registered.Route, path) }) {
 		return registered.behind(group.middlewares)
 	}
 	if slices.ContainsFunc(group.paths, func(path string) bool { return mayMatch(path, registered.Route.Path) }) {

@@ -105,7 +105,7 @@ A project created before v0.5.0 needs a newer fibril first. The command says so 
 
 `fibril g auth --provider password` adds `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` to a `--db mongo` project with pages. It uses your `User` model if it has an `Email`, and generates one otherwise. Run `fibril db:migrate` afterwards to create its indexes.
 
-From then on, `fibril g resource` and `fibril g handler` keep signed-out visitors away from the routes they add. Routes you already had don't change: the command lists the ones where anyone can still change data. To protect one, ask for a user in its `routes.go`, before the handler or on the `app.Use` line above it:
+From then on, `fibril g resource` and `fibril g handler` keep signed-out visitors away from the routes they add. Routes you already had don't change: the command lists the files where anyone can still change data, unless `publicWrites` has those routes. It also lists a file when it can't tell. To protect one, ask for a user in its `routes.go`, before the handler or on the `app.Use` line above it:
 
 ```go
 app.Get("/invoices", router.middlewares.Authentication.RequireUser, router.handlers.Invoices.Index)

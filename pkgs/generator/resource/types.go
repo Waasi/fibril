@@ -2,6 +2,7 @@ package resource
 
 import (
 	"go/ast"
+	"go/types"
 
 	"github.com/waasi/fibril/pkgs/models"
 )
@@ -53,4 +54,26 @@ type registration struct {
 	IsPlain      bool
 	IsSignedIn   bool
 	IsNegotiated bool
+}
+
+type writeReader struct {
+	listed  []string
+	types   types.Info
+	routers map[types.Object]router
+	guards  []guard
+	isOpen  bool
+}
+
+type router struct {
+	origin     types.Object
+	path       string
+	isKnown    bool
+	isSignedIn bool
+	isChain    bool
+}
+
+type guard struct {
+	origin types.Object
+	path   string
+	block  ast.Node
 }

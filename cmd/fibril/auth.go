@@ -16,6 +16,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/generator/resource"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/generator/schema"
 	"github.com/waasi/fibril/pkgs/generator/wiring"
@@ -94,7 +95,7 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 		return err
 	}
 	if len(open) > 0 {
-		printLine(command, "\nAnyone can still change data with the routes in:\n  "+strings.Join(open, "\n  ")+"\nmake lint reports them. To ask for a signed-in user, replace conventions.Public with router.middlewares.Authentication.RequireUser there, and typestest.NewDeps() with typestest.NewSignedInDeps() in their handlers' tests. Remove the conventions import where nothing uses it anymore.")
+		printLine(command, "\nAnyone can still change data with some routes in these files, or fibril can't tell:\n  "+strings.Join(open, "\n  ")+"\nmake lint reports each one. To ask for a signed-in user, replace conventions.Public with router.middlewares.Authentication.RequireUser there, and typestest.NewDeps() with typestest.NewSignedInDeps() in their handlers' tests. Remove the conventions import where nothing uses it anymore.")
 	}
 	if options.DryRun {
 		return nil
@@ -176,23 +177,29 @@ func (plan *authPlan) listPublicWrites(root string, isForced bool) error {
 }
 
 func openRoutes(found project.Project) ([]string, error) {
-	names, err := filepath.Glob(filepath.Join(found.Root, "routers", "*", "routes.go"))
+	names, err := filepath.Glob(filepath.Join(found.Root, "routers", "*", "*.go"))
 	if err != nil {
 		return nil, err
 	}
 	var open []string
 	for _, name := range names {
-		content, err := os.ReadFile(name)
-		if err != nil {
-			return nil, err
-		}
 		relative, err := filepath.Rel(found.Root, name)
 		if err != nil {
 			return nil, err
 		}
 		relative = filepath.ToSlash(relative)
-		isUnlisted := slices.ContainsFunc(scaffold.PublicWrites(content), func(entry string) bool { return !slices.Contains(found.Config.PublicWrites, entry) })
-		if relative != signInRoutesFile && isUnlisted && !bytes.Contains(content, []byte("RequireUser")) {
+		if relative == signInRoutesFile || strings.HasSuffix(relative, "_test.go") {
+			continue
+		}
+		content, err := os.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		isOpen, err := resource.HasOpenWrites(content, found.Config.PublicWrites)
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", relative, err)
+		}
+		if isOpen {
 			open = append(open, relative)
 		}
 	}
