@@ -31,8 +31,12 @@ func encodesItself(shape reflect.Type) bool {
 	return shape == numberTextType || shape.Implements(encoderType) || reflect.PointerTo(shape).Implements(encoderType)
 }
 
+func isList(shape reflect.Type) bool {
+	return shape.Kind() == reflect.Slice && shape.Elem().Kind() != reflect.Uint8 && !encodesItself(shape)
+}
+
 func typeOf(shape reflect.Type, path []string) reflect.Type {
-	for shape.Kind() == reflect.Pointer || shape.Kind() == reflect.Slice && len(path) > 0 {
+	for shape.Kind() == reflect.Pointer || isList(shape) {
 		shape = shape.Elem()
 	}
 	if len(path) == 0 {

@@ -22,6 +22,8 @@ type code string
 
 type digest []byte
 
+type codes []string
+
 type address struct {
 	City string `json:"city" bson:"city"`
 	Zone int    `json:"zone" bson:"zone"`
@@ -56,11 +58,13 @@ type sample struct {
 	Key          *[2]byte          `json:"key" bson:"key"`
 	Moment       bson.DateTime     `json:"moment" bson:"moment"`
 	Number       json.Number       `json:"number" bson:"number"`
+	Companies    []data.ID         `json:"companies" bson:"companies"`
+	Codes        codes             `json:"codes" bson:"codes"`
 }
 
 var (
-	searchable  = []string{"text", "kind", "company", "count", "large", "small", "fraction", "amount", "day", "optionalText", "optionalDay", "address.city", "address.zone", "moment"}
-	otherFields = []string{"isDone", "bytes", "tags", "anything", "code", "address", "stops.city", "labels.color", "optionalDone", "optionalHome", "optionalHome.zone", "digest", "key", "number"}
+	searchable  = []string{"text", "kind", "company", "count", "large", "small", "fraction", "amount", "day", "optionalText", "optionalDay", "address.city", "address.zone", "moment", "tags", "stops.city", "companies"}
+	otherFields = []string{"isDone", "bytes", "anything", "code", "address", "codes", "labels.color", "optionalDone", "optionalHome", "optionalHome.zone", "digest", "key", "number"}
 )
 
 func (code) MarshalBSONValue() (byte, []byte, error) {
@@ -69,6 +73,10 @@ func (code) MarshalBSONValue() (byte, []byte, error) {
 }
 
 func (*code) UnmarshalBSONValue(byte, []byte) error { return nil }
+
+func (codes) MarshalBSONValue() (byte, []byte, error) { return code("").MarshalBSONValue() }
+
+func (*codes) UnmarshalBSONValue(byte, []byte) error { return nil }
 
 func TestUniqueIndexesRefuseRepeatedValues(t *testing.T) {
 	store := open(t)
@@ -93,6 +101,7 @@ func fullSample(t *testing.T) sample {
 		OptionalText: new("one"), OptionalDay: &day, IsDone: true, Bytes: []byte("one"), Tags: []string{"one"}, Anything: 7, Code: "7",
 		Address: address{City: "Paris", Zone: 4}, Stops: []address{{City: "Rome"}}, Labels: map[string]string{"color": "red"},
 		OptionalDone: new(false), OptionalHome: &address{City: "Oslo"}, Digest: digest("one"), Key: &[2]byte{1, 2}, Moment: 7, Number: "12",
+		Companies: []data.ID{"65a000000000000000000002"}, Codes: codes{"7"},
 	}
 }
 
@@ -132,6 +141,20 @@ func TestUniqueIndexesOnlyCoverRecordsWithAValue(t *testing.T) {
 	}
 }
 
+func TestUniqueIndexesIgnoreListsWithoutAText(t *testing.T) {
+	store := mongo.NewStore[sample](mongotest.Database(t), "samples")
+	if err := store.EnsureUniqueIndexes(t.Context(), "tags"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tags := range [][]string{nil, {}, {""}} {
+		for range 2 {
+			if _, err := store.Create(t.Context(), sample{Tags: tags, Number: "0"}); err != nil {
+				t.Errorf("%q: got %v", tags, err)
+			}
+		}
+	}
+}
+
 func TestSearchesUseUniqueIndexes(t *testing.T) {
 	store := mongo.NewStore[sample](mongotest.Database(t), "samples")
 	if err := store.EnsureUniqueIndexes(t.Context(), searchable...); err != nil {
@@ -146,7 +169,11 @@ func TestSearchesUseUniqueIndexes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, field := range searchable {
-		search := bson.D{{Key: "find", Value: "samples"}, {Key: "filter", Value: bson.D{{Key: field, Value: stored.Lookup(strings.Split(field, ".")...)}}}}
+		value := stored.Lookup(strings.Split(strings.Replace(field, "stops.", "stops.0.", 1), ".")...)
+		if entries, isList := value.ArrayOK(); isList {
+			value = entries.Index(0)
+		}
+		search := bson.D{{Key: "find", Value: "samples"}, {Key: "filter", Value: bson.D{{Key: field, Value: value}}}}
 		plan, err := store.Collection().Database().RunCommand(t.Context(), bson.D{{Key: "explain", Value: search}}).Raw()
 		if err != nil || !strings.Contains(plan.String(), "IXSCAN") {
 			t.Errorf("%s: the search doesn't use the index: %s, %v", field, plan, err)
