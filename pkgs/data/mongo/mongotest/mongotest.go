@@ -3,8 +3,10 @@ package mongotest
 import (
 	"cmp"
 	"context"
+	"errors"
 	"os"
 	"testing"
+	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -24,11 +26,25 @@ func Database(t testing.TB) mongo.Database {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := database.Ping(t.Context()); err != nil {
+	if err := waitFor(t.Context(), database); err != nil {
 		unavailable(t, "MongoDB did not answer: "+err.Error())
 	}
 	t.Cleanup(func() { remove(t, database) })
 	return database
+}
+
+func waitFor(ctx context.Context, database mongo.Database) error {
+	deadline := time.Now().Add(requiredTimeout)
+	for {
+		err := database.Ping(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) || os.Getenv(RequiredVariable) == "" || ctx.Err() != nil || neverAnswered.Load() {
+			return err
+		}
+		if time.Now().After(deadline) {
+			neverAnswered.Store(true)
+			return err
+		}
+	}
 }
 
 func remove(t testing.TB, database mongo.Database) {
