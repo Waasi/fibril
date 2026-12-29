@@ -94,10 +94,10 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 		return fmt.Errorf("the files were written, but the project doesn't have every library yet: run go mod tidy: %w", err)
 	}
 	if request.provider == clerkProvider {
-		printLine(command, "\nNext steps:\n  Fill in the CLERK_ settings in .env, from Clerk's dashboard\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. To keep signed-out visitors away from a route, add router.middlewares.Authentication.RequireUser before its handler.\nIn Clerk's dashboard, add a webhook for user.created, user.updated and user.deleted that points to /webhooks/clerk, and put its signing secret in CLERK_WEBHOOK_SECRET.\nIn production, set CLERK_AUTHORIZED_PARTIES to the address of the app, such as https://example.com.")
+		printLine(command, "\nNext steps:\n  Fill in the CLERK_ settings in .env, from Clerk's dashboard\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user. To protect the ones you already have, add router.middlewares.Authentication.RequireUser before their handler.\nIn Clerk's dashboard, add a webhook for user.created, user.updated and user.deleted that points to /webhooks/clerk, and put its signing secret in CLERK_WEBHOOK_SECRET.\nIn production, set CLERK_AUTHORIZED_PARTIES to the address of the app, such as https://example.com.")
 		return nil
 	}
-	printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. To keep signed-out visitors away from a route, add router.middlewares.Authentication.RequireUser before its handler.\nIn production, set APP_URL to the address of the app, such as https://example.com.")
+	printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user. To protect the ones you already have, add router.middlewares.Authentication.RequireUser before their handler.\nIn production, set APP_URL to the address of the app, such as https://example.com.")
 	if hasTokens(found) {
 		printLine(command, "Apps get tokens from the same addresses with JSON. In production, set TOKEN_KEY to a key of its own: openssl rand -base64 32")
 	}
@@ -171,6 +171,42 @@ func hasAuthentication(root string) (bool, error) {
 	}
 	known, err := declaredIn(root, "types")
 	return slices.Contains(known, authDependency.Type), err
+}
+
+func signsIn(root string, skipTests bool) (bool, error) {
+	if !isFolder(root, "middlewares", "authentication") {
+		return false, nil
+	}
+	isInstalled, err := hasAuthentication(root)
+	if err != nil || !isInstalled || skipTests {
+		return isInstalled, err
+	}
+	helpers, err := declaredIn(root, "types/typestest")
+	if err != nil || slices.Contains(helpers, "NewSignedInDeps") {
+		return true, err
+	}
+	provider, err := installedProvider(root)
+	if err != nil {
+		return true, err
+	}
+	return true, fmt.Errorf("new tests sign in with NewSignedInDeps, which types/typestest doesn't have: run fibril g auth --provider %s to add it, with --force if you edited types/typestest/authentication.go, or pass --skip-tests", provider)
+}
+
+func installedProvider(root string) (string, error) {
+	content, err := readProjectFile(root, signInTypesFile)
+	if err != nil {
+		return "", err
+	}
+	fields, err := wiring.Fields(content, "Authentication")
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", signInTypesFile, err)
+	}
+	for provider, name := range providerFields {
+		if slices.ContainsFunc(fields, func(field wiring.Field) bool { return field.Name == name }) {
+			return provider, nil
+		}
+	}
+	return "password|clerk", nil
 }
 
 func checkProvider(root, provider string) error {

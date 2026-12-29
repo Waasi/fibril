@@ -22,3 +22,12 @@ func withAuthentication(deps types.Deps) types.Deps {
 	deps.Auth = types.Authentication{Authenticator: provider, Passwords: provider}
 	return deps
 }
+
+func NewSignedInDeps() types.Deps {
+	return SignInAs(NewDeps(), users.User{ID: "65a0000000000000000000aa"})
+}
+
+func SignInAs(deps types.Deps, user users.User) types.Deps {
+	deps.Auth.Authenticator = datatest.SignedIn[users.User]{User: user, ID: user.ID}
+	return deps
+}

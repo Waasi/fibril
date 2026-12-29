@@ -1,0 +1,19 @@
+package orderline
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+)
+
+func (router OrderLineRouter) Register(app fiber.Router) {
+	app.Use("/order_lines", conventions.Negotiate(fiber.MIMETextHTML, fiber.MIMEApplicationJSON), router.middlewares.Authentication.RequireUser)
+	app.Get("/order_lines", router.handlers.OrderLine.ListOrderLines)
+	app.Get("/order_lines/new", router.handlers.OrderLine.NewOrderLine)
+	app.Post("/order_lines", router.handlers.OrderLine.CreateOrderLine)
+	app.Get("/order_lines/:id", router.handlers.OrderLine.GetOrderLine)
+	app.Get("/order_lines/:id/edit", router.handlers.OrderLine.EditOrderLine)
+	app.Post("/order_lines/:id", router.handlers.OrderLine.UpdateOrderLine)
+	app.Post("/order_lines/:id/delete", router.handlers.OrderLine.DeleteOrderLine)
+	app.Put("/order_lines/:id", router.handlers.OrderLine.UpdateOrderLine)
+	app.Delete("/order_lines/:id", router.handlers.OrderLine.DeleteOrderLine)
+}

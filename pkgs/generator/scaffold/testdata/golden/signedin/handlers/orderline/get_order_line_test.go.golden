@@ -1,0 +1,39 @@
+package orderline_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/orderlines"
+	"demo/pkgs/models/orderlines/orderlinestest"
+	"demo/routers"
+	"demo/types/typestest"
+)
+
+func TestGetOrderLine(t *testing.T) {
+	deps := typestest.NewSignedInDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	saved := datatest.Seed(t, deps.Models.OrderLines(), orderlinestest.New())[0]
+	path := "/order_lines/" + saved.ID.String()
+	app.Get(path, conventionstest.HTML).Expect(200).Shows("Order line", "Sample title")
+	var shown orderlines.OrderLine
+	app.Get(path, conventionstest.JSON).Expect(200).Decode(&shown)
+	datatest.Same(t, shown, saved)
+	app.Get(path, "image/png").Expect(406)
+}
+
+func TestGetOrderLineThatDoesNotExist(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewSignedInDeps()))
+	for _, id := range []string{"65a0000000000000000000ff", "nope"} {
+		app.Get("/order_lines/"+id, conventionstest.HTML).Expect(404).Shows("not found")
+		app.Get("/order_lines/"+id, conventionstest.JSON).Expect(404).Shows(`"status":404`)
+	}
+}
+
+func TestGetOrderLineAsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app.Send("GET", "/order_lines/65a0000000000000000000ff", conventionstest.HTML).AsksToSignIn("/sign-in")
+	app.Send("GET", "/order_lines/65a0000000000000000000ff", conventionstest.JSON).AsksToSignIn("/sign-in")
+}

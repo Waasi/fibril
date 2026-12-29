@@ -135,3 +135,23 @@ func TestInvalidFields(t *testing.T) {
 		t.Errorf("expanded braces: %v", err)
 	}
 }
+
+func TestFieldsFollowTheEmailRulesOfAKeptModel(t *testing.T) {
+	const source = "package users\n\ntype Contact struct {\n\tPhone string `validate:\"email\"`\n}\n\ntype User struct {\n\tdata.Record `bson:\",inline\"`\n\tEmail string `json:\"email\" validate:\"required,email\"`\n\tOther string `validate:\"omitempty,email\"`\n\tPhone string `json:\"phone\" validate:\"required\"`\n\tEmails []string `validate:\"email\"`\n}\n"
+	model, err := NewModel("user", "", []string{"email:string", "other:string!", "phone:string", "emails:[]string", "missing:string!"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := model.WithRulesOf([]byte(source))
+	for index, want := range []struct {
+		kind       Kind
+		isRequired bool
+	}{{Email, true}, {Email, false}, {String, false}, {String, false}, {String, true}} {
+		if field := kept.Fields[index]; field.Kind != want.kind || field.Required != want.isRequired {
+			t.Errorf("%s: kind %d, required %t", field.Name, field.Kind, field.Required)
+		}
+	}
+	if model.Fields[0].Kind != String {
+		t.Error("the model it started from changed")
+	}
+}

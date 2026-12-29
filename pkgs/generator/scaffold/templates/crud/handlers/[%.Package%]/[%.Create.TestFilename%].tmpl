@@ -23,7 +23,7 @@ import (
 [%- if .HTML%]
 
 func Test[%.Create.Field%](t *testing.T) {
-	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+	app := conventionstest.New(t, [%.Routers%].NewApp([%.Deps%]))
 	created := app.SubmitForm("[%.Path%]", forms.Fill([%.Model.Package%]test.New()).Form()).Expect(303)
 	app.Follow(created).Expect(200).Shows("[%.Title%] created.", [%.ShownTexts%])
 	app.Follow(created).Expect(200).Hides("[%.Title%] created.")
@@ -32,7 +32,7 @@ func Test[%.Create.Field%](t *testing.T) {
 [%- if .JSON%]
 
 func Test[%.Create.Field%]AsJSON(t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	var created [%.Document%]
 	app.SendJSON("POST", "[%.Path%]", [%.Model.Package%]test.New()).Expect(201).Decode(&created)
@@ -48,7 +48,7 @@ func Test[%.Create.Field%]AsJSON(t *testing.T) {
 [%- end%]
 
 func Test[%.Create.Field%]RefusesWhatItCannotSave(t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 [%- if .HTML%]
 	form := forms.Fill([%.Model.Package%]test.New()).Form()
@@ -65,3 +65,12 @@ func Test[%.Create.Field%]RefusesWhatItCannotSave(t *testing.T) {
 		t.Errorf("%d were saved, %v", count, err)
 	}
 }
+[%- if .RequiresUser%]
+
+func Test[%.Create.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Send("POST", "[%$.Path%]", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- end%]
+}
+[%- end%]

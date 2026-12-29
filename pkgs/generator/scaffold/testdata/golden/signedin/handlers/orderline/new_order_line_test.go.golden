@@ -1,0 +1,23 @@
+package orderline_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+
+	"demo/routers"
+	"demo/types/typestest"
+)
+
+func TestNewOrderLine(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewSignedInDeps()))
+	app.Get("/order_lines/new", conventionstest.HTML).Expect(200).Shows("New order line", "Create order line")
+	app.Get("/order_lines/new", conventionstest.JSON).Expect(200).Shows(`"document":`)
+	app.Get("/order_lines/new", "image/png").Expect(406)
+}
+
+func TestNewOrderLineAsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app.Send("GET", "/order_lines/new", conventionstest.HTML).AsksToSignIn("/sign-in")
+	app.Send("GET", "/order_lines/new", conventionstest.JSON).AsksToSignIn("/sign-in")
+}

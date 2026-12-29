@@ -10,10 +10,19 @@ import (
 )
 
 func Test[%.New.Field%](t *testing.T) {
-	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+	app := conventionstest.New(t, [%.Routers%].NewApp([%.Deps%]))
 	app.Get("[%.Path%]/new", conventionstest.HTML).Expect(200).Shows("New [%.Item%]", "Create [%.Item%]")
 [%- if .JSON%]
 	app.Get("[%.Path%]/new", conventionstest.JSON).Expect(200).Shows(`"document":`)
 [%- end%]
 	app.Get("[%.Path%]/new", "image/png").Expect(406)
 }
+[%- if .RequiresUser%]
+
+func Test[%.New.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Send("GET", "[%$.Path%]/new", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- end%]
+}
+[%- end%]

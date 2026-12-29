@@ -13,7 +13,7 @@ import (
 [%- if .HTML%]
 
 func Test[%.Delete.Field%](t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
@@ -27,11 +27,23 @@ func Test[%.Delete.Field%](t *testing.T) {
 [%- if .JSON%]
 
 func Test[%.Delete.Field%]AsJSON(t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
 	app.Send("DELETE", path, conventionstest.JSON).Expect(204)
 	app.Send("DELETE", path, conventionstest.JSON).Expect(404)
+}
+[%- end%]
+[%- if .RequiresUser%]
+
+func Test[%.Delete.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Send("DELETE", "[%$.Path%]/65a0000000000000000000ff", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- end%]
+[%- if .HTML%]
+	app.Send("POST", "[%.Path%]/65a0000000000000000000ff/delete", conventionstest.HTML).AsksToSignIn("/sign-in")
+[%- end%]
 }
 [%- end%]

@@ -136,7 +136,7 @@ func (resource Resource) values() resourceValues {
 		Package:      resource.Resource.Package(),
 		Type:         resource.Resource.Type(),
 		Path:         "/" + resource.Resource.Collection(),
-		Access:       resource.Access,
+		accessValues: accessValues{resource.RequiresUser},
 		Actions:      resource.Actions,
 	}
 }
@@ -182,6 +182,28 @@ func (action Action) Title() string {
 
 func (values resourceValues) UsesConventions() bool {
 	return len(values.Formats) > 0 || slices.ContainsFunc(values.Actions, func(action Action) bool { return action.Access == PublicAccess })
+}
+
+func (values accessValues) Access() string {
+	if values.RequiresUser {
+		return UserAccess
+	}
+	return PublicAccess
+}
+
+func (values accessValues) Deps() string {
+	return testDeps(values.RequiresUser)
+}
+
+func (action Action) Deps() string {
+	return testDeps(action.IsSignedIn)
+}
+
+func testDeps(isSignedIn bool) string {
+	if isSignedIn {
+		return "typestest.NewSignedInDeps()"
+	}
+	return "typestest.NewDeps()"
 }
 
 func (values formatValues) HTML() bool {

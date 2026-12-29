@@ -16,7 +16,7 @@ import (
 )
 
 func Test[%.List.Field%](t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 [%- if .HTML%]
 	app.Get("[%.Path%]", conventionstest.HTML).Expect(200).Shows("No [%.PluralItem%] yet")
@@ -37,3 +37,12 @@ func Test[%.List.Field%](t *testing.T) {
 [%- end%]
 	app.Get("[%.Path%]", "image/png").Expect(406)
 }
+[%- if .RequiresUser%]
+
+func Test[%.List.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Send("GET", "[%$.Path%]", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- end%]
+}
+[%- end%]

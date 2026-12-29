@@ -51,7 +51,8 @@ type Resource struct {
 	Resource models.Resource
 	Actions  []Action
 	Formats  []models.Format
-	Access   string
+
+	RequiresUser bool
 }
 
 type Action struct {
@@ -62,6 +63,7 @@ type Action struct {
 	Spelling    string
 	Builder     string
 	Access      string
+	IsSignedIn  bool
 	NeedsTest   bool
 	IsUnchecked bool
 }
@@ -76,8 +78,8 @@ type Migration struct {
 }
 
 type Crud struct {
+	accessValues
 	IsPartial  bool
-	Access     string
 	Module     string
 	Model      schema.Model
 	Resource   models.Resource
@@ -153,13 +155,17 @@ type projectValues struct {
 
 type resourceValues struct {
 	formatValues
+	accessValues
 	Module  string
 	Name    string
 	Package string
 	Type    string
 	Path    string
-	Access  string
 	Actions []Action
+}
+
+type accessValues struct {
+	RequiresUser bool
 }
 
 type actionValues struct {

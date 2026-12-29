@@ -750,9 +750,12 @@ clerk_pages() {
 	step "a page for signed-in people"
 	fibril g handler accounts index
 	fibril g resource guide title:string!
-	sed -i 's|, router.handlers|, router.middlewares.Authentication.RequireUser&|' routers/accounts/routes.go
-	grep -q RequireUser routers/accounts/routes.go || fail "the route does not ask for a signed-in user"
-	rm handlers/accounts/*_test.go
+	fibril g resource user email:string --skip-model
+	if grep -L RequireUser routers/{accounts,guide,user}/routes.go | grep .; then fail "a new route does not ask for a signed-in user"; fi
+	if grep -rn 't.Skip' handlers views; then fail "routes for signed-in people got tests to fill in"; fi
+	make lint
+	make verify
+	sed -i 's|router.middlewares.Authentication.RequireUser|conventions.Public|' routers/guide/routes.go
 
 	step "Clerk's settings are checked when the server starts"
 	fibril db:migrate
@@ -814,9 +817,12 @@ sign_in_pages() {
 
 	step "a page for signed-in people"
 	fibril g handler accounts index
-	sed -i 's|, router.handlers|, router.middlewares.Authentication.RequireUser&|' routers/accounts/routes.go
-	grep -q RequireUser routers/accounts/routes.go || fail "the route does not ask for a signed-in user"
-	rm handlers/accounts/*_test.go
+	fibril g resource invoice title:string! total:int
+	fibril g resource user email:string! --skip-model
+	if grep -L RequireUser routers/{accounts,invoice,user}/routes.go | grep .; then fail "a new route does not ask for a signed-in user"; fi
+	if grep -rn 't.Skip' handlers views; then fail "routes for signed-in people got tests to fill in"; fi
+	make lint
+	make verify
 
 	step "people sign up, sign out, reset their password and sign in"
 	fibril db:migrate

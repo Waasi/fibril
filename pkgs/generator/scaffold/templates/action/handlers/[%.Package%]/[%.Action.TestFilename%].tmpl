@@ -18,7 +18,7 @@ import (
 )
 
 func Test[%.Action.Field%](t *testing.T) {
-	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app := conventionstest.New(t, routers.NewApp([%.Action.Deps%]))
 [%- if .Formats%]
 [%- $route := .Action.Route%]
 [%- $status := .Action.ExpectedStatus 200%]
@@ -32,4 +32,16 @@ func Test[%.Action.Field%](t *testing.T) {
 	app.Send("[%.Action.Route.Method%]", "[%.Action.Route.Example%]", "").Expect([%.Action.ExpectedStatus 204%])
 [%- end%]
 }
+[%- if .Action.IsSignedIn%]
+
+func Test[%.Action.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+[%- $route := .Action.Route%]
+[%- range .Formats%]
+	app.Send("[%$route.Method%]", "[%$route.Example%]", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- else%]
+	app.Send("[%$route.Method%]", "[%$route.Example%]", "").AsksToSignIn("/sign-in")
+[%- end%]
+}
+[%- end%]
 [%- end%]

@@ -105,13 +105,15 @@ A project created before v0.5.0 needs a newer fibril first. The command says so 
 
 `fibril g auth --provider password` adds `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` to a `--db mongo` project with pages. It uses your `User` model if it has an `Email`, and generates one otherwise. Run `fibril db:migrate` afterwards to create its indexes.
 
-To keep signed-out visitors away from a route, ask for a user before its handler:
+From then on, `fibril g resource` and `fibril g handler` keep signed-out visitors away from the routes they add. Routes you already had don't change. To protect one, ask for a user in its `routes.go`, before the handler or on the `app.Use` line above it:
 
 ```go
 app.Get("/invoices", router.middlewares.Authentication.RequireUser, router.handlers.Invoices.Index)
 ```
 
-Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON requests get a 401. In a handler, `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none.
+To open a new route to everyone, replace `RequireUser` with `conventions.Public`, and remove its `AsksToSignIn` test.
+
+Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON requests get a 401. In a handler, `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none. In tests, `typestest.NewSignedInDeps()` signs every request in, and `typestest.SignInAs(deps, user)` does it as a user you choose. `typestest.NewDeps()` signs nobody in.
 
 | Setting | What it is |
 |---|---|
@@ -176,7 +178,7 @@ In tests, `clerktest.New()` replaces Clerk, so they need no account or network.
 
 Set another route for a single action with `--route "GET /users/search"`. `routes.go` belongs to you once it's created, so adding an action to an existing resource prints the route line instead of editing the file.
 
-Every generated route says who may use it. `conventions.Public` means everyone. In `routes.go`, it's on the `app.Use` line that covers the resource, or on the route itself if no such line does. With [sign-in](#sign-in), use `router.middlewares.Authentication.RequireUser` for signed-in people.
+Every generated route says who may use it. `conventions.Public` means everyone. In `routes.go`, it's on the `app.Use` line that covers the resource, or on the route itself if no such line does. In a project with [sign-in](#sign-in), new routes have `router.middlewares.Authentication.RequireUser` instead, for signed-in people.
 
 ## Project layout
 

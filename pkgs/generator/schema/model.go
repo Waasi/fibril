@@ -2,10 +2,33 @@ package schema
 
 import (
 	"fmt"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/waasi/fibril/pkgs/utils/inflect"
 )
+
+func (model Model) WithRulesOf(source []byte) Model {
+	_, body, _ := strings.Cut(string(source), "\ntype "+model.Name+" struct {\n")
+	body, _, _ = strings.Cut(body, "\n}")
+	model.Fields = slices.Clone(model.Fields)
+	for line := range strings.Lines(body) {
+		declaration, tag, _ := strings.Cut(line, "`")
+		tag, _, _ = strings.Cut(tag, "`")
+		rules := strings.Split(reflect.StructTag(tag).Get("validate"), ",")
+		if !slices.Contains(rules, "email") {
+			continue
+		}
+		for index, field := range model.Fields {
+			if field.Kind == String && !field.List && slices.Equal(strings.Fields(declaration), []string{field.Name, field.Type}) {
+				model.Fields[index].Kind = Email
+				model.Fields[index].Required = slices.Contains(rules, "required")
+			}
+		}
+	}
+	return model
+}
 
 func (model Model) Subdocuments() []Subdocument {
 	return subdocuments(model.Fields)

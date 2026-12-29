@@ -17,14 +17,25 @@ func (request Request) declareAccess(resource *scaffold.Resource, isNew bool) er
 		return err
 	}
 	for index, action := range resource.Actions {
-		if !slices.ContainsFunc(covered, action.Route.IsUnder) {
-			resource.Actions[index].Access = resource.Access
+		details := &resource.Actions[index]
+		groups := slices.DeleteFunc(slices.Clone(covered), func(group access) bool { return !action.Route.IsUnder(group.path) })
+		if len(groups) == 0 {
+			details.Access, groups = request.access(), []access{{isSignedIn: request.RequiresUser}}
 		}
+		details.IsSignedIn = slices.ContainsFunc(groups, func(group access) bool { return group.isSignedIn })
+		details.NeedsTest = details.IsSignedIn && !request.RequiresUser
 	}
 	return nil
 }
 
-func (request Request) coveredPaths(isNew bool) ([]string, error) {
+func (request Request) access() string {
+	if request.RequiresUser {
+		return scaffold.UserAccess
+	}
+	return scaffold.PublicAccess
+}
+
+func (request Request) coveredPaths(isNew bool) ([]access, error) {
 	source, err := request.read("routers", "routes.go")
 	if err != nil {
 		return nil, err
@@ -33,13 +44,13 @@ func (request Request) coveredPaths(isNew bool) ([]string, error) {
 		if len(request.Formats) == 0 || !isNew {
 			return nil, nil
 		}
-		return []string{"/" + request.Resource.Collection()}, nil
+		return []access{{"/" + request.Resource.Collection(), request.RequiresUser}}, nil
 	}
 	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
+	var paths []access
 	for _, declaration := range file.Decls {
 		register, ok := declaration.(*ast.FuncDecl)
 		if !ok || register.Name.Name != "Register" || register.Body == nil {
@@ -52,7 +63,7 @@ func (request Request) coveredPaths(isNew bool) ([]string, error) {
 	return paths, nil
 }
 
-func declaredPaths(register *ast.FuncDecl, statement ast.Stmt) []string {
+func declaredPaths(register *ast.FuncDecl, statement ast.Stmt) []access {
 	expression, ok := statement.(*ast.ExprStmt)
 	if !ok {
 		return nil
@@ -65,16 +76,22 @@ func declaredPaths(register *ast.FuncDecl, statement ast.Stmt) []string {
 	if !ok || method.Sel.Name != "Use" || !isParameter(register, method.X) {
 		return nil
 	}
+	var paths []string
 	switch path := call.Args[0].(type) {
 	case *ast.BasicLit:
-		return texts(path)
+		paths = texts(path)
 	case *ast.CompositeLit:
-		return texts(path.Elts...)
+		paths = texts(path.Elts...)
+	default:
+		if isMiddleware(path) {
+			paths = []string{"/"}
+		}
 	}
-	if isMiddleware(call.Args[0]) {
-		return []string{"/"}
+	covered := make([]access, 0, len(paths))
+	for _, path := range paths {
+		covered = append(covered, access{path, slices.ContainsFunc(call.Args, isRequireUser)})
 	}
-	return nil
+	return covered
 }
 
 func isMiddleware(expression ast.Expr) bool {
@@ -93,7 +110,11 @@ func isMiddleware(expression ast.Expr) bool {
 }
 
 func isAccess(middleware ast.Expr) bool {
-	return isSelector(middleware, "conventions", "Public") || isSelector(middleware, "Authentication", "RequireUser")
+	return isSelector(middleware, "conventions", "Public") || isRequireUser(middleware)
+}
+
+func isRequireUser(middleware ast.Expr) bool {
+	return isSelector(middleware, "Authentication", "RequireUser")
 }
 
 func texts(expressions ...ast.Expr) []string {

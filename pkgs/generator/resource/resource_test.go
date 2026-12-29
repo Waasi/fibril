@@ -409,3 +409,53 @@ func writeHandlers(t *testing.T, root string, contents map[string]string) {
 		}
 	}
 }
+
+func TestHandlersAskForASignedInUserWhenPeopleCanSignIn(t *testing.T) {
+	const signedIn, signedOut = "typestest.NewSignedInDeps()", `.AsksToSignIn("/sign-in")`
+	root := t.TempDir()
+	request := newRequest(t, root, []models.Format{models.JSON}, "get_user")
+	request.RequiresUser = true
+	apply(t, request)
+	requireText(t, root, "routers/user/routes.go", `app.Use("/users", conventions.Negotiate(fiber.MIMEApplicationJSON), router.middlewares.Authentication.RequireUser)`, `app.Get("/users/:id", router.handlers.User.GetUser)`)
+	requireText(t, root, "handlers/user/get_user_test.go", signedIn, signedOut)
+
+	bare := newRequest(t, t.TempDir(), nil, "get_user")
+	bare.RequiresUser = true
+	apply(t, bare)
+	requireText(t, bare.Root, "routers/user/routes.go", `app.Get("/users/:id", router.middlewares.Authentication.RequireUser, router.handlers.User.GetUser)`)
+	requireText(t, bare.Root, "handlers/user/get_user_test.go", signedIn, signedOut)
+
+	for group, isSignedIn := range map[string]bool{"conventions.Public": false, "router.middlewares.Authentication.RequireUser": true, "router.middlewares.Logging.LogRequest": true} {
+		writeHandlers(t, root, map[string]string{"routers/user/routes.go": "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\tapp.Use(\"/users\", " + group + ")\n\tapp.Get(\"/users/:id\", router.handlers.User.GetUser)\n}\n"})
+		added := newRequest(t, root, []models.Format{models.JSON}, "archive")
+		added.RequiresUser = true
+		files, err := added.Plan()
+		if err != nil {
+			t.Fatal(err)
+		}
+		test := string(files.Files[slices.IndexFunc(files.Files, func(file models.File) bool { return strings.HasSuffix(file.Path, "archive_test.go") })].Content)
+		if strings.Contains(test, signedIn) != isSignedIn || strings.Contains(test, signedOut) != isSignedIn {
+			t.Errorf("under %s:\n%s", group, test)
+		}
+	}
+}
+
+func TestExistingActionsForSignedInPeopleGetFullTests(t *testing.T) {
+	for canSignIn, want := range map[bool]string{true: "typestest.NewSignedInDeps()", false: "t.Skip("} {
+		root := t.TempDir()
+		request := newRequest(t, root, []models.Format{models.JSON}, "get_user")
+		plan, report := apply(t, request)
+		lock := lockfile.Lock{}
+		lock.Record(plan.Files, report.Created)
+		if err := lock.Save(root); err != nil {
+			t.Fatal(err)
+		}
+		writeHandlers(t, root, map[string]string{"routers/user/routes.go": "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\tapp.Get(\"/users/:id\", router.middlewares.Authentication.RequireUser, router.handlers.User.GetUser)\n}\n"})
+		if err := os.Remove(filepath.Join(root, "handlers/user/get_user_test.go")); err != nil {
+			t.Fatal(err)
+		}
+		request.RequiresUser = canSignIn
+		apply(t, request)
+		requireText(t, root, "handlers/user/get_user_test.go", want)
+	}
+}

@@ -160,3 +160,52 @@ func TestAFieldGivenToDepsByHandIsUsed(t *testing.T) {
 		}
 	}
 }
+
+func TestNewRoutesNeverBecomePublicBecauseATestHelperIsMissing(t *testing.T) {
+	root := seedWholeProject(t, pages(), models.Mongo)
+	installClerk(t)
+	if err := os.Remove(filepath.Join(root, "types/typestest/authentication.go")); err != nil {
+		t.Fatal(err)
+	}
+	for _, arguments := range [][]string{{"g", "handler", "report", "index"}, {"g", "resource", "invoice", "title:string!"}} {
+		if _, err := execute(t, "", arguments...); err == nil || !strings.Contains(err.Error(), "fibril g auth --provider clerk") {
+			t.Errorf("%v: got %v", arguments, err)
+		}
+	}
+	if isFolder(root, "handlers", "report") || isFolder(root, "handlers", "invoice") {
+		t.Error("something was written")
+	}
+	if output, err := execute(t, "", "g", "handler", "report", "index", "--skip-tests"); err != nil && !strings.Contains(err.Error(), "not compiled") {
+		t.Fatalf("%v\n%s", err, output)
+	}
+	if routes := readSeed(t, root, "routers/report/routes.go"); !strings.Contains(routes, "Authentication.RequireUser") {
+		t.Errorf("routes:\n%s", routes)
+	}
+	installClerk(t)
+	if output, err := execute(t, "", "g", "handler", "order", "index"); err != nil && !strings.Contains(err.Error(), "not compiled") {
+		t.Errorf("%v\n%s", err, output)
+	}
+}
+
+func TestNewResourcesAskForASignedInUser(t *testing.T) {
+	const requireUser = "router.middlewares.Authentication.RequireUser"
+	for _, provider := range []string{"", "password", "clerk"} {
+		root := seedWholeProject(t, pages(), models.Mongo)
+		if provider != "" {
+			if output, err := execute(t, "", "g", "auth", "--provider", provider); err == nil || !strings.Contains(err.Error(), "not compiled") {
+				t.Fatalf("%v\n%s", err, output)
+			}
+		}
+		for _, arguments := range [][]string{{"g", "resource", "invoice", "title:string!"}, {"g", "handler", "report", "index"}} {
+			if output, err := execute(t, "", arguments...); err != nil && !strings.Contains(err.Error(), "not compiled") {
+				t.Fatalf("%v\n%s", err, output)
+			}
+		}
+		for _, name := range []string{"routers/invoice/routes.go", "routers/report/routes.go"} {
+			routes := readSeed(t, root, name)
+			if strings.Contains(routes, requireUser) != (provider != "") || strings.Contains(routes, "conventions.Public") != (provider == "") {
+				t.Errorf("with %q, %s has:\n%s", provider, name, routes)
+			}
+		}
+	}
+}

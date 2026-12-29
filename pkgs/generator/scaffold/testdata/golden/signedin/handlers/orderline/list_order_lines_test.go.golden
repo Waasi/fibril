@@ -1,0 +1,37 @@
+package orderline_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/orderlines"
+	"demo/pkgs/models/orderlines/orderlinestest"
+	"demo/routers"
+	"demo/types/typestest"
+)
+
+func TestListOrderLines(t *testing.T) {
+	deps := typestest.NewSignedInDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	app.Get("/order_lines", conventionstest.HTML).Expect(200).Shows("No order lines yet")
+	for range data.DefaultPageSize + 1 {
+		datatest.Seed(t, deps.Models.OrderLines(), orderlinestest.New())
+	}
+	app.Get("/order_lines", conventionstest.HTML).Expect(200).Shows("Order lines", "Sample title", "1 to 25 of 26")
+	app.Get("/order_lines?page=2", conventionstest.HTML).Expect(200).Shows("26 to 26 of 26")
+	var page data.Page[orderlines.OrderLine]
+	app.Get("/order_lines?page=2", conventionstest.JSON).Expect(200).Decode(&page)
+	if len(page.Items) != 1 || page.Total != 26 || page.HasMore {
+		t.Errorf("second page: %+v", page)
+	}
+	app.Get("/order_lines", "image/png").Expect(406)
+}
+
+func TestListOrderLinesAsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app.Send("GET", "/order_lines", conventionstest.HTML).AsksToSignIn("/sign-in")
+	app.Send("GET", "/order_lines", conventionstest.JSON).AsksToSignIn("/sign-in")
+}

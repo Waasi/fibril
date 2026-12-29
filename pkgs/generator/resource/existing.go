@@ -31,7 +31,11 @@ func (request Request) actionFiles(existing []string) ([]models.File, error) {
 	var files []models.File
 	for _, action := range request.Actions {
 		field, exists := existingField(existing, action)
-		described, isElsewhere := request.scaffold([]models.Action{action}), false
+		described, err := request.scaffoldRoutes([]models.Action{action}, existing == nil && !request.SkipRoutes)
+		if err != nil {
+			return nil, err
+		}
+		isElsewhere := false
 		if exists {
 			if described, isElsewhere, err = request.describe(action, field, routed); err != nil {
 				return nil, err
@@ -73,7 +77,8 @@ func (request Request) describe(action models.Action, field string, routed map[s
 		return described, false, err
 	}
 	details.Builder = builder
-	details.NeedsTest = !isRouted || !route.IsPlain
+	details.IsSignedIn = route.IsSignedIn
+	details.NeedsTest = !isRouted || !route.IsPlain || route.IsSignedIn && !request.RequiresUser
 	handler, filename, err := request.implementation(builder)
 	if err != nil {
 		return described, false, err
@@ -250,8 +255,9 @@ func (registered registration) behind(middlewares []ast.Expr) registration {
 			registered.IsNegotiated = registered.IsNegotiated || isNegotiate
 			registered.IsPlain = registered.IsPlain && isNegotiate
 		default:
-			isKnown := isSelector(middleware, "Logging", "LogRequest") || isSelector(middleware, "conventions", "Public")
+			isKnown := isSelector(middleware, "Logging", "LogRequest") || isAccess(middleware)
 			registered.IsPlain = registered.IsPlain && isKnown
+			registered.IsSignedIn = registered.IsSignedIn || isRequireUser(middleware)
 		}
 	}
 	return registered

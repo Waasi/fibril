@@ -104,6 +104,13 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err != nil {
 		return err
 	}
+	current, err := modelSource(found.Root, model)
+	if err != nil {
+		return err
+	}
+	if options.skipModel {
+		model = model.WithRulesOf(current)
+	}
 	known, err := knownModels(found, model, options.skipModel)
 	if err != nil {
 		return err
@@ -113,11 +120,10 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err != nil {
 		return err
 	}
+	if crud.RequiresUser, err = signsIn(found.Root, options.skipTests); err != nil {
+		return err
+	}
 	if options.skipModel {
-		current, err := modelSource(found.Root, model)
-		if err != nil {
-			return err
-		}
 		if crud.IsPartial, err = hasOtherFields(current, found.Module, model); err != nil {
 			return err
 		}

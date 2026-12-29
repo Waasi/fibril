@@ -21,7 +21,7 @@ import (
 [%- if .HTML%]
 
 func Test[%.Update.Field%](t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
@@ -40,7 +40,7 @@ func Test[%.Update.Field%](t *testing.T) {
 [%- if .JSON%]
 
 func Test[%.Update.Field%]AsJSON(t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
@@ -49,5 +49,17 @@ func Test[%.Update.Field%]AsJSON(t *testing.T) {
 	updated.UpdatedAt = saved.UpdatedAt
 	datatest.Same(t, updated, saved)
 	app.SendJSON("PUT", "[%.Path%]/65a0000000000000000000ff", saved).Expect(404)
+}
+[%- end%]
+[%- if .RequiresUser%]
+
+func Test[%.Update.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Send("PUT", "[%$.Path%]/65a0000000000000000000ff", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- end%]
+[%- if .HTML%]
+	app.Send("POST", "[%.Path%]/65a0000000000000000000ff", conventionstest.HTML).AsksToSignIn("/sign-in")
+[%- end%]
 }
 [%- end%]

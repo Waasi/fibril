@@ -15,7 +15,7 @@ import (
 )
 
 func Test[%.Edit.Field%](t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String() + "/edit"
@@ -26,3 +26,12 @@ func Test[%.Edit.Field%](t *testing.T) {
 	app.Get(path, "image/png").Expect(406)
 	app.Get("[%.Path%]/nope/edit", conventionstest.HTML).Expect(404)
 }
+[%- if .RequiresUser%]
+
+func Test[%.Edit.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Send("GET", "[%$.Path%]/65a0000000000000000000ff/edit", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- end%]
+}
+[%- end%]

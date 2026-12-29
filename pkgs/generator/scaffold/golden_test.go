@@ -160,6 +160,33 @@ func TestGeneratedResourcesMatchTheGoldenFiles(t *testing.T) {
 	compare(t, files)
 }
 
+func TestResourcesForSignedInPeopleMatchTheGoldenFiles(t *testing.T) {
+	model, err := schema.NewModel("order_line", "", []string{"title:string!"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crud, err := NewCrud("demo", model, []models.Format{models.HTML, models.JSON}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	crud.RequiresUser = true
+	files, err := crud.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = slices.DeleteFunc(files, func(file models.File) bool {
+		isHandlerTest := strings.HasPrefix(file.Path, "handlers/") && strings.HasSuffix(file.Path, "_test.go")
+		return !isHandlerTest && path.Base(file.Path) != "routes.go"
+	})
+	if len(files) != 8 {
+		t.Errorf("%d files", len(files))
+	}
+	for index := range files {
+		files[index].Path = "signedin/" + files[index].Path
+	}
+	compare(t, files)
+}
+
 func TestResourcesWithoutHTMLHaveNoPages(t *testing.T) {
 	for _, file := range crudFor(t, models.JSON) {
 		content := string(file.Content)
@@ -248,7 +275,14 @@ func TestGeneratedFilesUseEveryImport(t *testing.T) {
 		{"owner:ref!"}, {"owners:[]ref"}, {"address:{street:string!}?"}, {"rows:[]{at:time!,price:decimal!}!"}, {"title:string!", "owner:ref!", "price:decimal!", "at:time!"},
 	}
 	for _, formats := range [][]models.Format{nil, {models.HTML}, {models.JSON}, {models.XML}, {models.HTML, models.JSON}, {models.HTML, models.XML}, {models.JSON, models.XML}, {models.HTML, models.JSON, models.XML}} {
-		resource := Resource{Module: "demo", Resource: order, Formats: formats, Access: PublicAccess, Actions: actions}
+		resource := Resource{Module: "demo", Resource: order, Formats: formats, Actions: actions}
+		checkImports(t, resource.SharedFiles)
+		checkImports(t, resource.ActionFiles)
+		resource.RequiresUser = true
+		resource.Actions = slices.Clone(actions)
+		for index := range resource.Actions {
+			resource.Actions[index].IsSignedIn, resource.Actions[index].Access = true, UserAccess
+		}
 		checkImports(t, resource.SharedFiles)
 		checkImports(t, resource.ActionFiles)
 		if formats == nil {
@@ -276,6 +310,8 @@ func TestGeneratedFilesUseEveryImport(t *testing.T) {
 				}
 				checkImports(t, crud.Files)
 				crud.IsPartial = true
+				checkImports(t, crud.Files)
+				crud.RequiresUser = true
 				checkImports(t, crud.Files)
 			}
 		}

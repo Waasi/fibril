@@ -19,12 +19,12 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Generate a handler
 
 - **How to reach it**: `fibril g handler <resource> <action>...`, with `--formats`, `--route`, `--skip-views`, `--skip-routes` and `--skip-tests`
-- **What it does**: creates the handler, views, router and tests of a new resource. For an existing resource, adds the actions and prints the route lines to add. Every route declares its access: `conventions.Public` is on the `app.Use` line of the resource, and on the route itself when no declared `app.Use` covers its path. An existing action without a test gets one: full if its handler is as generated, skipped if you edited it.
+- **What it does**: creates the handler, views, router and tests of a new resource. For an existing resource, adds the actions and prints the route lines to add. Every route declares its access: `conventions.Public`, or `RequireUser` once the project has sign-in, is on the `app.Use` line of the resource, and on the route itself when no declared `app.Use` covers its path. An existing action without a test gets one: full if its handler is as generated, skipped if you edited it. Tests of routes with `RequireUser` sign in with `typestest.NewSignedInDeps`, and each action gets one for signed-out visitors.
 
 ## Generate a resource
 
 - **How to reach it**: `fibril g resource <name> <field>...` in a `--db mongo` project, with `--collection`, `--skip-model` and `--skip-tests`
-- **What it does**: adds a model with pages to list, show, create, edit and delete it. Inputs follow the field types, invalid forms come back with the entered values and an error per field, and every action also answers in JSON. Its tests cover all of this without a database.
+- **What it does**: adds a model with pages to list, show, create, edit and delete it. Inputs follow the field types, invalid forms come back with the entered values and an error per field, and every action also answers in JSON. Its tests cover all of this without a database. With `--skip-model`, a text field that the model checks as an email is treated as one.
 
 ## Generate a model
 
@@ -39,7 +39,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Sign-in pages
 
 - **How to reach it**: `fibril g auth --provider password` in a `--db mongo` project with pages
-- **What it does**: adds pages to sign up, sign in, sign out and reset a password, with their tests, a `User` model if there is none, the reset email and limits on how often people can try. Sign-up asks for an email and a password on one form and signs the person in. Signing in and asking for a reset link answer the same whether or not the email has an account. `Auth` in `Deps` says who is signed in, and `router.middlewares.Authentication.RequireUser` keeps everyone else out of a route: pages go to `/sign-in` and back, JSON gets a 401. JSON endpoints accept the same cookie. The command connects the server, the migrations and the tests, or prints the lines to add if those files have another shape. A second run changes nothing. It refuses a project whose `User` has no `Email`, or that uses its folder names for something else.
+- **What it does**: adds pages to sign up, sign in, sign out and reset a password, with their tests, a `User` model if there is none, the reset email and limits on how often people can try. Sign-up asks for an email and a password on one form and signs the person in. Signing in and asking for a reset link answer the same whether or not the email has an account. `Auth` in `Deps` says who is signed in, and `router.middlewares.Authentication.RequireUser` keeps everyone else out of a route: pages go to `/sign-in` and back, JSON gets a 401. Routes generated from then on have it, and the ones that exist don't change. `typestest.SignInAs` signs a user in for tests. JSON endpoints accept the same cookie. The command connects the server, the migrations and the tests, or prints the lines to add if those files have another shape. A second run changes nothing. It refuses a project whose `User` has no `Email`, or that uses its folder names for something else.
 
 ## Sign-in for APIs
 

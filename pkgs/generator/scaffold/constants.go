@@ -8,6 +8,7 @@ const (
 	MongoVersion    = "v2.11.0"
 
 	PublicAccess = "conventions.Public"
+	UserAccess   = "router.middlewares.Authentication.RequireUser"
 
 	maximumDatabaseName = 50
 	maximumColumns      = 5

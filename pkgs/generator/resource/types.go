@@ -11,6 +11,8 @@ type Request struct {
 	Formats    []models.Format
 	SkipRoutes bool
 	Overwrite  bool
+
+	RequiresUser bool
 }
 
 type Plan struct {
@@ -31,8 +33,14 @@ type Leftovers struct {
 	Kept  []string
 }
 
+type access struct {
+	path       string
+	isSignedIn bool
+}
+
 type registration struct {
 	Route        models.Route
 	IsPlain      bool
+	IsSignedIn   bool
 	IsNegotiated bool
 }

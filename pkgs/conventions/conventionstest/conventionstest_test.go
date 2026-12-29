@@ -111,6 +111,24 @@ func TestFailuresSayWhatWentWrong(t *testing.T) {
 	}
 }
 
+func TestSignInIsToldApartFromOtherAnswers(t *testing.T) {
+	app := fiber.New()
+	app.Get("/api", func(ctx fiber.Ctx) error { return ctx.SendStatus(fiber.StatusUnauthorized) })
+	app.Get("/page", func(ctx fiber.Ctx) error {
+		return ctx.Redirect().Status(fiber.StatusSeeOther).To("/sign-in?return_to=%2Fpage")
+	})
+	app.Get("/saved", func(ctx fiber.Ctx) error { return ctx.Redirect().Status(fiber.StatusSeeOther).To("/orders/1") })
+	app.Get("/similar", func(ctx fiber.Ctx) error { return ctx.Redirect().Status(fiber.StatusSeeOther).To("/sign-in-help") })
+	app.Get("/open", func(ctx fiber.Ctx) error { return ctx.SendString("open") })
+	for path, isAsked := range map[string]bool{"/api": true, "/page": true, "/saved": false, "/similar": false, "/open": false} {
+		record := &recorder{TB: t}
+		conventionstest.New(record, app).Get(path, conventionstest.HTML).AsksToSignIn("/sign-in")
+		if (len(record.problems) == 0) != isAsked {
+			t.Errorf("%s: got %q", path, record.problems)
+		}
+	}
+}
+
 func TestRequestsCarryFormsCookiesAndTheirOrigin(t *testing.T) {
 	app := fiber.New()
 	app.Post("/", func(ctx fiber.Ctx) error {

@@ -69,7 +69,7 @@ func (request Request) unlistedFormats(hasAdded bool) ([]string, error) {
 }
 
 func (request Request) scaffold(actions []models.Action) scaffold.Resource {
-	resource := scaffold.Resource{Module: request.Module, Resource: request.Resource, Formats: request.Formats, Access: scaffold.PublicAccess}
+	resource := scaffold.Resource{Module: request.Module, Resource: request.Resource, Formats: request.Formats, RequiresUser: request.RequiresUser}
 	for _, action := range actions {
 		route := action.Route()
 		if request.Route != nil {

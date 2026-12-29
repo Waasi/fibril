@@ -15,7 +15,7 @@ import (
 )
 
 func Test[%.Show.Field%](t *testing.T) {
-	deps := typestest.NewDeps()
+	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	saved := datatest.Seed(t, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())[0]
 	path := "[%.Path%]/" + saved.ID.String()
@@ -31,7 +31,7 @@ func Test[%.Show.Field%](t *testing.T) {
 }
 
 func Test[%.Show.Field%]ThatDoesNotExist(t *testing.T) {
-	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+	app := conventionstest.New(t, [%.Routers%].NewApp([%.Deps%]))
 	for _, id := range []string{"65a0000000000000000000ff", "nope"} {
 [%- if .HTML%]
 		app.Get("[%.Path%]/"+id, conventionstest.HTML).Expect(404).Shows("not found")
@@ -41,3 +41,12 @@ func Test[%.Show.Field%]ThatDoesNotExist(t *testing.T) {
 [%- end%]
 	}
 }
+[%- if .RequiresUser%]
+
+func Test[%.Show.Field%]AsksToSignIn(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+[%- range .Formats%]
+	app.Send("GET", "[%$.Path%]/65a0000000000000000000ff", conventionstest.[%.Suffix%]).AsksToSignIn("/sign-in")
+[%- end%]
+}
+[%- end%]

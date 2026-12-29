@@ -19,6 +19,11 @@ type contents struct {
 	documents map[data.ID]bson.Raw
 }
 
+type SignedIn[User any] struct {
+	User User
+	ID   data.ID
+}
+
 type Sessions struct {
 	signedIn *signedIn
 	settings auth.Settings

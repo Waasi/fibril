@@ -107,6 +107,9 @@ func describeRequest(found project.Project, name string, actionNames []string, o
 		SkipRoutes: options.skipRoutes,
 		Overwrite:  options.Force,
 	}
+	if request.RequiresUser, err = signsIn(found.Root, options.skipTests); err != nil {
+		return resource.Request{}, err
+	}
 	for _, actionName := range actionNames {
 		action, err := models.ParseAction(parsed, actionName)
 		if err != nil {
