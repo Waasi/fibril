@@ -32,6 +32,7 @@ type Settings struct {
 	SessionLifetime time.Duration
 	ResetLifetime   time.Duration
 	MinimumLength   int
+	Algorithm       string
 	Cost            Cost
 }
 
@@ -48,9 +49,30 @@ type Cost struct {
 }
 
 type Hasher struct {
-	cost  Cost
-	slots chan struct{}
+	scheme scheme
+	cost   Cost
+	slots  chan struct{}
 }
+
+type InvalidSetting struct {
+	Name string
+	Err  error
+}
+
+type scheme interface {
+	prefix() string
+	defaultCost() Cost
+	check(cost Cost) error
+	hash(password string, cost Cost) (string, error)
+	verify(hash, password string) (bool, error)
+	isCurrent(hash string, cost Cost) bool
+}
+
+type argon2idScheme struct{}
+
+type bcryptScheme struct{}
+
+type pbkdf2Scheme struct{}
 
 type Provider[User any] struct {
 	stores   Stores[User]

@@ -67,7 +67,7 @@ func (provider Provider[User]) signIn(ctx context.Context, kind auth.Kind, email
 	if err != nil || !isRight {
 		return auth.Session{}, auth.ErrWrongCredentials
 	}
-	if provider.hasher.IsOutdated(hash) {
+	if provider.hasher.canImprove(hash, password) {
 		if err := provider.rehash(ctx, id, hash, password); err != nil {
 			return auth.Session{}, err
 		}

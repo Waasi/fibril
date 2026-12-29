@@ -14,13 +14,19 @@ import (
 )
 
 func NewHasher(cost Cost) (Hasher, error) {
-	if cost == (Cost{}) {
-		cost = DefaultCost
+	return NewHasherWith(Argon2id, cost)
+}
+
+func NewHasherWith(algorithm string, cost Cost) (Hasher, error) {
+	scheme, isKnown := schemes[cmp.Or(algorithm, Argon2id)]
+	if !isKnown {
+		return Hasher{}, InvalidSetting{Name: "Algorithm", Err: fmt.Errorf("%w: passwords are hashed with %s, %s or %s, not %q", ErrInvalidSettings, Argon2id, Bcrypt, PBKDF2, algorithm)}
 	}
-	if err := cost.check(); err != nil {
-		return Hasher{}, err
+	cost = cmp.Or(cost, scheme.defaultCost())
+	if err := scheme.check(cost); err != nil {
+		return Hasher{}, InvalidSetting{Name: "Cost", Err: err}
 	}
-	return Hasher{cost: cost, slots: make(chan struct{}, runtime.GOMAXPROCS(0))}, nil
+	return Hasher{scheme: scheme, cost: cost, slots: make(chan struct{}, runtime.GOMAXPROCS(0))}, nil
 }
 
 func New[User any](stores Stores[User], settings Settings) (Provider[User], error) {
@@ -38,9 +44,12 @@ func New[User any](stores Stores[User], settings Settings) (Provider[User], erro
 	if err != nil {
 		return Provider[User]{}, err
 	}
-	hasher, err := NewHasher(settings.Cost)
+	hasher, err := NewHasherWith(settings.Algorithm, settings.Cost)
 	if err != nil {
 		return Provider[User]{}, err
+	}
+	if settings.Algorithm == Bcrypt && settings.MinimumLength > maximumBcryptLength {
+		return Provider[User]{}, InvalidSetting{Name: "Algorithm", Err: fmt.Errorf("%w: bcrypt only reads %d bytes, so passwords can't need %d characters", ErrInvalidSettings, maximumBcryptLength, settings.MinimumLength)}
 	}
 	decoy, err := hasher.Hash(context.Background(), rand.Text())
 	if err != nil {

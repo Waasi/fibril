@@ -29,6 +29,8 @@ func (settings Settings) checkPassword(password string) error {
 		return auth.FieldError{Field: "password", Message: fmt.Sprintf("Password must be at least %d characters long.", settings.MinimumLength)}
 	case length > maximumLength:
 		return auth.FieldError{Field: "password", Message: fmt.Sprintf("Password must be at most %d characters long.", maximumLength)}
+	case settings.Algorithm == Bcrypt && len(password) > maximumBcryptLength:
+		return auth.FieldError{Field: "password", Message: fmt.Sprintf("Password must be at most %d characters long. Accented letters and emoji count as more than one.", maximumBcryptLength)}
 	}
 	return nil
 }
