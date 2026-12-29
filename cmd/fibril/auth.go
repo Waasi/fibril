@@ -27,8 +27,9 @@ type authRequest struct {
 
 type authPlan struct {
 	mailerPlan
-	unfilled []string
-	outdated []string
+	unfilled   []string
+	outdated   []string
+	addsTokens bool
 }
 
 func newGenerateAuthCommand(options *engine.Options) *cobra.Command {
@@ -64,7 +65,7 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if len(plan.outdated) > 0 && !options.Force {
 		return errors.New("you changed these files, and tokens for apps need new versions of them:\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
 	}
-	if len(plan.outdated) > 0 {
+	if plan.addsTokens {
 		plan.replaceOutdated()
 		options.Force = false
 	}
@@ -147,11 +148,10 @@ func (plan *authPlan) addAuthentication(found project.Project) error {
 	if err != nil {
 		return err
 	}
-	needsTokens, err := lacksTokens(found)
-	if err != nil {
+	if plan.addsTokens, err = lacksTokens(found); err != nil {
 		return err
 	}
-	if needsTokens {
+	if plan.addsTokens {
 		if plan.outdated, err = replacePages(found, files); err != nil {
 			return err
 		}

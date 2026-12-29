@@ -185,6 +185,24 @@ func TestTokensDoNotReplaceYourChanges(t *testing.T) {
 	}
 }
 
+func TestForceKeepsChangesThatTokensDoNotNeed(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.HTML}, models.Mongo)
+	installAuth(t)
+	addJSON(t, root)
+	const limits = "middlewares/ratelimit/new.go"
+	own := strings.Replace(readSeed(t, root, limits), "100", "200", 1)
+	writeSeed(t, root, limits, own)
+	if output, err := execute(t, "", "g", "auth", "--provider", "password", "--force"); err == nil || !strings.Contains(err.Error(), "not compiled") {
+		t.Errorf("%v\n%s", err, output)
+	}
+	if readSeed(t, root, limits) != own {
+		t.Error("--force replaced a file without naming it")
+	}
+	if !strings.Contains(readSeed(t, root, "handlers/authentication/sign_in.go"), "wantsTokens") {
+		t.Error("the tokens were not added")
+	}
+}
+
 func TestTokensNoticeYourOwnJSONViews(t *testing.T) {
 	root := seedWholeProject(t, []models.Format{models.HTML}, models.Mongo)
 	installAuth(t)
