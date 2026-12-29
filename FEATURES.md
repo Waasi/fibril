@@ -36,6 +36,11 @@ One entry per feature. Update this file when a feature is added, changed or remo
 - **How to reach it**: `fibril g mailer <name>`, with `--adapter console|ses` and `--skip-tests`, `fibril d mailer <name>`, and `github.com/waasi/fibril/pkgs/mail` with `mail/console`, `mail/ses` and `mail/mailtest` under it
 - **What it does**: adds an email with plain text and, in projects with pages, HTML. The first one connects a `Mailer` to `Deps`, the server and the tests, or prints the lines to add if those files have another shape. It writes nothing until `Deps` can hold the `Mailer`, and leaves a mailer that you set yourself alone. `MAILER` picks the adapter; without it, emails are printed in the console and the server says so. A server with an unknown adapter or missing settings doesn't start.
 
+## Sign-in pages
+
+- **How to reach it**: `fibril g auth --provider password` in a `--db mongo` project with pages
+- **What it does**: adds pages to sign up, sign in, sign out and reset a password, with their tests, a `User` model if there is none, the reset email and limits on how often people can try. Sign-up asks for an email and a password on one form and signs the person in. Signing in and asking for a reset link answer the same whether or not the email has an account. `Auth` in `Deps` says who is signed in, and `router.middlewares.Authentication.RequireUser` keeps everyone else out of a route: pages go to `/sign-in` and back, JSON gets a 401. JSON endpoints accept the same cookie. The command connects the server, the migrations and the tests, or prints the lines to add if those files have another shape. A second run changes nothing. It refuses a project whose `User` has no `Email`, or that uses its folder names for something else.
+
 ## Migrations
 
 - **How to reach it**: `fibril g migration <name>`, `fibril db:migrate`, `fibril db:rollback [n]`, `fibril db:status`

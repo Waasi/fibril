@@ -43,6 +43,14 @@ wait_for() {
 	done
 }
 
+wait_for_text() {
+	local file=$1 text=$2 deadline=$((SECONDS + 60))
+	until grep -qF "$text" "$file"; do
+		((SECONDS < deadline)) || fail "$file never contained $text"
+		sleep 0.2
+	done
+}
+
 write_missing_tests() {
 	if make lint >"$TMPDIR/untested.txt" 2>&1; then fail "lint accepted handlers without tests"; fi
 	sed -n 's/.*Run \(fibril g handler [a-z_ ]*\) to generate.*/\1/p' "$TMPDIR/untested.txt" | sort -u | tee "$TMPDIR/commands.txt"
@@ -619,6 +627,85 @@ mail_api() {
 	step "mail api passed"
 }
 
+page() {
+	curl -sS -H 'Accept: text/html' -b "$TMPDIR/cookies" -c "$TMPDIR/cookies" -w '\n%{http_code} %{redirect_url}\n' "$@" | tee "$TMPDIR/page.txt"
+}
+
+expect_page() {
+	tail -n 1 "$TMPDIR/page.txt" | grep -q "^$1" || fail "expected $1"
+	grep -qF "$2" "$TMPDIR/page.txt" || fail "the page does not contain $2"
+}
+
+sign_in_pages() {
+	local port=$1 server before app=http://127.0.0.1:$1 token session
+	create_with_mongo signin html,json
+
+	step "fibril g auth --provider password"
+	before=$(snapshot)
+	fibril g auth --provider password --dry-run
+	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
+	fibril g auth --provider password
+	make lint
+	make verify
+	before=$(snapshot)
+	fibril g auth --provider password
+	[[ $(snapshot) == "$before" ]] || fail "installing sign-in twice changed files"
+	if grep -rn 't.Skip' handlers views; then fail "sign-in got tests to fill in"; fi
+
+	step "a page for signed-in people"
+	fibril g handler accounts index
+	sed -i 's|, router.handlers|, router.middlewares.Authentication.RequireUser&|' routers/accounts/routes.go
+	grep -q RequireUser routers/accounts/routes.go || fail "the route does not ask for a signed-in user"
+	rm handlers/accounts/*_test.go
+
+	step "people sign up, sign out, reset their password and sign in"
+	fibril db:migrate
+	go build -o "$TMPDIR/server" ./cmd/server
+	refuse_to_start "$port" APP_URL APP_URL=nope
+	refuse_to_start "$port" TRUSTED_PROXIES TRUSTED_PROXIES=nope
+	APP_URL=$app ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"'
+	page "$app/accounts"
+	expect_page 303 "/sign-in?return_to="
+	expect "$port" /accounts application/json 401 ''
+	page -d email=ada@example.com -d password=short "$app/sign-up"
+	expect_page 422 ada@example.com
+	page -d email=Ada@Example.com --data-urlencode 'password=correct horse battery' "$app/sign-up"
+	expect_page 303 "$app/"
+	grep -q '^#HttpOnly.*session' "$TMPDIR/cookies" || fail "the session cookie is not HttpOnly"
+	page "$app/accounts"
+	expect_page 200 ''
+	session=$(awk '$6 == "session" { print $7 }' "$TMPDIR/cookies")
+	curl -sS -o /dev/null -w '%{http_code}\n' -H 'Accept: application/json' -b "session=$session" "$app/accounts" | grep 200 || fail "JSON does not accept the session cookie"
+	curl -sS -o /dev/null -w '%{http_code}\n' -X POST -H 'Accept: application/json' -H 'Sec-Fetch-Site: cross-site' -H 'Origin: https://evil.example' -b "session=$session" "$app/sign-out" | grep 403 || fail "another site can use the session cookie"
+	page -X POST "$app/sign-out"
+	expect_page 303 "$app/sign-in"
+	curl -sS -o /dev/null -w '%{http_code}\n' -H 'Accept: application/json' -b "session=$session" "$app/accounts" | grep 401 || fail "the old session still works after signing out"
+
+	page -d email=nobody@example.com "$app/forgot-password"
+	expect_page 303 "$app/sign-in"
+	page -d email=ada@example.com "$app/forgot-password"
+	expect_page 303 "$app/sign-in"
+	page "$app/sign-in"
+	expect_page 200 'If that email exists, we sent a link'
+	wait_for_text "$TMPDIR/server.txt" 'reset-password?token='
+	[[ $(grep -c '^To: ' "$TMPDIR/server.txt") == 1 ]] || fail "an unknown email got a message"
+	token=$(sed -n 's/.*reset-password?token=//p' "$TMPDIR/server.txt" | head -n 1)
+	page --data-urlencode "token=$token" --data-urlencode 'password=staple battery horse' "$app/reset-password"
+	expect_page 303 "$app/sign-in"
+	page --data-urlencode "token=$token" --data-urlencode 'password=another long password' "$app/reset-password"
+	expect_page 422 ''
+	page -d email=ada@example.com --data-urlencode 'password=correct horse battery' "$app/sign-in"
+	expect_page 422 ada@example.com
+	page -d email=ada@example.com --data-urlencode 'password=staple battery horse' "$app/sign-in"
+	expect_page 303 "$app/"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	drop_database
+	step "sign-in pages passed"
+}
+
 rm -rf "$evidence" && mkdir -p "$evidence" "$bin"
 cd "$repo"
 go build -o "$bin/" ./cmd/...
@@ -657,6 +744,7 @@ if [[ -n $has_mongo ]]; then
 	scenario mongo-api mongo_api $((base_port + 6))
 	scenario mongo-html mongo_html
 	scenario mail-api mail_api $((base_port + 9))
+	scenario sign-in-pages sign_in_pages $((base_port + 10))
 fi
 
 report() {

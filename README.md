@@ -52,6 +52,7 @@ The app uses the MongoDB at `MONGO_URI` in `.env`, `mongodb://127.0.0.1:27017` a
 | `generate model`, `g model` | Adds a model, its store and its indexes | `fibril g model invoice title:string! total:int` |
 | `generate migration`, `g migration` | Adds a migration | `fibril g migration add_currency` |
 | `generate mailer`, `g mailer` | Adds an email and the function that sends it, or an adapter that sends emails | `fibril g mailer welcome` |
+| `generate auth`, `g auth` | Adds pages to sign up, sign in, sign out and reset a password | `fibril g auth --provider password` |
 | `db:migrate` | Applies pending migrations and creates missing indexes | `fibril db:migrate` |
 | `db:rollback` | Undoes the last migration, or the last few | `fibril db:rollback 2` |
 | `db:status` | Lists applied and pending migrations | `fibril db:status` |
@@ -99,6 +100,25 @@ err := mailers.SendWelcome(ctx.Context(), deps.Mailer, user.Email, mailers.Welco
 Emails are printed in the console until you choose an adapter. `fibril g mailer --adapter ses` adds Amazon SES, which `MAILER=ses`, `MAIL_FROM` and `AWS_REGION` turn on. For another service, add a case to `newMailer` in `cmd/server/mailer.go`. In tests, `mailtest.New()` keeps the emails it's given, and `typestest.NewDeps()` already uses it.
 
 A project created before v0.5.0 needs a newer fibril first. The command says so and changes nothing.
+
+### Sign-in
+
+`fibril g auth --provider password` adds `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` to a `--db mongo` project with pages. It uses your `User` model if it has an `Email`, and generates one otherwise. Run `fibril db:migrate` afterwards to create its indexes.
+
+To keep signed-out visitors away from a route, ask for a user before its handler:
+
+```go
+app.Get("/invoices", router.middlewares.Authentication.RequireUser, router.handlers.Invoices.Index)
+```
+
+Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON requests get a 401. In a handler, `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none.
+
+| Setting | What it is |
+|---|---|
+| `APP_URL` | The address of the app, for links in emails. It must start with `https://`, except on localhost. |
+| `TRUSTED_PROXIES` | The addresses of the proxies in front of the app, such as `10.0.0.0/8`, separated by commas. Without them, everyone behind a proxy shares the same limits. |
+
+Change the limits in `middlewares/ratelimit/new.go`. They are kept in memory, so each server counts its own requests.
 
 ### Routes
 
