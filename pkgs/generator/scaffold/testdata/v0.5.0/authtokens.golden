@@ -1,0 +1,75 @@
+package main
+
+import (
+	"errors"
+	"log"
+	"os"
+	"time"
+
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data/accounts"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+	"github.com/waasi/fibril/pkgs/models/auth"
+	"github.com/waasi/fibril/pkgs/password"
+	"github.com/waasi/fibril/pkgs/password/tokens"
+
+	"demo/pkgs/models/users"
+	stores "demo/pkgs/mongo"
+	"demo/pkgs/utils"
+	"demo/types"
+)
+
+func newAuthentication(database mongo.Database) types.Authentication {
+	proxies, err := conventions.ParseProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		log.Fatalf("TRUSTED_PROXIES: %v", err)
+	}
+	sessions, err := mongo.NewSessions(database, auth.Settings{RefreshLifetime: utils.SessionLifetime, GraceWindow: tokenDuration("TOKEN_GRACE")})
+	if err != nil {
+		log.Fatalf("sessions and TOKEN_GRACE: %v", err)
+	}
+	provider, err := password.New(password.Stores[users.User]{
+		Accounts:    accounts.New[users.User](stores.NewUserStore(database), users.NewAccount),
+		Passwords:   mongo.NewPasswords(database),
+		ResetTokens: mongo.NewResetTokens(database),
+		Sessions:    sessions,
+	}, password.Settings{Address: os.Getenv("APP_URL"), SessionLifetime: utils.SessionLifetime})
+	if err != nil {
+		log.Fatalf("APP_URL: %v", err)
+	}
+	issuer, err := password.NewTokens(provider, newTokenKeys(), os.Getenv("TOKEN_SESSION_CHECK"))
+	if err != nil {
+		log.Fatalf("TOKEN_SESSION_CHECK: %v", err)
+	}
+	return types.Authentication{Authenticator: issuer, Passwords: provider, Tokens: issuer, Proxies: proxies}
+}
+
+func newTokenKeys() tokens.Keys {
+	keys, err := tokens.New(tokens.Settings{
+		Algorithm:     os.Getenv("TOKEN_ALGORITHM"),
+		Key:           os.Getenv("TOKEN_KEY"),
+		KeyID:         os.Getenv("TOKEN_KEY_ID"),
+		PreviousKey:   os.Getenv("TOKEN_PREVIOUS_KEY"),
+		PreviousKeyID: os.Getenv("TOKEN_PREVIOUS_KEY_ID"),
+		Issuer:        os.Getenv("APP_URL"),
+		Lifetime:      tokenDuration("TOKEN_LIFETIME"),
+	})
+	if err != nil {
+		invalid, _ := errors.AsType[tokens.InvalidSetting](err)
+		variable := map[string]string{"Algorithm": "TOKEN_ALGORITHM", "Key": "TOKEN_KEY", "PreviousKey": "TOKEN_PREVIOUS_KEY", "Issuer": "APP_URL", "Lifetime": "TOKEN_LIFETIME"}[invalid.Name]
+		log.Fatalf("%s: %v", variable, invalid.Err)
+	}
+	return keys
+}
+
+func tokenDuration(name string) time.Duration {
+	value := os.Getenv(name)
+	if value == "" {
+		return 0
+	}
+	duration, err := time.ParseDuration(value)
+	if err != nil || duration <= 0 {
+		log.Fatalf("%s must be a duration, such as 15m, not %q", name, value)
+	}
+	return duration
+}

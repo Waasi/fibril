@@ -62,6 +62,10 @@ func (project Project) CheckAuthVersion(current string) error {
 	return project.checkVersion(firstWithAuth, current)
 }
 
+func (project Project) CheckPasswordVersion(current string) error {
+	return project.checkVersion(firstWithHashes, current)
+}
+
 func (project Project) CheckAccessVersion(current string) error {
 	return project.checkVersion(firstWithAccess, current)
 }

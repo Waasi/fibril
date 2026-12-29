@@ -51,7 +51,7 @@ func (plan *authPlan) isSwitch() bool {
 
 func (plan *authPlan) prepareSwitch(found project.Project) error {
 	var err error
-	if plan.change.old, err = plan.change.parts.files(found.Module, plan.change.from); err != nil {
+	if plan.change.old, err = plan.change.parts.installedFiles(found.Root, found.Module, plan.change.from); err != nil {
 		return err
 	}
 	if plan.change.wanted, err = plan.parts.files(found.Module, plan.provider); err != nil {

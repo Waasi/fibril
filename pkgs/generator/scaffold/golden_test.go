@@ -474,3 +474,25 @@ func compare(t *testing.T, files []models.File) {
 		}
 	}
 }
+
+func TestTheServerFileOfOlderProjectsIsStillKnown(t *testing.T) {
+	for name, auth := range map[string]Auth{
+		"auth":       {HTML: true, HTMLEmail: true},
+		"authtokens": {HTML: true, JSON: true, HTMLEmail: true},
+		"authapi":    {JSON: true},
+	} {
+		auth.Module, auth.OnlyArgon2id = "demo", true
+		files, err := auth.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := os.ReadFile(filepath.Join("testdata", "v0.5.0", name+".golden"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		index := slices.IndexFunc(files, func(file models.File) bool { return file.Path == "cmd/server/authentication.go" })
+		if index < 0 || string(files[index].Content) != string(want) {
+			t.Errorf("%s: v0.5.0 wrote another file", name)
+		}
+	}
+}

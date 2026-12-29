@@ -324,14 +324,14 @@ func TestASwitchThatStoppedAnywhereCanBeFinished(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, err := planAuth(found, to)
+		first, err := planAuth(found, to, false)
 		if err != nil {
 			t.Fatal(err)
 		}
 		want := applied(t, root, first)
 		expectSame := func(step string) {
 			t.Helper()
-			again, err := planAuth(found, to)
+			again, err := planAuth(found, to, false)
 			if err != nil || len(again.outdated) > 0 {
 				t.Fatalf("to %s, stopped after %s: %v, %v", to, step, again.outdated, err)
 			}

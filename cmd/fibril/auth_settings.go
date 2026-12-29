@@ -43,6 +43,43 @@ func (plan *authPlan) removeSettings(root string) error {
 	return nil
 }
 
+func (plan *authPlan) addSettings(root string) error {
+	server, err := plan.serverAfterwards(root)
+	if err != nil {
+		return err
+	}
+	hasAlgorithm := plan.provider != passwordProvider || mentions(server, algorithmSetting)
+	if !hasAlgorithm {
+		plan.manual = append(plan.manual, "This project always hashes passwords with argon2id. To choose with "+algorithmSetting+" in .env, add this to password.Settings{...} in cmd/server, then run the command again:\n  Algorithm: os.Getenv(\""+algorithmSetting+"\"),")
+	}
+	for name, key := range map[string]string{exampleSettings: "", localSettings: newTokenKey()} {
+		settings := slices.DeleteFunc(slices.Clone(plan.parts.settings(plan.provider, key)), func(setting string) bool {
+			return !hasAlgorithm && settingName(setting) == algorithmSetting
+		})
+		if err := plan.addLines(root, name, settings); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (plan *authPlan) serverAfterwards(root string) ([]models.File, error) {
+	server, err := readPackage(root, "cmd/server")
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range plan.files {
+		index := slices.IndexFunc(server, func(other models.File) bool { return other.Path == file.Path })
+		switch {
+		case index >= 0 && (file.Update || plan.isForced || slices.Contains(plan.outdated, file.Path)):
+			server[index].Content = file.Content
+		case index < 0 && path.Dir(file.Path) == "cmd/server":
+			server = append(server, file)
+		}
+	}
+	return server, nil
+}
+
 func settingName(setting string) string {
 	name, _, _ := strings.Cut(setting, "=")
 	return name

@@ -8,4 +8,5 @@ const (
 	firstWithMail   = "v0.5.0"
 	firstWithAuth   = "v0.5.0"
 	firstWithAccess = "v0.5.0"
+	firstWithHashes = "v0.6.0"
 )

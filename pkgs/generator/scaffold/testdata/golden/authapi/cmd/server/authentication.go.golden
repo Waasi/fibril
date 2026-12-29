@@ -33,7 +33,10 @@ func newAuthentication(database mongo.Database) types.Authentication {
 		Passwords:   mongo.NewPasswords(database),
 		ResetTokens: mongo.NewResetTokens(database),
 		Sessions:    sessions,
-	}, password.Settings{Address: os.Getenv("FRONTEND_URL"), SessionLifetime: utils.SessionLifetime})
+	}, password.Settings{Address: os.Getenv("FRONTEND_URL"), SessionLifetime: utils.SessionLifetime, Algorithm: os.Getenv("PASSWORD_ALGORITHM")})
+	if invalid, isHashing := errors.AsType[password.InvalidSetting](err); isHashing {
+		log.Fatalf("PASSWORD_ALGORITHM: %v", invalid.Err)
+	}
 	if err != nil {
 		log.Fatalf("FRONTEND_URL: %v", err)
 	}

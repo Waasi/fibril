@@ -22,6 +22,14 @@ func TestRoutesNeedAFibrilThatCanDeclareTheirAccess(t *testing.T) {
 	}
 }
 
+func TestPasswordSignInNeedsAVersionWithAlgorithms(t *testing.T) {
+	for version, isOld := range map[string]bool{"v0.5.0": true, "v0.6.0": false, "": false} {
+		if err := (Project{FibrilVersion: version}).CheckPasswordVersion("v0.6.0"); errors.Is(err, ErrOldFibril) != isOld {
+			t.Errorf("%q: got %v", version, err)
+		}
+	}
+}
+
 func TestOldProjectsAreToldToUpdateFibril(t *testing.T) {
 	for _, test := range []struct {
 		name, project, current string

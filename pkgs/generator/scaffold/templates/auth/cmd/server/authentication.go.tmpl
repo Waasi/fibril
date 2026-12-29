@@ -1,7 +1,7 @@
 package main
 
 import (
-[%- if .JSON %]
+[%- if or .JSON (not .OnlyArgon2id) %]
 	"errors"
 [%- end %]
 	"log"
@@ -39,7 +39,12 @@ func newAuthentication(database mongo.Database) types.Authentication {
 		Passwords:   mongo.NewPasswords(database),
 		ResetTokens: mongo.NewResetTokens(database),
 		Sessions:    sessions,
-	}, password.Settings{Address: os.Getenv("[%if .HTML%]APP_URL[%else%]FRONTEND_URL[%end%]"), SessionLifetime: utils.SessionLifetime})
+	}, password.Settings{Address: os.Getenv("[%if .HTML%]APP_URL[%else%]FRONTEND_URL[%end%]"), SessionLifetime: utils.SessionLifetime[%if not .OnlyArgon2id%], Algorithm: os.Getenv("PASSWORD_ALGORITHM")[%end%]})
+[%- if not .OnlyArgon2id %]
+	if invalid, isHashing := errors.AsType[password.InvalidSetting](err); isHashing {
+		log.Fatalf("PASSWORD_ALGORITHM: %v", invalid.Err)
+	}
+[%- end %]
 	if err != nil {
 		log.Fatalf("[%if .HTML%]APP_URL[%else%]FRONTEND_URL[%end%]: %v", err)
 	}

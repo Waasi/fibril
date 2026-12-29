@@ -37,6 +37,8 @@ type Auth struct {
 	HTML      bool
 	JSON      bool
 	HTMLEmail bool
+
+	OnlyArgon2id bool
 }
 
 type ClerkAuth struct {

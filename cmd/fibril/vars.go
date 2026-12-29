@@ -4,6 +4,7 @@ import (
 	"regexp"
 
 	"github.com/waasi/fibril/pkgs/generator/wiring"
+	"github.com/waasi/fibril/pkgs/password"
 )
 
 var (
@@ -43,14 +44,14 @@ var (
 		},
 	}
 	authSettings = map[string][]string{
-		passwordProvider: {"APP_URL=http://localhost:3000", "TRUSTED_PROXIES="},
+		passwordProvider: {"APP_URL=http://localhost:3000", "TRUSTED_PROXIES=", algorithmSetting + "=" + password.Argon2id},
 		clerkProvider: {
 			"CLERK_ISSUER=", "CLERK_SECRET_KEY=", "CLERK_PUBLISHABLE_KEY=", "CLERK_WEBHOOK_SECRET=",
 			"CLERK_AUTHORIZED_PARTIES=http://localhost:3000", "CLERK_ACCEPT_MISSING_PARTY=false",
 		},
 	}
 	apiSettings = map[string][]string{
-		passwordProvider: {"APP_URL=http://localhost:3000", "FRONTEND_URL=http://localhost:5173", "TRUSTED_PROXIES="},
+		passwordProvider: {"APP_URL=http://localhost:3000", "FRONTEND_URL=http://localhost:5173", "TRUSTED_PROXIES=", algorithmSetting + "=" + password.Argon2id},
 		clerkProvider: {
 			"CLERK_ISSUER=", "CLERK_SECRET_KEY=", "CLERK_WEBHOOK_SECRET=",
 			"CLERK_AUTHORIZED_PARTIES=http://localhost:5173", "CLERK_ACCEPT_MISSING_PARTY=false",

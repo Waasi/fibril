@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"path"
@@ -94,6 +95,27 @@ func (parts authParts) files(module, provider string) ([]models.File, error) {
 		return scaffold.ClerkAuth{Module: module, HTML: parts.HTML}.Files()
 	}
 	return scaffold.Auth{Module: module, HTML: parts.HTML, JSON: parts.JSON, HTMLEmail: parts.HTMLEmail}.Files()
+}
+
+func (parts authParts) installedFiles(root, module, provider string) ([]models.File, error) {
+	files, err := parts.files(module, provider)
+	if err != nil || provider != passwordProvider {
+		return files, err
+	}
+	older, err := scaffold.Auth{Module: module, HTML: parts.HTML, JSON: parts.JSON, HTMLEmail: parts.HTMLEmail, OnlyArgon2id: true}.Files()
+	if err != nil {
+		return nil, err
+	}
+	for index, file := range files {
+		current, err := readProjectFile(root, file.Path)
+		if err != nil {
+			return nil, err
+		}
+		if old := contentIn(older, file.Path); current != nil && bytes.Equal(current, old) {
+			files[index].Content = old
+		}
+	}
+	return files, nil
 }
 
 func (parts authParts) settings(provider, tokenKey string) []string {

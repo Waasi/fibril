@@ -34,6 +34,7 @@ type authPlan struct {
 	unfilled    []string
 	outdated    []string
 	isInstalled bool
+	isForced    bool
 	installed   authParts
 	parts       authParts
 	provider    string
@@ -65,10 +66,14 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if err != nil {
 		return err
 	}
-	if err := found.CheckAuthVersion(request.version); err != nil {
+	checkVersion := found.CheckAuthVersion
+	if request.provider == passwordProvider {
+		checkVersion = found.CheckPasswordVersion
+	}
+	if err := checkVersion(request.version); err != nil {
 		return err
 	}
-	plan, err := planAuth(found, request.provider)
+	plan, err := planAuth(found, request.provider, options.Force)
 	if err != nil {
 		return err
 	}
@@ -135,7 +140,7 @@ func (plan *authPlan) write(command *cobra.Command, root string, options engine.
 		options.Force = false
 		return plan.switchProvider(command, root, options)
 	}
-	if err := plan.listPublicWrites(root, options.Force && !plan.addsParts()); err != nil {
+	if err := plan.listPublicWrites(root, plan.isForced); err != nil {
 		return models.Report{}, err
 	}
 	if plan.addsParts() {
@@ -145,7 +150,7 @@ func (plan *authPlan) write(command *cobra.Command, root string, options engine.
 	return writeGenerated(command, root, plan.files, options)
 }
 
-func planAuth(found project.Project, provider string) (authPlan, error) {
+func planAuth(found project.Project, provider string, isForced bool) (authPlan, error) {
 	isInstalled, err := hasAuthentication(found.Root)
 	if err != nil {
 		return authPlan{}, err
@@ -189,6 +194,7 @@ func planAuth(found project.Project, provider string) (authPlan, error) {
 			return authPlan{}, err
 		}
 	}
+	plan.isForced = isForced && !plan.addsParts() && !plan.isSwitch()
 	if err := plan.connect(found); err != nil || !plan.isSwitch() {
 		return plan, err
 	}
@@ -339,13 +345,17 @@ func (plan *authPlan) addAuthentication(found project.Project) error {
 	if err != nil {
 		return err
 	}
-	if plan.addsParts() {
-		current, err := plan.installed.files(found.Module, plan.provider)
+	if plan.isInstalled {
+		current, err := plan.installed.installedFiles(found.Root, found.Module, plan.provider)
 		if err != nil {
 			return err
 		}
-		if plan.outdated, err = replaceInstalled(found.Root, files, current); err != nil {
+		edited, err := replaceInstalled(found.Root, files, current)
+		if err != nil {
 			return err
+		}
+		if plan.addsParts() {
+			plan.outdated = edited
 		}
 	}
 	plan.files = append(plan.files, files...)
@@ -480,12 +490,7 @@ func (plan *authPlan) connect(found project.Project) error {
 			return err
 		}
 	}
-	for name, key := range map[string]string{exampleSettings: "", localSettings: newTokenKey()} {
-		if err := plan.addLines(found.Root, name, plan.parts.settings(plan.provider, key)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return plan.addSettings(found.Root)
 }
 
 func newTokenKey() string {

@@ -19,6 +19,7 @@ const (
 	onlyCompile         = "-framepointer"
 	largestSource       = 1 << 20
 	signInTypesFile     = "types/authentication.go"
+	algorithmSetting    = "PASSWORD_ALGORITHM"
 	emailPage           = "views/mailers/reset_password.templ"
 	signInRoutesFile    = "routers/authentication/routes.go"
 	localSettings       = ".env"
