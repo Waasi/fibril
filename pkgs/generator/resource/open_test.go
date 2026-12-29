@@ -54,7 +54,8 @@ func TestOpenWrites(t *testing.T) {
 		`app.Get("/a", everyone, show).Post("/b", everyone, show)`:                                  true,
 		`app.Use("/a", signedIn); app.Domain("x.example").Post("/a", show)`:                         true,
 		`app.Use(signedIn); other := fiber.New(); other.Post("/a", show)`:                           true,
-		`_ = app.Group("/a", signedIn); router.app.Post("/a", show); missing.Post("/a", show)`:      true,
+		`_ = app.Group("/a", signedIn); missing.Post("/a", show)`:                                   true,
+		`router.app.Post("/a", show)`:                                                               true,
 		`cache := router.cache; cache.Get("/a", show)`:                                              false,
 	} {
 		body = strings.NewReplacer("signedIn", "router.middlewares.Authentication.RequireUser", "show", "router.handlers.User.GetUser", "everyone", "conventions.Public").Replace(body)
