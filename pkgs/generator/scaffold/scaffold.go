@@ -123,6 +123,10 @@ func (migration Migration) Files() ([]models.File, error) {
 	return render("templates/migration", migration)
 }
 
+func (change AuthSwitch) Files() ([]models.File, error) {
+	return render("templates/switch", change)
+}
+
 func (resource Resource) SharedFiles() ([]models.File, error) {
 	files, err := render("templates/resource", resource.values())
 	return withFormats(files, resource.Formats), err

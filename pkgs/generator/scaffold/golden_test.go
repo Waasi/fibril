@@ -165,6 +165,17 @@ func TestGeneratedMigrationMatchesTheGoldenFile(t *testing.T) {
 	compare(t, files)
 }
 
+func TestMigrationsThatSwitchSignInMatchTheGoldenFiles(t *testing.T) {
+	for version, isToClerk := range map[int64]bool{20260102150406: true, 20260102150407: false} {
+		name := map[bool]string{true: "switch_to_clerk", false: "switch_to_password"}[isToClerk]
+		files, err := AuthSwitch{Migration: models.Migration{Version: version, Name: name}, Collection: "users", ToClerk: isToClerk}.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		compare(t, files)
+	}
+}
+
 func crudFor(t *testing.T, formats ...models.Format) []models.File {
 	t.Helper()
 	model, err := schema.NewModel("order_line", "", []string{

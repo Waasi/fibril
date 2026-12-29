@@ -43,6 +43,26 @@ func TestOldProjectsAreToldToUpdateFibril(t *testing.T) {
 	}
 }
 
+func TestPublicWritesAreReplacedWithoutChangingTheRest(t *testing.T) {
+	for content, want := range map[string]string{
+		`{"formats": ["json"], "publicWrites": ["POST /a", "POST /mine"]}`: `{"formats": ["json"], "publicWrites": ["POST /mine","POST /b"]}`,
+		`{"publicWrites": ["POST /b", "POST /a"], "db": "mongo"}`:          `{"publicWrites": ["POST /b"], "db": "mongo"}`,
+		`{"formats": ["json"]}`: `{"formats": ["json"], "publicWrites": ["POST /b"]}`,
+	} {
+		if got, err := ReplacePublicWrites([]byte(content), []string{"POST /a", "POST /b"}, []string{"POST /b"}); err != nil || string(got) != want {
+			t.Errorf("%s became %s, %v", content, got, err)
+		}
+	}
+	for _, content := range []string{`{"formats": ["json"]}`, `{"publicWrites": ["POST /mine"]}`} {
+		if got, err := ReplacePublicWrites([]byte(content), []string{"POST /a"}, nil); err != nil || string(got) != content {
+			t.Errorf("%s became %s, %v", content, got, err)
+		}
+	}
+	if got, err := ReplacePublicWrites([]byte(`{"publicWrites": ["POST /a"]}`), []string{"POST /a"}, nil); err != nil || string(got) != `{"publicWrites": []}` {
+		t.Errorf("got %s, %v", got, err)
+	}
+}
+
 func TestPublicWritesAreAddedWithoutChangingTheRest(t *testing.T) {
 	entries := []string{"POST /sign-in", "POST /sign-up"}
 	for name, test := range map[string]struct{ before, after string }{

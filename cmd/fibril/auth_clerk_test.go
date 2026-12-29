@@ -67,20 +67,6 @@ func TestClerkIsWrittenAndConnectedOnce(t *testing.T) {
 	}
 }
 
-func TestAProjectHasOneProvider(t *testing.T) {
-	for installed, other := range map[string]string{"password": "clerk", "clerk": "password"} {
-		root := seedWholeProject(t, pages(), models.Mongo)
-		if output, err := execute(t, "", "g", "auth", "--provider", installed); err == nil || !strings.Contains(err.Error(), "not compiled") {
-			t.Fatalf("%v\n%s", err, output)
-		}
-		before := snapshotOf(t, root)
-		if output, err := execute(t, "", "g", "auth", "--provider", other); err == nil || !strings.Contains(err.Error(), "already signs people in with "+installed) {
-			t.Errorf("%s after %s: %v\n%s", other, installed, err, output)
-		}
-		checkUnchanged(t, before, snapshotOf(t, root))
-	}
-}
-
 func TestClerkUsesYourUserModel(t *testing.T) {
 	root := seedWholeProject(t, pages(), models.Mongo)
 	writeSeed(t, root, "pkgs/models/users/user.go", clerkUser)

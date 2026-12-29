@@ -80,6 +80,12 @@ type Migration struct {
 	Migration models.Migration
 }
 
+type AuthSwitch struct {
+	Migration  models.Migration
+	Collection string
+	ToClerk    bool
+}
+
 type Crud struct {
 	accessValues
 	IsPartial  bool

@@ -13,6 +13,11 @@ const (
 	clerkComponent      = "@clerk()"
 	headEnd             = "</head>"
 	accountFile         = "pkgs/models/users/account.go"
+	userTypesFile       = "pkgs/models/users/types.go"
+	userStoreFile       = "pkgs/mongo/users.go"
+	clerkIDDeclaration  = "ClerkID string `json:\"clerkId\" bson:\"clerkId\"`"
+	signInHandlerFile   = "handlers/authentication/types.go"
+	largestSource       = 1 << 20
 	signInTypesFile     = "types/authentication.go"
 	emailPage           = "views/mailers/reset_password.templ"
 	signInRoutesFile    = "routers/authentication/routes.go"

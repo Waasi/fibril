@@ -996,6 +996,135 @@ export PATH=$bin:$PATH
 names=()
 pids=()
 
+switch_provider() {
+	local provider=$1 before
+	step "fibril g auth --provider $provider in a project with the other one"
+	before=$(snapshot)
+	fibril g auth --provider "$provider" --dry-run
+	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
+	fibril g auth --provider "$provider" | tee "$TMPDIR/switch.txt"
+	grep -q 'sign in again' "$TMPDIR/switch.txt" || fail "nobody is told that people have to sign in again"
+	make lint
+	make verify
+	before=$(snapshot)
+	fibril g auth --provider "$provider"
+	[[ $(snapshot) == "$before" ]] || fail "switching twice changed files"
+	fibril db:migrate
+	go build -o "$TMPDIR/server" ./cmd/server
+}
+
+link_clerk_user() {
+	mkdir cmd/link
+	cat >cmd/link/main.go <<-'GO'
+		package main
+
+		import (
+			"context"
+			"errors"
+			"log"
+
+			"github.com/waasi/fibril/pkgs/data/accounts"
+			"github.com/waasi/fibril/pkgs/data/mongo"
+
+			"switching/pkgs/models/users"
+			stores "switching/pkgs/mongo"
+		)
+
+		func main() {
+			ctx := context.Background()
+			database, err := mongo.Connect(ctx)
+			if err != nil {
+				log.Fatal(err)
+			}
+			people := accounts.NewClerk[users.User](stores.NewUserStore(database), users.NewAccount)
+			_, linkErr := people.SaveClerkUser(ctx, "user_ada", "ada@example.com")
+			_, otherErr := people.SaveClerkUser(ctx, "user_other", "")
+			_, sameErr := people.SaveClerkUser(ctx, "user_other", "ada@example.com")
+			if err := errors.Join(linkErr, otherErr, sameErr, people.DeleteByClerkID(ctx, "user_other")); err != nil {
+				log.Fatal(err)
+			}
+			count, err := stores.NewUserStore(database).Collection().CountDocuments(ctx, map[string]any{})
+			if err != nil || count != 2 {
+				log.Fatal("the account was not linked: ", count, err)
+			}
+		}
+	GO
+	go run ./cmd/link
+	rm -r cmd/link
+}
+
+switch_pages() {
+	local port=$1 server app=http://127.0.0.1:$1 access token person
+	create_with_mongo switching html,json
+	fibril g auth --provider password
+	fibril g handler accounts index
+	fibril g resource invoice title:string! total:int
+	fibril db:migrate
+	go build -o "$TMPDIR/server" ./cmd/server
+	start_tokens "$port" TOKEN_SESSION_CHECK=always
+	for person in ada grace; do
+		send /sign-up "{\"email\":\"$person@example.com\",\"password\":\"correct horse battery\"}"
+		expect_answer 201 '"tokenType":"Bearer"'
+	done
+	access=$(field accessToken)
+	expect_access "$access" 200 "the token of a new account is not accepted"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+
+	switch_provider clerk
+	if grep -rnE 'Passwords|ratelimit|ResetPassword' cmd handlers middlewares routers types views --include=*.go --include=*.templ | grep .; then fail "sign-in with a password was left behind"; fi
+	step "people keep their accounts with Clerk"
+	start_tokens "$port" CLERK_ISSUER=https://clerk.example.test CLERK_SECRET_KEY=sk_test_verify CLERK_PUBLISHABLE_KEY="pk_test_$(printf 'clerk.example.test$' | base64)" CLERK_AUTHORIZED_PARTIES="$app"
+	expect_signed_out application/json
+	expect_access "$access" '^[45]' "a token of the password sign-in still works"
+	send /refresh '{"refreshToken":"old"}'
+	expect_answer 404 ''
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	link_clerk_user
+
+	switch_provider password
+	if grep -rnE '@clerk\(|clerkpage|Webhooks' cmd handlers middlewares routers types views --include=*.go --include=*.templ | grep .; then fail "sign-in with Clerk was left behind"; fi
+	step "whoever set the password of a linked account can't use it anymore"
+	start_tokens "$port" TOKEN_SESSION_CHECK=always
+	expect_access "$access" 401 "a token from before the switch works again"
+	send /sign-in '{"email":"ada@example.com","password":"correct horse battery"}'
+	expect_answer 401 'Wrong email or password.'
+	send /sign-in '{"email":"grace@example.com","password":"correct horse battery"}'
+	expect_answer 200 '"tokenType":"Bearer"'
+	send /forgot-password '{"email":"ada@example.com"}'
+	expect_answer 202 'If that email exists'
+	wait_for_text "$TMPDIR/tokens.txt" 'reset-password?token='
+	token=$(sed -n 's/.*reset-password?token=//p' "$TMPDIR/tokens.txt" | head -n 1)
+	send /reset-password "{\"token\":\"$token\",\"password\":\"staple battery horse\"}"
+	expect_answer 204 ''
+	send /sign-in '{"email":"ada@example.com","password":"staple battery horse"}'
+	expect_answer 200 '"tokenType":"Bearer"'
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	drop_database
+	step "switching with pages passed"
+}
+
+switch_api() {
+	local port=$1 server app=http://127.0.0.1:$1
+	create_with_mongo switchapi json
+	fibril g auth --provider clerk
+	fibril g handler accounts index
+	fibril db:migrate
+	switch_provider password
+	start_tokens "$port" FRONTEND_URL=https://shop.example.com
+	send /sign-up '{"email":"ada@example.com","password":"correct horse battery"}'
+	expect_answer 201 '"tokenType":"Bearer"'
+	expect_access "$(field accessToken)" 200 "the token of a new account is not accepted"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	switch_provider clerk
+	if find . -name '*.templ' | grep .; then fail "switching added pages"; fi
+	drop_database
+	step "switching without pages passed"
+}
+
 scenario() {
 	local name=$1
 	shift
@@ -1030,6 +1159,8 @@ if [[ -n $has_mongo ]]; then
 	scenario clerk-pages clerk_pages $((base_port + 11))
 	scenario sign-in-api sign_in_api $((base_port + 12))
 	scenario clerk-api clerk_api $((base_port + 13))
+	scenario switch-pages switch_pages $((base_port + 14))
+	scenario switch-api switch_api $((base_port + 15))
 fi
 
 report() {

@@ -154,7 +154,7 @@ The settings are in `.env`:
 
 #### Sign-in with Clerk
 
-`fibril g auth --provider clerk` uses Clerk's sign-in and sign-up forms instead. It adds `/sign-up`, `/sign-in` and `/sign-out`, and keeps a local `User` for each Clerk user. A project with only `json` gets no pages and ignores Clerk's cookie: apps sign in with Clerk's own libraries. It needs no `CLERK_PUBLISHABLE_KEY`. `RequireUser` and `CurrentUser` work the same way, and apps send Clerk's session token as `Authorization: Bearer <token>`. A project uses one provider.
+`fibril g auth --provider clerk` uses Clerk's sign-in and sign-up forms instead. It adds `/sign-up`, `/sign-in` and `/sign-out`, and keeps a local `User` for each Clerk user. A project with only `json` gets no pages and ignores Clerk's cookie: apps sign in with Clerk's own libraries. It needs no `CLERK_PUBLISHABLE_KEY`. `RequireUser` and `CurrentUser` work the same way, and apps send Clerk's session token as `Authorization: Bearer <token>`. A project uses one provider at a time, and can [switch](#switching-providers).
 
 Copy the settings from [Clerk's dashboard](https://dashboard.clerk.com) to `.env`:
 
@@ -171,6 +171,33 @@ In the dashboard, add a webhook to `/webhooks/clerk` for `user.created`, `user.u
 Clerk's cookie lasts about a minute, and Clerk's script renews it while a page that uses `components.Page` is open. Someone who comes back later, or from another page, passes through `/sign-in` and returns by themselves. A form sent after the cookie expired isn't saved, and has to be filled in again.
 
 In tests, `clerktest.New()` replaces Clerk, so they need no account or network.
+
+#### Switching providers
+
+To move a project from passwords to Clerk, or back, run the command with the other provider. Commit first, and see what would change:
+
+```sh
+fibril g auth --provider clerk --dry-run
+fibril g auth --provider clerk
+fibril db:migrate
+```
+
+Your handlers, policies and views stay as they are, because `RequireUser` and `CurrentUser` work the same way with both. The command replaces the sign-in files, the wiring and the settings, and lists what it did. It adds a migration, so run `fibril db:migrate` before you start the server. It writes nothing if:
+
+- your code uses something that only the old provider has, such as `Auth.Passwords`: it names each file
+- you changed a sign-in file that has to be replaced or deleted. `--force` does it anyway
+- your `User` doesn't fit the new provider: it says what to change
+
+If it's interrupted, run it again.
+
+Everyone has to sign in again. Accounts stay:
+
+| | What happens to people |
+|---|---|
+| To Clerk | On their first sign-in, people get the account that has the email Clerk verified. Password sign-up doesn't check emails, so an account made with someone else's address goes to the owner of that address. Someone who verifies their email only later starts with a new account, and the server logs it |
+| To passwords | People who used Clerk set a password with "forgot password", which needs an email on their account. A password they had before Clerk doesn't work anymore, since someone else may have set it. People who never used Clerk keep theirs |
+
+Settings are removed from `.env.example` if nothing reads them anymore. `.env` only gets new ones, so you can switch back without losing a key.
 
 ### Routes
 

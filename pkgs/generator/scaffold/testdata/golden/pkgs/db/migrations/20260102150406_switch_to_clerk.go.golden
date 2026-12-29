@@ -1,0 +1,19 @@
+package migrations
+
+import (
+	"context"
+
+	"github.com/waasi/fibril/pkgs/data/migrate"
+	"github.com/waasi/fibril/pkgs/data/mongo"
+)
+
+var migration20260102150406 = migrate.Migration[mongo.Database]{
+	Version: 20260102150406,
+	Name:    "switch_to_clerk",
+	Up: func(ctx context.Context, database mongo.Database) error {
+		return mongo.DropUniqueIndex(ctx, database.Collection("users"), "email")
+	},
+	Down: func(ctx context.Context, database mongo.Database) error {
+		return nil
+	},
+}

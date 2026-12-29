@@ -36,6 +36,7 @@ type authPlan struct {
 	installed   authParts
 	parts       authParts
 	provider    string
+	change      providerSwitch
 }
 
 func newGenerateAuthCommand(options *engine.Options) *cobra.Command {
@@ -69,20 +70,16 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 		return err
 	}
 	if len(plan.outdated) > 0 && !options.Force {
-		return errors.New("you changed these files, and " + plan.added() + " need new versions of them:\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
+		return errors.New("you changed these files, and " + plan.reason() + ":\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
 	}
-	if err := plan.listPublicWrites(found.Root, options.Force && !plan.addsParts()); err != nil {
-		return err
-	}
-	if plan.addsParts() {
-		plan.replaceOutdated()
-		options.Force = false
-	}
-	report, err := writeGenerated(command, found.Root, plan.files, options)
+	report, err := plan.write(command, found.Root, options)
 	if err != nil {
 		return err
 	}
 	printReport(command, report, options.DryRun)
+	if plan.isSwitch() {
+		plan.explainSwitch(command)
+	}
 	if err := printAppHint(command, found, report); err != nil {
 		return err
 	}
@@ -114,6 +111,11 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if err := runnerFor(command, found.Root).Run(command.Context(), "go", "mod", "tidy"); err != nil {
 		return fmt.Errorf("the files were written, but the project doesn't have every library yet: run go mod tidy: %w", err)
 	}
+	if plan.isSwitch() {
+		if err := runnerFor(command, found.Root).Run(command.Context(), "go", "vet", "./..."); err != nil {
+			return fmt.Errorf("the switch is written, but some of your code still needs the old sign-in: fix what go vet lists above: %w", err)
+		}
+	}
 	if !plan.parts.HTML {
 		printLine(command, apiSteps[request.provider])
 		return nil
@@ -129,12 +131,32 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	return nil
 }
 
+func (plan *authPlan) write(command *cobra.Command, root string, options engine.Options) (models.Report, error) {
+	if plan.isSwitch() {
+		options.Force = false
+		return writeSwitch(command, root, *plan, options)
+	}
+	if err := plan.listPublicWrites(root, options.Force && !plan.addsParts()); err != nil {
+		return models.Report{}, err
+	}
+	if plan.addsParts() {
+		plan.replaceOutdated()
+		options.Force = false
+	}
+	return writeGenerated(command, root, plan.files, options)
+}
+
 func planAuth(found project.Project, provider string) (authPlan, error) {
 	isInstalled, err := hasAuthentication(found.Root)
 	if err != nil {
 		return authPlan{}, err
 	}
 	plan := authPlan{provider: provider, isInstalled: isInstalled}
+	if isInstalled {
+		if plan.change.from, err = replacedProvider(found.Root, provider); err != nil {
+			return authPlan{}, err
+		}
+	}
 	if err := plan.chooseParts(found); err != nil {
 		return authPlan{}, err
 	}
@@ -142,7 +164,7 @@ func planAuth(found project.Project, provider string) (authPlan, error) {
 		return authPlan{}, errors.New("sign-in needs middlewares/crossorigin, which refuses forms sent from other sites, but this project doesn't have it: copy it from a new project")
 	}
 	if isInstalled {
-		if err := checkProvider(found.Root, provider); err != nil {
+		if err := plan.prepareSwitch(found); err != nil {
 			return authPlan{}, err
 		}
 	} else if err := plan.checkNames(found); err != nil {
@@ -165,7 +187,10 @@ func planAuth(found project.Project, provider string) (authPlan, error) {
 			return authPlan{}, err
 		}
 	}
-	return plan, plan.connect(found)
+	if err := plan.connect(found); err != nil || !plan.isSwitch() {
+		return plan, err
+	}
+	return plan, plan.finishSwitch(found)
 }
 
 func (plan *authPlan) listPublicWrites(root string, isForced bool) error {
@@ -284,27 +309,30 @@ func installedProvider(root string) (string, error) {
 	return "password|clerk", nil
 }
 
-func checkProvider(root, provider string) error {
+func replacedProvider(root, provider string) (string, error) {
 	content, err := readProjectFile(root, signInTypesFile)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if content == nil {
-		return errors.New("the " + authDependency.Type + " type isn't in " + signInTypesFile + ": move it back to that file first")
+		return "", errors.New("the " + authDependency.Type + " type isn't in " + signInTypesFile + ": move it back to that file first")
 	}
 	fields, err := wiring.Fields(content, "Authentication")
 	if err != nil {
-		return fmt.Errorf("%s: %w", signInTypesFile, err)
+		return "", fmt.Errorf("%s: %w", signInTypesFile, err)
 	}
 	for other, name := range providerFields {
 		if other != provider && slices.ContainsFunc(fields, func(field wiring.Field) bool { return field.Name == name }) {
-			return fmt.Errorf("this project already signs people in with %s, and fibril can't switch providers yet", other)
+			return other, nil
 		}
 	}
-	return nil
+	return "", nil
 }
 
 func (plan *authPlan) addAuthentication(found project.Project) error {
+	if plan.isSwitch() {
+		return plan.replaceProvider(found.Root)
+	}
 	files, err := plan.parts.files(found.Module, plan.provider)
 	if err != nil {
 		return err
@@ -353,6 +381,9 @@ func replaceInstalled(root string, files, installed []models.File) ([]string, er
 }
 
 func (plan *authPlan) addUser(found project.Project) error {
+	if plan.isSwitch() {
+		return plan.switchUser(found)
+	}
 	sources, err := readPackage(found.Root, "pkgs/models/users")
 	if err != nil {
 		return err

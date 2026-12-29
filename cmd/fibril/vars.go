@@ -10,6 +10,9 @@ var (
 	pingerDependency = regexp.MustCompile(`(?m)^\s+Pinger\s+Pinger$`)
 	mailerDependency = wiring.Dependency{Name: "Mailer", Type: "Mailer", Import: "github.com/waasi/fibril/pkgs/mail"}
 	authDependency   = wiring.Dependency{Name: "Auth", Type: "Authentication"}
+	usersCollection  = regexp.MustCompile(`NewStore\[users\.User\]\(\w+, "([^"]+)"\)`)
+	uniqueEmail      = regexp.MustCompile(`EnsureUniqueIndexes\([^)]*"email"`)
+	clerkLine        = regexp.MustCompile(`(?m)^[ \t]*@clerk\(\)[ \t]*\n`)
 	serverModels     = regexp.MustCompile(`^\w+\.New\((\w+)\)$`)
 	authFolders      = map[string][]string{
 		passwordProvider: {"handlers/authentication", "routers/authentication", "views/authentication", "middlewares/authentication", "middlewares/ratelimit"},
@@ -55,6 +58,10 @@ var (
 	apiSteps = map[string]string{
 		passwordProvider: "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen sign up:\n  curl -H 'Content-Type: application/json' -d '{\"email\": \"ada@example.com\", \"password\": \"correct horse battery\"}' http://localhost:3000/sign-up\nSend the accessToken of the answer as Authorization: Bearer <token>. New routes of fibril g resource and fibril g handler ask for a signed-in user.\nThe link in the email that resets a password opens /reset-password at FRONTEND_URL, the address of your app or site, which sends its token and the new password to POST /reset-password. Browsers can only call the API from its own address, such as through a proxy.\nIn production, set APP_URL to the address of the API, and TOKEN_KEY to a key of its own: openssl rand -base64 32",
 		clerkProvider:    "\nNext steps:\n  Fill in the CLERK_ settings in .env, from Clerk's dashboard\n  fibril db:migrate\n  fibril server\n\nSend Clerk's session token as Authorization: Bearer <token>. New routes of fibril g resource and fibril g handler ask for a signed-in user.\nIn Clerk's dashboard, add a webhook for user.created, user.updated and user.deleted that points to /webhooks/clerk, and put its signing secret in CLERK_WEBHOOK_SECRET.\nIn production, set CLERK_AUTHORIZED_PARTIES to the address of the site where people sign in, such as https://example.com. If they only sign in from a mobile app, whose tokens name no address, set CLERK_ACCEPT_MISSING_PARTY=true.",
+	}
+	switchNotes = map[string]string{
+		clerkProvider:    "\nThis project now signs people in with Clerk instead of passwords. Run fibril db:migrate before you start the server. Everyone has to sign in again.\nAccounts stay. On their first sign-in, people get the account with the email that Clerk verified. Password sign-up never checked emails, so an account made with someone else's address goes to the owner of that address. People who verify their email only later start with a new account, and the server logs it.\nThe endpoints for passwords and tokens are gone: apps now send Clerk's session token.\nPasswords stay in the database, in case you switch back. To delete them, drop the collections passwords, password_resets and sessions. Your emails still work.",
+		passwordProvider: "\nThis project now signs people in with a password instead of Clerk. Run fibril db:migrate before you start the server. Everyone has to sign in again.\nAccounts stay. People who signed in with Clerk have no password: they set one with \"forgot password\", which needs an email on their account. That includes people who had a password before they used Clerk.\nfibril db:migrate stops if two accounts have the same email: change one of them, then run it again.",
 	}
 	tokenSettings = []string{
 		"TOKEN_ALGORITHM=hs256", "TOKEN_KEY_ID=", "TOKEN_PREVIOUS_KEY=", "TOKEN_PREVIOUS_KEY_ID=",

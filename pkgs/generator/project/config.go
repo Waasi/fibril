@@ -9,17 +9,26 @@ import (
 )
 
 func AddPublicWrites(content []byte, entries []string) ([]byte, error) {
+	return ReplacePublicWrites(content, nil, entries)
+}
+
+func ReplacePublicWrites(content []byte, removed, added []string) ([]byte, error) {
 	found, err := findPublicWrites(content)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", ConfigFilename, err)
 	}
-	listed := slices.Clone(found.listed)
-	for _, entry := range entries {
+	listed := []string{}
+	for _, entry := range found.listed {
+		if !slices.Contains(removed, entry) || slices.Contains(added, entry) {
+			listed = append(listed, entry)
+		}
+	}
+	for _, entry := range added {
 		if !slices.Contains(listed, entry) {
 			listed = append(listed, entry)
 		}
 	}
-	if len(listed) == len(found.listed) {
+	if slices.Equal(listed, found.listed) || len(listed) == 0 && !found.isListed {
 		return content, nil
 	}
 	var list bytes.Buffer
@@ -33,11 +42,11 @@ func AddPublicWrites(content []byte, entries []string) ([]byte, error) {
 	if err := encoder.Encode(listed); err != nil {
 		return nil, err
 	}
-	added := strings.TrimSuffix(list.String(), "\n")
+	replacement := strings.TrimSuffix(list.String(), "\n")
 	if !found.isListed {
-		added = "," + separator + `"publicWrites": ` + added
+		replacement = "," + separator + `"publicWrites": ` + replacement
 	}
-	return slices.Concat(content[:found.start], []byte(added), content[found.end:]), nil
+	return slices.Concat(content[:found.start], []byte(replacement), content[found.end:]), nil
 }
 
 func findPublicWrites(content []byte) (publicWrites, error) {

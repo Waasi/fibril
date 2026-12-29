@@ -29,7 +29,7 @@ func (plan *authPlan) chooseParts(found project.Project) error {
 		plan.installed = installed
 		wanted = authParts{HTML: wanted.HTML || installed.HTML, JSON: wanted.JSON || installed.JSON, HTMLEmail: wanted.HTMLEmail || installed.HTMLEmail}
 	}
-	plan.parts = wanted
+	plan.parts, plan.change.parts = wanted, plan.installed
 	if plan.provider == clerkProvider {
 		plan.installed, plan.parts = authParts{HTML: plan.installed.HTML}, authParts{HTML: wanted.HTML}
 	}
@@ -108,17 +108,19 @@ func (parts authParts) settings(provider, tokenKey string) []string {
 }
 
 func (plan *authPlan) addsParts() bool {
-	return plan.isInstalled && plan.installed != plan.parts
+	return plan.isInstalled && !plan.isSwitch() && plan.installed != plan.parts
 }
 
-func (plan *authPlan) added() string {
+func (plan *authPlan) reason() string {
 	switch {
+	case plan.isSwitch():
+		return "switching to " + plan.provider + " replaces or deletes them"
 	case plan.parts.HTML && !plan.installed.HTML:
-		return "the pages"
+		return "the pages need new versions of them"
 	case plan.parts.JSON && !plan.installed.JSON:
-		return "tokens for apps"
+		return "tokens for apps need new versions of them"
 	}
-	return "HTML emails"
+	return "HTML emails need new versions of them"
 }
 
 func (plan *authPlan) compiled() string {
@@ -139,7 +141,7 @@ func (plan *authPlan) checkNames(found project.Project) error {
 	for _, folder := range authFolders[plan.provider] {
 		isNeeded := slices.ContainsFunc(files, func(file models.File) bool { return path.Dir(file.Path) == folder })
 		if isNeeded && isFolder(found.Root, folder) {
-			return errors.New(folder + " already exists, and fibril g auth needs that name: rename it first")
+			return nameIsTaken(folder)
 		}
 	}
 	for file, names := range authNames[plan.provider] {
@@ -147,7 +149,7 @@ func (plan *authPlan) checkNames(found project.Project) error {
 			continue
 		}
 		if isFile(found.Root, file) {
-			return errors.New(file + " already exists, and fibril g auth needs that name: rename it first")
+			return nameIsTaken(file)
 		}
 		known, err := declaredIn(found.Root, path.Dir(file))
 		if err != nil {
@@ -155,7 +157,7 @@ func (plan *authPlan) checkNames(found project.Project) error {
 		}
 		for _, name := range names {
 			if slices.Contains(known, name) {
-				return errors.New(path.Dir(file) + " already declares " + name + ", and fibril g auth needs that name: rename it first")
+				return declarationIsTaken(path.Dir(file), name)
 			}
 		}
 	}
