@@ -1289,10 +1289,14 @@ if [[ -n $has_mongo ]]; then
 fi
 
 annotate() {
-	local reason
+	local file=$evidence/$1.txt reason
 	[[ -n ${GITHUB_ACTIONS:-} ]] || return 0
-	reason=$(grep -E '^FAILED|^[[:space:]]*--- FAIL|_test\.go:[0-9]+:' "$evidence/$1.txt" || tail -n 5 "$evidence/$1.txt")
-	reason=$(head -n 10 <<<"$reason")
+	reason=$(
+		grep '^FAILED: ' "$file" | tail -n 1 || true
+		awk '/^== / { count = 0 } /^[[:space:]]*--- FAIL|_test\.go:[0-9]+:/ { found[count++] = $0 } END { for (i = (count > 8 ? count - 8 : 0); i < count; i++) print found[i] }' "$file"
+		echo 'The output ends with:'
+		tail -n 8 "$file"
+	)
 	reason=$(sed 's/%/%25/g' <<<"$reason" | awk '{ printf "%s%s", separator, $0; separator = "%0A" }')
 	printf '::error title=%s failed::%s\n' "$1" "$reason"
 }
