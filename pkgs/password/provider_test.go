@@ -37,6 +37,7 @@ type passwords struct {
 	auth.Passwords
 	beforeReplace func()
 	beforeSave    func()
+	beforeFind    func()
 	saveFailure   error
 }
 
@@ -45,6 +46,13 @@ func (passwords passwords) Replace(ctx context.Context, userID models.ID, curren
 		passwords.beforeReplace()
 	}
 	return passwords.Passwords.Replace(ctx, userID, current, replacement)
+}
+
+func (passwords passwords) Find(ctx context.Context, userID models.ID) (string, error) {
+	if passwords.beforeFind != nil {
+		passwords.beforeFind()
+	}
+	return passwords.Passwords.Find(ctx, userID)
 }
 
 func (passwords passwords) Save(ctx context.Context, userID models.ID, hash string) error {
@@ -183,6 +191,8 @@ func TestSignUpNamesEveryProblem(t *testing.T) {
 	for attempt, fields := range map[[2]string][]string{
 		{"", ""}:                         {"email", "password"},
 		{"ada", first}:                   {"email"},
+		{"ada@gmail", first}:             {"email"},
+		{"ada@localhost", first}:         {"email"},
 		{"Ada <ada@example.com>", first}: {"email"},
 		{"ada@example.com, grace@example.com", first}:      {"email"},
 		{strings.Repeat("a", 250) + "@example.com", first}: {"email"},
@@ -233,25 +243,15 @@ func TestWrongPasswordsAndUnknownEmailsGetTheSameAnswer(t *testing.T) {
 	}
 }
 
-func TestUnknownEmailsTakeAsLongAsWrongPasswords(t *testing.T) {
+func TestUnknownEmailsNeedAsMuchHashingAsWrongPasswords(t *testing.T) {
 	fixture := newFixture(t)
-	fixture.settings.Cost = password.Cost{Memory: 32 * 1024, Passes: 4, Threads: 1}
-	fixture = fixture.rebuilt()
 	fixture.signUp()
-	fastest := func(email string) time.Duration {
-		best := time.Hour
-		for range 5 {
-			start := time.Now()
-			if _, err := fixture.SignIn(t.Context(), email, second); !errors.Is(err, auth.ErrWrongCredentials) {
-				t.Fatal(err)
-			}
-			best = min(best, time.Since(start))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	for _, address := range []string{email, "nobody@example.com"} {
+		if _, err := fixture.SignIn(ctx, address, second); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s was answered without hashing: %v", address, err)
 		}
-		return best
-	}
-	known, unknown := fastest(email), fastest("nobody@example.com")
-	if unknown < known/2 || known < unknown/2 {
-		t.Errorf("a known email takes %v and an unknown one %v", known, unknown)
 	}
 }
 
@@ -457,24 +457,28 @@ func TestChangingTheEmailKeepsOnlyThisBrowser(t *testing.T) {
 	if _, err := fixture.SignUp(t.Context(), "grace@example.com", first); err != nil {
 		t.Fatal(err)
 	}
+	other := fixture.sessionOfSignIn()
 	for attempt, want := range map[[2]string]error{
-		{second, "new@example.com"}: auth.ErrWrongPassword, {first, "new"}: auth.ErrInvalidEmail, {first, "Grace@example.com"}: auth.ErrEmailTaken,
+		{second, "new@example.com"}: auth.ErrWrongPassword, {first, "new"}: auth.ErrInvalidEmail, {first, "new@gmail"}: auth.ErrInvalidEmail, {first, "Grace@example.com"}: auth.ErrEmailTaken,
 	} {
 		if _, err := fixture.ChangeEmail(t.Context(), session, attempt[0], attempt[1]); !errors.Is(err, want) {
 			t.Errorf("%q: got %v", attempt, err)
 		}
 	}
-	for _, wanted := range []string{"New@example.com", "new@example.com"} {
-		cookie, err := fixture.ChangeEmail(t.Context(), session, first, wanted)
-		if err != nil {
-			t.Fatal(err)
-		}
-		renewed := fixture.sessionOf(cookie)
-		if renewed.ID == session.ID {
-			t.Error("the session ID stayed the same")
-		}
-		session = renewed
+	unchanged, err := fixture.ChangeEmail(t.Context(), session, first, "ADA@example.com")
+	if err != nil || unchanged.Value != session.ID {
+		t.Errorf("the same email: got %+v, %v", unchanged, err)
 	}
+	fixture.sessionOf(auth.Cookie{Value: session.ID})
+	fixture.sessionOf(auth.Cookie{Value: other.ID})
+	cookie, err := fixture.ChangeEmail(t.Context(), session, first, "New@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if renewed := fixture.sessionOf(cookie); renewed.ID == session.ID {
+		t.Error("the session ID stayed the same")
+	}
+	fixture.expectActive(session.UserID, 1)
 	if _, err := fixture.SignIn(t.Context(), "new@example.com", first); err != nil {
 		t.Error(err)
 	}
@@ -501,6 +505,8 @@ func TestSettingsAreChecked(t *testing.T) {
 		{}, {Address: "example.com"}, {Address: "http://example.com"}, {Address: "http://localhost.example.com"}, {Address: "ftp://localhost"},
 		{Address: "https://ada:secret@example.com"}, {Address: "https://example.com?a=1"}, {Address: "https://"},
 		{Address: "https://example.com", SessionLifetime: -1}, {Address: "https://example.com", ResetLifetime: -1},
+		{Address: "https://example.com", ResetPath: "reset"}, {Address: "https://example.com", ResetPath: "//elsewhere.example"},
+		{Address: "https://example.com", ResetPath: "/reset?a=1"}, {Address: "https://example.com", ResetPath: "/reset#top"},
 		{Address: "https://example.com", MinimumLength: 300}, {Address: "https://example.com", Cost: password.Cost{Passes: 1}},
 	} {
 		if _, err := password.New(password.Stores[member]{}, settings); !errors.Is(err, password.ErrInvalidSettings) {

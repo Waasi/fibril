@@ -17,7 +17,7 @@ func NormalizeEmail(email string) string {
 func checkedEmail(email string) (string, error) {
 	normalized := NormalizeEmail(email)
 	parsed, err := mail.ParseAddress(normalized)
-	if err != nil || parsed.Address != normalized || len(normalized) > maximumEmailLength {
+	if err != nil || parsed.Address != normalized || len(normalized) > maximumEmailLength || validate.Var(normalized, "email") != nil {
 		return "", auth.ErrInvalidEmail
 	}
 	return normalized, nil

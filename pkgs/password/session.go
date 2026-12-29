@@ -84,6 +84,10 @@ func (provider Provider[User]) signOutEverywhere(ctx context.Context, userID mod
 	if err := change(); err != nil {
 		return err
 	}
+	return provider.endSessions(ctx, userID)
+}
+
+func (provider Provider[User]) endSessions(ctx context.Context, userID models.ID) error {
 	return errors.Join(
 		insist(ctx, func(ctx context.Context) error { return provider.stores.Sessions.InvalidateUser(ctx, userID) }),
 		insist(ctx, func(ctx context.Context) error { return provider.stores.ResetTokens.DeleteUser(ctx, userID) }),

@@ -82,12 +82,11 @@ func TestAnOldPasswordNeverComesBackAfterAReset(t *testing.T) {
 func TestAnOldPasswordCannotChangeTheEmailAfterAReset(t *testing.T) {
 	fixture := newFixture(t)
 	session := fixture.signUp()
-	reset, attempts := fixture.resetTo(third), 0
-	fixture.stores.Sessions = sessions{Sessions: fixture.stores.Sessions, attempts: &attempts, invalidateUser: func(attempt int) error {
-		if attempt == 1 {
+	reset, finds := fixture.resetTo(third), 0
+	fixture.stores.Passwords = passwords{Passwords: fixture.stores.Passwords, beforeFind: func() {
+		if finds++; finds == 2 {
 			reset()
 		}
-		return nil
 	}}
 	if _, err := fixture.rebuilt().ChangeEmail(t.Context(), session, first, "new@example.com"); !errors.Is(err, auth.ErrWrongPassword) {
 		t.Errorf("got %v", err)
@@ -158,4 +157,20 @@ func TestASignInDuringAResetIsEndedToo(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture.expectActive(session.UserID, 0)
+}
+
+func TestAnEmailTakenMeanwhileEndsNoSession(t *testing.T) {
+	fixture := newFixture(t)
+	session, finds := fixture.signUp(), 0
+	fixture.stores.Passwords = passwords{Passwords: fixture.stores.Passwords, beforeFind: func() {
+		if finds++; finds == 2 {
+			if _, err := fixture.members.Create(t.Context(), "new@example.com"); err != nil {
+				t.Error(err)
+			}
+		}
+	}}
+	if _, err := fixture.rebuilt().ChangeEmail(t.Context(), session, first, "new@example.com"); !errors.Is(err, auth.ErrEmailTaken) {
+		t.Errorf("got %v", err)
+	}
+	fixture.expectActive(session.UserID, 1)
 }

@@ -36,6 +36,9 @@ func (hasher Hasher) IsOutdated(hash string) bool {
 }
 
 func (hasher Hasher) derive(ctx context.Context, password string, salt []byte, cost Cost, length uint32) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	select {
 	case hasher.slots <- struct{}{}:
 	case <-ctx.Done():

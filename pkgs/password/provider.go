@@ -145,29 +145,33 @@ func (provider Provider[User]) ChangeEmail(ctx context.Context, session auth.Ses
 		return auth.Cookie{}, err
 	}
 	previous := provider.stores.Accounts.EmailOf(user)
-	if email != NormalizeEmail(previous) {
-		err = provider.signOutEverywhere(ctx, session.UserID, func() error {
-			if err := provider.confirm(ctx, session.UserID, stored, password); err != nil {
-				return err
-			}
-			_, err := provider.stores.Accounts.ChangeEmail(ctx, user, email)
-			return err
-		})
+	if email == NormalizeEmail(previous) {
+		return provider.cookieFor(session), nil
 	}
-	if errors.Is(err, models.ErrDuplicate) {
-		return auth.Cookie{}, auth.ErrEmailTaken
-	}
-	if err != nil {
+	if err := provider.moveAccount(ctx, user, email, stored, password); err != nil {
 		return auth.Cookie{}, asWrongPassword(err)
 	}
 	cookie, err := provider.start(ctx, session.UserID, stored, password)
-	if errors.Is(err, auth.ErrWrongCredentials) && email != NormalizeEmail(previous) {
-		err = errors.Join(err, insist(ctx, func(ctx context.Context) error {
+	if errors.Is(err, auth.ErrWrongCredentials) {
+		err = errors.Join(auth.ErrWrongPassword, insist(ctx, func(ctx context.Context) error {
 			_, err := provider.stores.Accounts.ChangeEmail(ctx, user, previous)
 			return err
 		}))
 	}
-	return cookie, asWrongPassword(err)
+	return cookie, err
+}
+
+func (provider Provider[User]) moveAccount(ctx context.Context, user User, email, hash, password string) error {
+	id := provider.stores.Accounts.IDOf(user)
+	if err := provider.confirm(ctx, id, hash, password); err != nil {
+		return err
+	}
+	if _, err := provider.stores.Accounts.ChangeEmail(ctx, user, email); errors.Is(err, models.ErrDuplicate) {
+		return auth.ErrEmailTaken
+	} else if err != nil {
+		return err
+	}
+	return provider.endSessions(ctx, id)
 }
 
 func (provider Provider[User]) findPassword(ctx context.Context, email string) (models.ID, string, error) {

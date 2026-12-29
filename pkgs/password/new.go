@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"runtime"
+	"strings"
 
 	"github.com/waasi/fibril/pkgs/models/auth"
 )
@@ -28,6 +29,9 @@ func New[User any](stores Stores[User], settings Settings) (Provider[User], erro
 	settings.MinimumLength = cmp.Or(settings.MinimumLength, DefaultMinimumLength)
 	if settings.SessionLifetime < 0 || settings.ResetLifetime < 0 || settings.MinimumLength < 0 || settings.MinimumLength > maximumLength {
 		return Provider[User]{}, fmt.Errorf("%w: lifetimes and lengths must be positive, and passwords at most %d characters long", ErrInvalidSettings, maximumLength)
+	}
+	if path, err := url.Parse(settings.ResetPath); err != nil || path.Path != settings.ResetPath || !strings.HasPrefix(settings.ResetPath, "/") {
+		return Provider[User]{}, fmt.Errorf("%w: the path of the reset page must look like %s, not %q", ErrInvalidSettings, DefaultResetPath, settings.ResetPath)
 	}
 	address, err := parseAddress(settings.Address)
 	if err != nil {
