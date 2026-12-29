@@ -192,7 +192,7 @@ The command stops before it writes anything if:
 
 Then it compiles the project. If your code still uses something that only the old provider has, such as `Auth.Passwords`, it shows the compiler's errors and puts every file back as it was. To keep the new files and fix your code afterwards, pass `--skip-check`.
 
-If it's interrupted, run it again.
+If you stop it with Ctrl-C, it puts the files back too. If it's killed halfway, run it again and check your code with `go vet ./...`.
 
 Everyone has to sign in again. Accounts stay:
 

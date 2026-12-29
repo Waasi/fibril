@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -9,6 +11,9 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/spf13/cobra"
+
+	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/models"
 )
@@ -443,4 +448,37 @@ func TestTheMigrationNamesTheCollectionOfTheUsers(t *testing.T) {
 			t.Errorf("the migration to %s changes another collection", to)
 		}
 	}
+}
+
+func TestAStoppedCheckPutsEveryFileBack(t *testing.T) {
+	root := openSignIn(t, pages(), passwordProvider)
+	before := snapshotOf(t, root)
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	command := &cobra.Command{}
+	command.SetContext(stopped)
+	command.SetOut(io.Discard)
+	command.SetErr(io.Discard)
+	err := generateAuth(command, authRequest{provider: clerkProvider, version: "v0.5.0"}, engine.Options{})
+	if err == nil || !strings.Contains(err.Error(), "every file is back as it was") {
+		t.Errorf("got %v", err)
+	}
+	checkUnchanged(t, before, snapshotOf(t, root))
+}
+
+func TestAFailureOfYourOwnGeneratorIsNotCalledALostFile(t *testing.T) {
+	root := openSignIn(t, pages(), passwordProvider)
+	writeSeed(t, root, "handlers/generate.go", "package handlers\n\n//go:generate false\n")
+	before := snapshotOf(t, root)
+	_, err := execute(t, "", "g", "auth", "--provider", clerkProvider)
+	if err == nil || strings.Contains(err.Error(), "from git") || !strings.Contains(err.Error(), "every file is back as it was") || !strings.Contains(err.Error(), "fails without the switch too") {
+		t.Errorf("got %v", err)
+	}
+	checkUnchanged(t, before, snapshotOf(t, root))
+}
+
+func TestOtherStoresKeepTheirUniqueEmail(t *testing.T) {
+	root := openSignIn(t, pages(), passwordProvider)
+	writeSeed(t, root, "pkgs/mongo/invitations.go", "package mongo\n\nfunc (store InvitationStore) Accept(ctx context.Context, user users.User) error {\n\treturn store.EnsureUniqueIndexes(ctx, \"email\")\n}\n")
+	mustSignInWith(t, clerkProvider)
 }

@@ -43,6 +43,14 @@ wait_for() {
 	done
 }
 
+wait_for_file() {
+	local deadline=$((SECONDS + 60))
+	until [[ -e $1 ]]; do
+		((SECONDS < deadline)) || fail "$1 never appeared"
+		sleep 0.2
+	done
+}
+
 wait_for_text() {
 	local file=$1 text=$2 deadline=$((SECONDS + 60))
 	until grep -qF "$text" "$file"; do
@@ -1026,6 +1034,21 @@ refuse_switch() {
 	rm -f "${file%.templ}_templ.go"
 }
 
+stop_switch() {
+	local provider=$1 before switching
+	printf 'package handlers\n\n//go:generate sh -c "test -e %s || { touch %s; sleep 30; }"\n' "$TMPDIR/paused" "$TMPDIR/paused" >handlers/pause.go
+	before=$(snapshot)
+	fibril g auth --provider "$provider" >"$TMPDIR/stopped.txt" 2>&1 &
+	switching=$!
+	wait_for_file "$TMPDIR/paused"
+	[[ $(snapshot) != "$before" ]] || fail "the switch was stopped before it wrote anything"
+	kill -TERM "$switching"
+	if wait "$switching"; then fail "a stopped switch succeeded"; fi
+	cat "$TMPDIR/stopped.txt"
+	[[ $(snapshot) == "$before" ]] || fail "a stopped switch changed files"
+	rm handlers/pause.go
+}
+
 link_clerk_user() {
 	mkdir cmd/link
 	cat >cmd/link/main.go <<-'GO'
@@ -1087,6 +1110,7 @@ switch_pages() {
 	step "a switch that breaks the project's own code changes nothing"
 	refuse_switch clerk handlers/accounts/own.go Passwords <<<$'package accounts\n\nimport "switching/types"\n\nfunc own(deps types.Deps) any {\n\tsignIn := deps.Auth\n\treturn signIn.Passwords\n}'
 	refuse_switch clerk views/accounts/own.templ FormData <<<$'package accounts\n\nimport "switching/views/authentication"\n\ntempl Own(form authentication.FormData) {\n\t<p>{ form.Email }</p>\n}'
+	stop_switch clerk
 
 	switch_provider clerk
 	if grep -rnE 'Passwords|ratelimit|ResetPassword' cmd handlers middlewares routers types views --include=*.go --include=*.templ | grep .; then fail "sign-in with a password was left behind"; fi

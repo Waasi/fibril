@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -26,6 +28,11 @@ func (plan *authPlan) switchProvider(command *cobra.Command, root string, option
 	if err != nil {
 		return models.Report{}, err
 	}
+	started := command.Context()
+	untilStopped, stop := signal.NotifyContext(started, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	command.SetContext(untilStopped)
+	defer command.SetContext(started)
 	report, err := plan.writeSwitch(root, options)
 	if plan.skipsCheck {
 		if err == nil {
@@ -43,10 +50,15 @@ func (plan *authPlan) switchProvider(command *cobra.Command, root string, option
 	if err == nil {
 		return report, nil
 	}
-	if restoreErr := saved.restore(command, root); restoreErr != nil {
+	if restoreErr := saved.restore(root); restoreErr != nil {
 		return report, errors.Join(err, fmt.Errorf("some files could not be put back, get them from git: %w", restoreErr))
 	}
-	return report, fmt.Errorf("every file is back as it was, because the switch to %s failed: %w", plan.provider, err)
+	failure := fmt.Errorf("every file is back as it was, because the switch to %s failed: %w", plan.provider, err)
+	command.SetContext(context.WithoutCancel(started))
+	if err := regenerate(command, root); err != nil {
+		return report, errors.Join(failure, fmt.Errorf("go generate ./... fails without the switch too. Fix what it reports above and run it again: %w", err))
+	}
+	return report, failure
 }
 
 func (plan *authPlan) compile(command *cobra.Command, root string) error {
@@ -111,7 +123,7 @@ func (plan *authPlan) saveFiles(root string) (savedFiles, error) {
 	return saved, nil
 }
 
-func (saved savedFiles) restore(command *cobra.Command, root string) error {
+func (saved savedFiles) restore(root string) error {
 	var problems []error
 	for name, content := range saved {
 		target := filepath.Join(root, filepath.FromSlash(name))
@@ -123,12 +135,7 @@ func (saved savedFiles) restore(command *cobra.Command, root string) error {
 			problems = append(problems, deleteFiles(root, []string{name}))
 		}
 	}
-	if err := errors.Join(problems...); err != nil {
-		return err
-	}
-	runner := runnerFor(command, root)
-	runner.Stdout = runner.Stderr
-	return runner.Run(context.WithoutCancel(command.Context()), "go", "generate", "./...")
+	return errors.Join(problems...)
 }
 
 func deleteFiles(root string, names []string) error {

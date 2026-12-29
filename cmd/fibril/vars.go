@@ -11,7 +11,7 @@ var (
 	mailerDependency = wiring.Dependency{Name: "Mailer", Type: "Mailer", Import: "github.com/waasi/fibril/pkgs/mail"}
 	authDependency   = wiring.Dependency{Name: "Auth", Type: "Authentication"}
 	usersCollection  = regexp.MustCompile(`NewStore\[users\.User\b[^\]]*\]\(\s*\w+,\s*"([^"]+)",?\s*\)`)
-	holdsUsers       = regexp.MustCompile(`\busers\.User\b`)
+	holdsUsers       = regexp.MustCompile(`NewStore\[users\.User\b`)
 	uniqueEmail      = regexp.MustCompile(`EnsureUniqueIndexes\([^)]*"email"`)
 	clerkLine        = regexp.MustCompile(`(?m)^[ \t]*@clerk\(\)[ \t]*\n`)
 	serverModels     = regexp.MustCompile(`^\w+\.New\((\w+)\)$`)
