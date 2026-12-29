@@ -205,35 +205,42 @@ func TestSigningOutEndsTheFamily(t *testing.T) {
 }
 
 func TestChangingAccountsRenewsTokens(t *testing.T) {
-	for name, change := range map[string]func(fixture tokenFixture, session auth.Session) (auth.Tokens, error){
-		"password": func(fixture tokenFixture, session auth.Session) (auth.Tokens, error) {
-			return fixture.ChangePassword(t.Context(), session, first, second)
+	for name, change := range map[string]func(provider auth.TokenSignIn, session auth.Session) (auth.Tokens, error){
+		"password": func(provider auth.TokenSignIn, session auth.Session) (auth.Tokens, error) {
+			return provider.ChangePassword(t.Context(), session, first, second)
 		},
-		"email": func(fixture tokenFixture, session auth.Session) (auth.Tokens, error) {
-			return fixture.ChangeEmail(t.Context(), session, first, "new@example.com")
+		"email": func(provider auth.TokenSignIn, session auth.Session) (auth.Tokens, error) {
+			return provider.ChangeEmail(t.Context(), session, first, "new@example.com")
 		},
 	} {
-		fixture := newTokenFixture(t, "")
-		created := fixture.signUp()
-		page, err := fixture.fixture.SignIn(t.Context(), email, first)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, session := range []auth.Session{fixture.sessionOf(created), fixture.fixture.sessionOf(page)} {
-			if name == "password" && session.Kind == auth.PageSession {
-				continue
-			}
+		for _, kind := range []auth.Kind{auth.APISession, auth.PageSession} {
+			fixture := newTokenFixture(t, "")
+			created := fixture.signUp()
+			session := fixture.sessionOf(created)
+			session.Kind = kind
 			renewed, err := change(fixture, session)
 			if err != nil {
 				t.Fatalf("%s: %v", name, err)
 			}
-			if fixture.sessionOf(renewed).Kind != auth.APISession {
-				t.Errorf("%s: a page session became an access token", name)
-			}
+			fixture.sessionOf(renewed)
 			fixture.fixture.expectActive(session.UserID, 1)
+			fixture.expectSignedOut(created)
 		}
-		fixture.expectSignedOut(created)
 	}
+}
+
+func TestChangingAccountsWithATokenCanStartAPageSession(t *testing.T) {
+	fixture := newTokenFixture(t, "")
+	session := fixture.sessionOf(fixture.signUp())
+	cookie, err := fixture.fixture.ChangePassword(t.Context(), session, first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.fixture.sessionOf(cookie)
+	if cookie, err = fixture.fixture.ChangeEmail(t.Context(), session, second, "new@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	fixture.fixture.sessionOf(cookie)
 }
 
 func TestOnlyTokensOfActiveSessionsAreAccepted(t *testing.T) {

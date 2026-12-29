@@ -331,6 +331,9 @@ func TestSettingsAreChecked(t *testing.T) {
 		if invalid, isInvalid := errors.AsType[tokens.InvalidSetting](err); !isInvalid || invalid.Name != test.wrong || test.settings.Key != "" && strings.Contains(err.Error(), test.settings.Key) {
 			t.Errorf("%s: got %q, %v", name, invalid.Name, err)
 		}
+		if test.wrong == "Key" && !strings.Contains(err.Error(), "openssl") {
+			t.Errorf("%s: it doesn't say how to make a key: %v", name, err)
+		}
 	}
 	_, err = tokens.New(tokens.Settings{Key: secret})
 	if invalid, _ := errors.AsType[tokens.InvalidSetting](err); invalid.Name != "Issuer" {
