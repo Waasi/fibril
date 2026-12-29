@@ -133,11 +133,33 @@ func TestSignInDataThatCannotBeDeletedIsAnErrorButTheAccountGoes(t *testing.T) {
 		}
 		people := mongo.NewStore[person](database, "people")
 		id := createPerson(t, people)
-		if err := people.DeleteByID(t.Context(), id); err == nil || errors.Is(err, data.ErrNotFound) {
-			t.Errorf("%s can't be changed: got %v", collection, err)
+		for _, attempt := range []string{"first", "second"} {
+			if err := people.DeleteByID(t.Context(), id); err == nil || errors.Is(err, data.ErrNotFound) {
+				t.Errorf("%s can't be changed, %s attempt: got %v", collection, attempt, err)
+			}
 		}
 		if _, err := people.FindByID(t.Context(), id); !errors.Is(err, data.ErrNotFound) {
 			t.Errorf("%s can't be changed, and the account: got %v", collection, err)
+		}
+	}
+}
+
+func TestDeletingSignInDataIsTriedAgain(t *testing.T) {
+	for _, collection := range []string{"passwords", "password_resets", "sessions"} {
+		database := mongotest.Database(t)
+		if err := database.CreateView(t.Context(), collection, "elsewhere", bson.A{}); err != nil {
+			t.Fatal(err)
+		}
+		failures := 0
+		recovering := afterEachRefusedDelete(t, database, func() {
+			failures++
+			if err := database.Collection(collection).Drop(context.Background()); err != nil {
+				t.Error(err)
+			}
+		})
+		people := mongo.NewStore[person](recovering, "people")
+		if err := people.DeleteByID(t.Context(), createPerson(t, people)); err != nil || failures != 1 {
+			t.Errorf("%s failed %d times: got %v", collection, failures, err)
 		}
 	}
 }

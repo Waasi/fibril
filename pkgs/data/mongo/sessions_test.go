@@ -41,14 +41,30 @@ func openSessions(t *testing.T, database mongo.Database, settings auth.Settings)
 
 func afterEachUpdate(t *testing.T, database mongo.Database, act func()) mongo.Database {
 	t.Helper()
-	address := cmp.Or(os.Getenv(mongotest.AddressVariable), os.Getenv(mongo.AddressVariable))
-	client, err := driver.Connect(options.Client().ApplyURI(address).SetRegistry(documents.Registry).SetMonitor(&event.CommandMonitor{
+	return monitored(t, database, &event.CommandMonitor{
 		Succeeded: func(_ context.Context, succeeded *event.CommandSucceededEvent) {
 			if succeeded.CommandName == "update" {
 				act()
 			}
 		},
-	}))
+	})
+}
+
+func afterEachRefusedDelete(t *testing.T, database mongo.Database, act func()) mongo.Database {
+	t.Helper()
+	return monitored(t, database, &event.CommandMonitor{
+		Succeeded: func(_ context.Context, answered *event.CommandSucceededEvent) {
+			if _, err := answered.Reply.LookupErr("writeErrors"); err == nil && answered.CommandName == "delete" {
+				act()
+			}
+		},
+	})
+}
+
+func monitored(t *testing.T, database mongo.Database, monitor *event.CommandMonitor) mongo.Database {
+	t.Helper()
+	address := cmp.Or(os.Getenv(mongotest.AddressVariable), os.Getenv(mongo.AddressVariable))
+	client, err := driver.Connect(options.Client().ApplyURI(address).SetRegistry(documents.Registry).SetMonitor(monitor))
 	if err != nil {
 		t.Fatal(err)
 	}

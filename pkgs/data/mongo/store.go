@@ -115,13 +115,15 @@ func (store Store[T, PT]) DeleteByID(ctx context.Context, id data.ID) error {
 	if err != nil {
 		return err
 	}
-	if result.DeletedCount == 0 {
-		err = data.ErrNotFound
-	}
 	if _, isAccount := any(PT(new(T))).(auth.Account); isAccount {
-		return errors.Join(err, deleteSignIn(ctx, store.collection.Database(), id))
+		if err := deleteSignIn(ctx, store.collection.Database(), id); err != nil {
+			return err
+		}
 	}
-	return err
+	if result.DeletedCount == 0 {
+		return data.ErrNotFound
+	}
+	return nil
 }
 
 func (store Store[T, PT]) findAndUpdate(ctx context.Context, filter bson.D, update any) (T, error) {
