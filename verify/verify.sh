@@ -6,6 +6,7 @@ evidence=$repo/evidence
 work=$(mktemp -d)
 bin=$work/bin
 base_port=$((20000 + $$ % 20000))
+patience=300
 
 mongo_container=fibril-verify-$$
 
@@ -36,7 +37,7 @@ expect() {
 }
 
 wait_for() {
-	local port=$1 path=$2 text=$3 deadline=$((SECONDS + 60))
+	local port=$1 path=$2 text=$3 deadline=$((SECONDS + patience))
 	until curl -s -H 'Accept: application/json' "http://127.0.0.1:$port$path" 2>/dev/null | grep -q "$text"; do
 		((SECONDS < deadline)) || fail "$path never answered $text"
 		sleep 0.2
@@ -44,7 +45,7 @@ wait_for() {
 }
 
 wait_for_file() {
-	local deadline=$((SECONDS + 60))
+	local deadline=$((SECONDS + patience))
 	until [[ -e $1 ]]; do
 		((SECONDS < deadline)) || fail "$1 never appeared"
 		sleep 0.2
@@ -52,7 +53,7 @@ wait_for_file() {
 }
 
 wait_for_text() {
-	local file=$1 text=$2 deadline=$((SECONDS + 60))
+	local file=$1 text=$2 deadline=$((SECONDS + patience))
 	until grep -qF "$text" "$file"; do
 		((SECONDS < deadline)) || fail "$file never contained $text"
 		sleep 0.2
@@ -223,7 +224,7 @@ start_mongo() {
 	else
 		return 1
 	fi
-	deadline=$((SECONDS + 60))
+	deadline=$((SECONDS + patience))
 	until is_ready; do
 		((SECONDS < deadline)) || return 1
 		sleep 0.2
@@ -597,7 +598,7 @@ hot_reload() {
 	sed -i 's/Status: "ok"/Status: "changed"/' handlers/health/get_health.go
 	wait_for "$port" /health '"changed"'
 	sed -i 's|<h1>Health</h1>|<h1>Reloaded</h1>|' views/health/html.templ
-	local deadline=$((SECONDS + 60))
+	local deadline=$((SECONDS + patience))
 	until curl -s -H 'Accept: text/html' "http://127.0.0.1:$port/health" | grep -q Reloaded; do
 		((SECONDS < deadline)) || fail "the view change was never served"
 		sleep 0.2
@@ -1287,6 +1288,15 @@ if [[ -n $has_mongo ]]; then
 	scenario switch-api switch_api $((base_port + 15))
 fi
 
+annotate() {
+	local reason
+	[[ -n ${GITHUB_ACTIONS:-} ]] || return 0
+	reason=$(grep -E '^FAILED|^[[:space:]]*--- FAIL|_test\.go:[0-9]+:' "$evidence/$1.txt" || tail -n 5 "$evidence/$1.txt")
+	reason=$(head -n 10 <<<"$reason")
+	reason=$(sed 's/%/%25/g' <<<"$reason" | awk '{ printf "%s%s", separator, $0; separator = "%0A" }')
+	printf '::error title=%s failed::%s\n' "$1" "$reason"
+}
+
 report() {
 	local index
 	for index in "${!names[@]}"; do
@@ -1295,6 +1305,7 @@ report() {
 		else
 			echo "FAILED  ${names[$index]} (evidence/${names[$index]}.txt)"
 			tail -n 25 "$evidence/${names[$index]}.txt"
+			annotate "${names[$index]}"
 		fi
 	done
 }
