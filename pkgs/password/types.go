@@ -6,6 +6,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/models/auth"
+	"github.com/waasi/fibril/pkgs/password/tokens"
 )
 
 type Accounts[User any] interface {
@@ -32,6 +33,12 @@ type Settings struct {
 	ResetLifetime   time.Duration
 	MinimumLength   int
 	Cost            Cost
+}
+
+type TokenProvider[User any] struct {
+	provider Provider[User]
+	keys     tokens.Keys
+	check    string
 }
 
 type Cost struct {

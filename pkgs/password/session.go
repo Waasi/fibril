@@ -44,22 +44,22 @@ func (provider Provider[User]) SignOut(ctx context.Context, session auth.Session
 	return auth.Cookie{IsSecure: provider.isSecure}, nil
 }
 
-func (provider Provider[User]) start(ctx context.Context, userID models.ID, hash, password string) (auth.Cookie, error) {
+func (provider Provider[User]) start(ctx context.Context, userID models.ID, kind auth.Kind, hash, password string) (auth.Session, error) {
 	session, err := provider.stores.Sessions.Create(ctx, auth.Session{
 		UserID:    userID,
-		Kind:      auth.PageSession,
+		Kind:      kind,
 		ExpiresAt: time.Now().Add(provider.settings.SessionLifetime),
 	})
 	if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	if err := provider.confirm(ctx, userID, hash, password); err != nil {
-		return auth.Cookie{}, errors.Join(err, insist(ctx, func(ctx context.Context) error {
+		return auth.Session{}, errors.Join(err, insist(ctx, func(ctx context.Context) error {
 			_, err := provider.SignOut(ctx, session)
 			return err
 		}))
 	}
-	return provider.cookieFor(session), nil
+	return session, nil
 }
 
 func (provider Provider[User]) confirm(ctx context.Context, userID models.ID, hash, password string) error {
@@ -92,6 +92,13 @@ func (provider Provider[User]) endSessions(ctx context.Context, userID models.ID
 		insist(ctx, func(ctx context.Context) error { return provider.stores.Sessions.InvalidateUser(ctx, userID) }),
 		insist(ctx, func(ctx context.Context) error { return provider.stores.ResetTokens.DeleteUser(ctx, userID) }),
 	)
+}
+
+func (provider Provider[User]) asCookie(session auth.Session, err error) (auth.Cookie, error) {
+	if err != nil {
+		return auth.Cookie{}, err
+	}
+	return provider.cookieFor(session), nil
 }
 
 func (provider Provider[User]) cookieFor(session auth.Session) auth.Cookie {

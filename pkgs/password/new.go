@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/waasi/fibril/pkgs/models/auth"
+	"github.com/waasi/fibril/pkgs/password/tokens"
 )
 
 func NewHasher(cost Cost) (Hasher, error) {
@@ -46,6 +47,14 @@ func New[User any](stores Stores[User], settings Settings) (Provider[User], erro
 		return Provider[User]{}, err
 	}
 	return Provider[User]{stores: stores, settings: settings, hasher: hasher, decoy: decoy, isSecure: address.Scheme == "https"}, nil
+}
+
+func NewTokens[User any](provider Provider[User], keys tokens.Keys, check string) (TokenProvider[User], error) {
+	check = cmp.Or(check, CheckAlways)
+	if check != CheckAlways && check != CheckOnRefresh {
+		return TokenProvider[User]{}, fmt.Errorf("%w: sessions are checked %q or on %q, not %q", ErrInvalidSettings, CheckAlways, CheckOnRefresh, check)
+	}
+	return TokenProvider[User]{provider: provider, keys: keys, check: check}, nil
 }
 
 func parseAddress(address string) (*url.URL, error) {

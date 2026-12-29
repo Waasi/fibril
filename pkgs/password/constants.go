@@ -8,6 +8,9 @@ const (
 	DefaultMinimumLength = 12
 	TokenParameter       = "token"
 
+	CheckAlways    = "always"
+	CheckOnRefresh = "refresh"
+
 	maximumLength      = 256
 	maximumEmailLength = 254
 	maximumMemory      = 1 << 20

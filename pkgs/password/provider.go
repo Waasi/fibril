@@ -13,48 +13,66 @@ import (
 )
 
 func (provider Provider[User]) SignUp(ctx context.Context, email, password string) (auth.Cookie, error) {
-	email, emailErr := checkedEmail(email)
-	if err := errors.Join(emailErr, provider.settings.checkPassword(password)); err != nil {
-		return auth.Cookie{}, err
-	}
-	hash, err := provider.hasher.Hash(ctx, password)
-	if err != nil {
-		return auth.Cookie{}, err
-	}
-	user, err := provider.stores.Accounts.Create(ctx, email)
-	if errors.Is(err, models.ErrDuplicate) {
-		return auth.Cookie{}, auth.ErrEmailTaken
-	}
-	if err != nil {
-		return auth.Cookie{}, err
-	}
-	id := provider.stores.Accounts.IDOf(user)
-	if err := provider.stores.Passwords.Save(ctx, id, hash); err != nil {
-		return auth.Cookie{}, errors.Join(err, insist(ctx, func(ctx context.Context) error { return provider.stores.Accounts.Delete(ctx, id) }))
-	}
-	return provider.start(ctx, id, hash, password)
+	return provider.asCookie(provider.signUp(ctx, auth.PageSession, email, password))
 }
 
 func (provider Provider[User]) SignIn(ctx context.Context, email, password string) (auth.Cookie, error) {
+	return provider.asCookie(provider.signIn(ctx, auth.PageSession, email, password))
+}
+
+func (provider Provider[User]) ChangePassword(ctx context.Context, session auth.Session, current, replacement string) (auth.Cookie, error) {
+	session.Kind = auth.PageSession
+	return provider.asCookie(provider.changePassword(ctx, session, current, replacement))
+}
+
+func (provider Provider[User]) ChangeEmail(ctx context.Context, session auth.Session, password, email string) (auth.Cookie, error) {
+	session.Kind = auth.PageSession
+	return provider.asCookie(provider.changeEmail(ctx, session, password, email))
+}
+
+func (provider Provider[User]) signUp(ctx context.Context, kind auth.Kind, email, password string) (auth.Session, error) {
+	email, emailErr := checkedEmail(email)
+	if err := errors.Join(emailErr, provider.settings.checkPassword(password)); err != nil {
+		return auth.Session{}, err
+	}
+	hash, err := provider.hasher.Hash(ctx, password)
+	if err != nil {
+		return auth.Session{}, err
+	}
+	user, err := provider.stores.Accounts.Create(ctx, email)
+	if errors.Is(err, models.ErrDuplicate) {
+		return auth.Session{}, auth.ErrEmailTaken
+	}
+	if err != nil {
+		return auth.Session{}, err
+	}
+	id := provider.stores.Accounts.IDOf(user)
+	if err := provider.stores.Passwords.Save(ctx, id, hash); err != nil {
+		return auth.Session{}, errors.Join(err, insist(ctx, func(ctx context.Context) error { return provider.stores.Accounts.Delete(ctx, id) }))
+	}
+	return provider.start(ctx, id, kind, hash, password)
+}
+
+func (provider Provider[User]) signIn(ctx context.Context, kind auth.Kind, email, password string) (auth.Session, error) {
 	id, hash, err := provider.findPassword(ctx, email)
 	if errors.Is(err, models.ErrNotFound) {
 		hash = provider.decoy
 	} else if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	isRight, verifyErr := provider.hasher.Verify(ctx, hash, truncated(password))
 	if verifyErr != nil {
-		return auth.Cookie{}, verifyErr
+		return auth.Session{}, verifyErr
 	}
 	if err != nil || !isRight {
-		return auth.Cookie{}, auth.ErrWrongCredentials
+		return auth.Session{}, auth.ErrWrongCredentials
 	}
 	if provider.hasher.IsOutdated(hash) {
 		if err := provider.rehash(ctx, id, hash, password); err != nil {
-			return auth.Cookie{}, err
+			return auth.Session{}, err
 		}
 	}
-	return provider.start(ctx, id, hash, password)
+	return provider.start(ctx, id, kind, hash, password)
 }
 
 func (provider Provider[User]) RequestReset(ctx context.Context, email string, deliver func(ctx context.Context, reset auth.Reset) error) error {
@@ -106,57 +124,57 @@ func (provider Provider[User]) ResetPassword(ctx context.Context, token, passwor
 	return provider.signOutEverywhere(ctx, reset.UserID, func() error { return provider.stores.Passwords.Save(ctx, reset.UserID, hash) })
 }
 
-func (provider Provider[User]) ChangePassword(ctx context.Context, session auth.Session, current, replacement string) (auth.Cookie, error) {
+func (provider Provider[User]) changePassword(ctx context.Context, session auth.Session, current, replacement string) (auth.Session, error) {
 	if err := provider.settings.checkPassword(replacement); err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	stored, err := provider.checkCurrent(ctx, session.UserID, current)
 	if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	hash, err := provider.hasher.Hash(ctx, replacement)
 	if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	err = provider.signOutEverywhere(ctx, session.UserID, func() error {
 		return provider.stores.Passwords.Replace(ctx, session.UserID, stored, hash)
 	})
 	if errors.Is(err, models.ErrNotFound) {
-		return auth.Cookie{}, auth.ErrWrongPassword
+		return auth.Session{}, auth.ErrWrongPassword
 	}
 	if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
-	cookie, err := provider.start(ctx, session.UserID, hash, replacement)
-	return cookie, asWrongPassword(err)
+	renewed, err := provider.start(ctx, session.UserID, session.Kind, hash, replacement)
+	return renewed, asWrongPassword(err)
 }
 
-func (provider Provider[User]) ChangeEmail(ctx context.Context, session auth.Session, password, email string) (auth.Cookie, error) {
+func (provider Provider[User]) changeEmail(ctx context.Context, session auth.Session, password, email string) (auth.Session, error) {
 	email, err := checkedEmail(email)
 	if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	stored, err := provider.checkCurrent(ctx, session.UserID, password)
 	if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	user, err := provider.stores.Accounts.FindByID(ctx, session.UserID)
 	if err != nil {
-		return auth.Cookie{}, err
+		return auth.Session{}, err
 	}
 	previous := provider.stores.Accounts.EmailOf(user)
 	moved, err := provider.moveAccount(ctx, user, email, stored, password)
 	if err != nil {
-		return auth.Cookie{}, asWrongPassword(err)
+		return auth.Session{}, asWrongPassword(err)
 	}
-	cookie, err := provider.start(ctx, session.UserID, stored, password)
+	renewed, err := provider.start(ctx, session.UserID, session.Kind, stored, password)
 	if errors.Is(err, auth.ErrWrongCredentials) {
 		err = errors.Join(auth.ErrWrongPassword, insist(ctx, func(ctx context.Context) error {
 			_, err := provider.setEmail(ctx, moved, previous)
 			return err
 		}))
 	}
-	return cookie, err
+	return renewed, err
 }
 
 func (provider Provider[User]) moveAccount(ctx context.Context, user User, email, hash, password string) (User, error) {

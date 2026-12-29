@@ -1,9 +1,12 @@
 package password_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -163,7 +166,10 @@ func (tokens savedTokens) DeleteUser(_ context.Context, userID models.ID) error 
 }
 
 func (sessions savedSessions) Create(_ context.Context, session auth.Session) (auth.Session, error) {
-	session.ID, session.FamilyID, session.CreatedAt = rand.Text(), rand.Text(), time.Now()
+	session.ID, session.FamilyID, session.CreatedAt = rand.Text(), cmp.Or(session.FamilyID, rand.Text()), time.Now()
+	if session.Kind == auth.APISession {
+		session.RefreshToken = "refresh " + session.ID
+	}
 	err := sessions.change(func(values map[string]auth.Session) error {
 		values[session.ID] = session
 		return nil
@@ -182,6 +188,37 @@ func (sessions savedSessions) Extend(_ context.Context, id string, expiresAt tim
 func (sessions savedSessions) Invalidate(_ context.Context, id string) error {
 	_, err := sessions.update(id, func(session *auth.Session) { session.InvalidatedAt = time.Now() })
 	return err
+}
+
+func (sessions savedSessions) Rotate(ctx context.Context, refreshToken string, expiresAt time.Time) (auth.Session, error) {
+	id, isRefresh := strings.CutPrefix(refreshToken, "refresh ")
+	current, err := sessions.find(id)
+	if err != nil || !isRefresh {
+		return auth.Session{}, models.ErrNotFound
+	}
+	if err := sessions.Invalidate(ctx, id); errors.Is(err, models.ErrNotFound) {
+		if err := sessions.InvalidateFamily(ctx, current.FamilyID); err != nil {
+			return auth.Session{}, err
+		}
+		return auth.Session{}, auth.ErrReusedToken
+	}
+	current.ExpiresAt = expiresAt
+	return sessions.Create(ctx, current)
+}
+
+func (sessions savedSessions) InvalidateFamily(ctx context.Context, familyID string) error {
+	return sessions.change(func(values map[string]auth.Session) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		for id, session := range values {
+			if session.FamilyID == familyID && session.IsActive(time.Now()) {
+				session.InvalidatedAt = time.Now()
+				values[id] = session
+			}
+		}
+		return nil
+	})
 }
 
 func (sessions savedSessions) InvalidateUser(ctx context.Context, userID models.ID) error {
