@@ -263,7 +263,7 @@ func (registered registration) under(group group) registration {
 	}
 	isCovered := func(path string) bool {
 		prefix, isWildcard := strings.CutSuffix(path, "/*")
-		return registered.Route.IsUnder(path) || isWildcard && registered.Route.Path != prefix && registered.Route.IsUnder(prefix)
+		return registered.Route.IsUnder(path) || isWildcard && registered.Route.IsUnder(prefix)
 	}
 	if slices.ContainsFunc(group.paths, isCovered) {
 		return registered.behind(group.middlewares)

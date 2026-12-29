@@ -520,3 +520,25 @@ func TestExistingActionsFollowOnlyTheGroupsOfTheirPath(t *testing.T) {
 		}
 	}
 }
+
+func TestAWildcardAlsoCoversTheCollection(t *testing.T) {
+	for middleware, want := range map[string]string{"conventions.Public": "typestest.NewDeps()", "router.middlewares.Authentication.RequireUser": "typestest.NewSignedInDeps()", "custom": "t.Skip("} {
+		for _, path := range []string{"/users/*", "/*"} {
+			root := t.TempDir()
+			request := newRequest(t, root, []models.Format{models.JSON}, "list_users")
+			request.RequiresUser = true
+			plan, report := apply(t, request)
+			lock := lockfile.Lock{}
+			lock.Record(plan.Files, report.Created)
+			if err := lock.Save(root); err != nil {
+				t.Fatal(err)
+			}
+			writeHandlers(t, root, map[string]string{"routers/user/routes.go": "package user\n\nfunc (router UserRouter) Register(app fiber.Router) {\n\tapp.Use(\"" + path + "\", " + middleware + ")\n\tapp.Get(\"/users\", router.handlers.User.ListUsers)\n}\n"})
+			if err := os.Remove(filepath.Join(root, "handlers/user/list_users_test.go")); err != nil {
+				t.Fatal(err)
+			}
+			apply(t, request)
+			requireText(t, root, "handlers/user/list_users_test.go", want)
+		}
+	}
+}
