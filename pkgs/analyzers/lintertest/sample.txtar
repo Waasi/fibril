@@ -24,8 +24,32 @@ type Ctx interface{ Params(name string) string }
 type Handler = func(Ctx) error
 
 type Router interface {
+	Use(args ...any) Router
 	Get(path string, handler any, handlers ...any) Router
+	Post(path string, handler any, handlers ...any) Router
+	Put(path string, handler any, handlers ...any) Router
+	Delete(path string, handler any, handlers ...any) Router
+	Patch(path string, handler any, handlers ...any) Router
+	Add(methods []string, path string, handler any, handlers ...any) Router
+	All(path string, handler any, handlers ...any) Router
+	Group(prefix string, handlers ...any) Router
+	Domain(host string) Router
+	RouteChain(path string) Register
+	Route(prefix string, fn func(router Router), name ...string) Router
+	Name(name string) Router
 }
+
+type Register interface {
+	All(handler any, handlers ...any) Register
+	Get(handler any, handlers ...any) Register
+	Post(handler any, handlers ...any) Register
+}
+
+type App struct{ Router }
+
+func New() *App { return &App{} }
+
+func (app *App) Get(path string, handler any, handlers ...any) Router { return app }
 -- stubs/fibril/go.mod --
 module github.com/waasi/fibril
 -- stubs/fibril/pkgs/conventions/conventions.go --
@@ -36,6 +60,10 @@ import "github.com/gofiber/fiber/v3"
 type Format struct{}
 
 func Render(ctx fiber.Ctx, formats ...Format) error { return nil }
+
+func Public(ctx fiber.Ctx) error { return nil }
+
+func RequireUser(path string) fiber.Handler { return nil }
 
 func HTML(component any) Format { return Format{} }
 
@@ -138,11 +166,33 @@ func New(deps types.Deps) LoggingMiddleware {
 -- middlewares/roots.go --
 package middlewares
 
-import "demo/middlewares/logging"
+import (
+	"demo/middlewares/authentication"
+	"demo/middlewares/logging"
+)
 
 type Middlewares struct {
+	Authentication authentication.AuthenticationMiddleware
 	Logging logging.LoggingMiddleware
 }
+-- middlewares/authentication/authentication.go --
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+
+	"demo/types"
+)
+
+type AuthenticationMiddleware struct {
+	RequireUser fiber.Handler
+}
+
+func New(deps types.Deps) AuthenticationMiddleware {
+	return AuthenticationMiddleware{RequireUser: func(ctx fiber.Ctx) error { return nil }}
+}
+-- fibril.json --
+{"formats": ["html"], "publicWrites": ["POST /sign-in", "PUT /open/:id"]}
 -- routers/user/user.go --
 package user
 
@@ -163,7 +213,7 @@ func New(handlers handlers.Handlers, middlewares middlewares.Middlewares) UserRo
 }
 
 func (router UserRouter) Register(app fiber.Router) {
-	app.Get("/users/:id", router.middlewares.Logging.LogRequest, router.handlers.User.GetUser)
+	app.Get("/users/:id", router.middlewares.Authentication.RequireUser, router.middlewares.Logging.LogRequest, router.handlers.User.GetUser)
 }
 -- routers/roots.go --
 package routers

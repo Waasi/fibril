@@ -209,3 +209,63 @@ func TestNewResourcesAskForASignedInUser(t *testing.T) {
 		}
 	}
 }
+
+func TestSignInListsItsPublicWritesOnce(t *testing.T) {
+	const removed = "    \"POST /sign-up\",\n"
+	root := seedWholeProject(t, []models.Format{models.HTML}, models.Mongo)
+	before := readSeed(t, root, "fibril.json")
+	if _, err := execute(t, "", "g", "auth", "--provider", "password", "--dry-run"); err != nil || readSeed(t, root, "fibril.json") != before {
+		t.Fatalf("a dry run changed fibril.json: %v", err)
+	}
+	install := func(formats string) string {
+		t.Helper()
+		output, err := execute(t, "", "g", "auth", "--provider", "password")
+		if err == nil || !strings.Contains(err.Error(), "not compiled") {
+			t.Fatalf("%s: %v\n%s", formats, err, output)
+		}
+		return output
+	}
+	if output := install("html"); !strings.Contains(output, "fibril.json") {
+		t.Errorf("the change isn't listed:\n%s", output)
+	}
+	listed := readSeed(t, root, "fibril.json")
+	for _, entry := range []string{"POST /sign-up", "POST /sign-in", "POST /sign-out", "POST /forgot-password", "POST /reset-password"} {
+		if !strings.Contains(listed, `"`+entry+`"`) {
+			t.Errorf("%s is missing:\n%s", entry, listed)
+		}
+	}
+	if strings.Contains(listed, "/refresh") || !strings.Contains(listed, removed) {
+		t.Fatalf("listed:\n%s", listed)
+	}
+	writeSeed(t, root, "fibril.json", strings.Replace(listed, removed, "", 1))
+	install("again")
+	if strings.Contains(readSeed(t, root, "fibril.json"), "/sign-up") {
+		t.Error("a removed entry came back")
+	}
+	writeSeed(t, root, "fibril.json", strings.Replace(listed, `"html"`, `"html", "json"`, 1))
+	install("with tokens")
+	if !strings.Contains(readSeed(t, root, "fibril.json"), `"POST /refresh"`) {
+		t.Error("the route that refreshes tokens isn't listed")
+	}
+}
+
+func TestSignInSaysWhichRoutesStayOpen(t *testing.T) {
+	root := seedWholeProject(t, pages(), models.Mongo)
+	for _, arguments := range [][]string{{"g", "resource", "invoice", "title:string!"}, {"g", "handler", "report", "index"}, {"g", "handler", "ping", "check"}} {
+		if output, err := execute(t, "", arguments...); err != nil && !strings.Contains(err.Error(), "not compiled") {
+			t.Fatalf("%v\n%s", err, output)
+		}
+	}
+	_, output, _ := strings.Cut(installClerk(t), "Anyone can still change data")
+	if !strings.Contains(output, "routers/invoice/routes.go\n") || !strings.Contains(output, "routers/ping/routes.go\n") || strings.Contains(output, "routers/report/routes.go") || strings.Contains(output, "authentication/routes.go") {
+		t.Errorf("open routes:\n%s", output)
+	}
+	writeSeed(t, root, "routers/invoice/routes.go", strings.ReplaceAll(readSeed(t, root, "routers/invoice/routes.go"), "conventions.Public", "router.middlewares.Authentication.RequireUser"))
+	if output := installClerk(t); strings.Contains(output, "routers/invoice/routes.go") || !strings.Contains(output, "routers/ping/routes.go") {
+		t.Errorf("open routes after protecting one:\n%s", output)
+	}
+	writeSeed(t, root, "fibril.json", strings.Replace(readSeed(t, root, "fibril.json"), `"POST /webhooks/clerk"`, `"POST /webhooks/clerk", "POST /pings/:id/check"`, 1))
+	if output := installClerk(t); strings.Contains(output, "Anyone can still change data") {
+		t.Errorf("a route that is public on purpose is listed:\n%s", output)
+	}
+}

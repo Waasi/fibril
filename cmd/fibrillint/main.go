@@ -3,6 +3,7 @@ package main
 import (
 	"golang.org/x/tools/go/analysis/multichecker"
 
+	"github.com/waasi/fibril/pkgs/analyzers/access"
 	"github.com/waasi/fibril/pkgs/analyzers/fiberimports"
 	"github.com/waasi/fibril/pkgs/analyzers/handlershape"
 	"github.com/waasi/fibril/pkgs/analyzers/layout"
@@ -17,6 +18,7 @@ import (
 
 func main() {
 	multichecker.Main(
+		access.Analyzer,
 		fiberimports.Analyzer,
 		handlershape.Analyzer,
 		layout.Analyzer,

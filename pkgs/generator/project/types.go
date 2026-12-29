@@ -10,3 +10,9 @@ type Project struct {
 	Tools         []string
 	Config        models.Config
 }
+
+type publicWrites struct {
+	listed     []string
+	start, end int
+	isListed   bool
+}

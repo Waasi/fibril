@@ -42,3 +42,25 @@ func TestOldProjectsAreToldToUpdateFibril(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicWritesAreAddedWithoutChangingTheRest(t *testing.T) {
+	entries := []string{"POST /sign-in", "POST /sign-up"}
+	for name, test := range map[string]struct{ before, after string }{
+		"a new list":        {"{\n  \"formats\": [\n    \"html\"\n  ],\n  \"db\": \"mongo\"\n}\n", "{\n  \"formats\": [\n    \"html\"\n  ],\n  \"db\": \"mongo\",\n  \"publicWrites\": [\n    \"POST /sign-in\",\n    \"POST /sign-up\"\n  ]\n}\n"},
+		"other settings":    {"{\n\t\"mine\": {\"publicWrites\": [1]},\n\t\"formats\": [\"html\"]\n}", "{\n\t\"mine\": {\"publicWrites\": [1]},\n\t\"formats\": [\"html\"],\n\t\"publicWrites\": [\n\t\t\"POST /sign-in\",\n\t\t\"POST /sign-up\"\n\t]\n}"},
+		"one line":          {`{"formats": ["html"]}`, `{"formats": ["html"], "publicWrites": ["POST /sign-in","POST /sign-up"]}`},
+		"entries of people": {"{\n  \"publicWrites\": [\"POST /hooks?a&b\", \"POST /sign-up\"],\n  \"db\": \"mongo\"\n}\n", "{\n  \"publicWrites\": [\n    \"POST /hooks?a&b\",\n    \"POST /sign-up\",\n    \"POST /sign-in\"\n  ],\n  \"db\": \"mongo\"\n}\n"},
+		"nothing listed":    {`{"publicWrites": null}`, `{"publicWrites": ["POST /sign-in","POST /sign-up"]}`},
+		"everything listed": {`{"publicWrites": [ "POST /sign-up","POST /sign-in" ]}`, `{"publicWrites": [ "POST /sign-up","POST /sign-in" ]}`},
+	} {
+		updated, err := AddPublicWrites([]byte(test.before), entries)
+		if err != nil || string(updated) != test.after {
+			t.Errorf("%s: %v\n%s", name, err, updated)
+		}
+	}
+	for _, broken := range []string{"", "[]", "{", `{"publicWrites": "POST /a"}`} {
+		if _, err := AddPublicWrites([]byte(broken), entries); err == nil {
+			t.Errorf("%q was accepted", broken)
+		}
+	}
+}

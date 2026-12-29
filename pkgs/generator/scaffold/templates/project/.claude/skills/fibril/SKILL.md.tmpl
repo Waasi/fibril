@@ -9,7 +9,7 @@ Generate code with fibril instead of creating or copying handler, view and route
 
 - To add a handler, run `fibril g handler <resource> <action>...` with `--dry-run` first, then without. Example: `fibril g handler orders index show`.
 - To add an action to an existing resource, run the same command, then add the route line it prints to `routers/<resource>/routes.go`.
-- Say who may use each route in its `routes.go`: `conventions.Public` means everyone, `router.middlewares.Authentication.RequireUser` means signed-in people. Put it before the handler, or on an `app.Use` line above the routes it covers.
+- Say who may use each route in its `routes.go`: `conventions.Public` means everyone, `router.middlewares.Authentication.RequireUser` means signed-in people. Put it before the handler, or on an `app.Use` line above the routes it covers. Once the project has sign-in, a public route that changes data must also be in `publicWrites` in `fibril.json`, such as `"POST /webhooks/stripe"`. Only add routes that people must reach without signing in.
 - To remove a resource, run `fibril d handler <resource> --dry-run`, then with `--force`.
 [%- if .Mongo%]
 - To add a model with its own [%if .HTML%]pages[%else%]endpoints[%end%], run `fibril g resource <name> <field>:<type>...`. It takes the same fields as `fibril g model`. Generate the models it refers to first, so its forms can list them.

@@ -124,7 +124,7 @@ lifecycle() {
 		fibril g handler report export_csv login raw --formats json
 		mv handlers/report/login.go handlers/report/session.go
 		sed -i 's/ExportCsv/ExportCSV/g; s/exportCsv/exportCSV/g' handlers/report/*.go routers/report/*.go views/report/*.go
-		sed -i 's|/reports/:id/raw|/raw|' routers/report/routes.go
+		sed -i 's|"/reports/:id/raw", |"/raw", conventions.Public, |' routers/report/routes.go
 		perl -0pi -e 's/\t\tdata := .*?\n\t\t\)\n/\t\treturn ctx.SendString("raw")\n/s; s/\t"[^"]*(conventions|views[^"]*)"\n//g; s/\tviews "[^"]*"\n//' handlers/report/raw.go
 		rm handlers/report/*_test.go
 		write_missing_tests 1
@@ -190,12 +190,13 @@ violations() {
 	mkdir services && printf 'package services\n' >services/services.go
 	printf 'package health\n\nimport _ "broken/pkgs/heartbeat"\n' >handlers/health/direct.go
 	mkdir -p pkgs/models/notes && printf 'package notes\n\nimport _ "database/sql"\n' >pkgs/models/notes/types.go
+	sed -i 's|^\tapp.Get(.*|&\n\tapp.Get("/open", router.handlers.Health.GetHealth)|' routers/health/routes.go
 	go tool fibrillint ./... 2>&1 | tee "$TMPDIR/lint.txt" && fail "fibrillint accepted a broken project"
 	for message in 'Only handlers/, middlewares/' 'must be a fiber.Handler' 'Missing: Orphan, Name' \
 		'must be a value, not a pointer' 'HealthHandler.Orphan has no route' 'HealthHandler has no test for Orphan, Name' 'must not use types.Deps' \
 		'<Resource>Router' 'Render JSON from a view' \
 		'Code goes under pkgs/.' 'Depend on the interface in types/' \
-		'Models are plain data'; do
+		'Models are plain data' "This route doesn't say who may use it"; do
 		grep -qF "$message" "$TMPDIR/lint.txt" || fail "fibrillint did not report: $message"
 	done
 	step "violations passed"
@@ -732,12 +733,18 @@ clerk_event() {
 clerk_pages() {
 	local port=$1 server before app=http://127.0.0.1:$1 secret key
 	create_with_mongo clerkapp html,json
+	fibril g resource note title:string!
 
 	step "fibril g auth --provider clerk"
 	before=$(snapshot)
 	fibril g auth --provider clerk --dry-run
 	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
-	fibril g auth --provider clerk
+	fibril g auth --provider clerk | tee "$TMPDIR/auth.txt"
+	grep -q 'routers/note/routes.go$' "$TMPDIR/auth.txt" || fail "the command does not say which routes stay open"
+	go tool fibrillint ./... 2>&1 | tee "$TMPDIR/lint.txt" && fail "fibrillint accepted routes where anyone can change data"
+	grep -qF 'Anyone can change data with POST /notes.' "$TMPDIR/lint.txt" || fail "fibrillint did not report the public write"
+	sed -i 's|conventions.Public|router.middlewares.Authentication.RequireUser|' routers/note/routes.go
+	sed -i 's|typestest.NewDeps()|typestest.NewSignedInDeps()|' handlers/note/*_test.go
 	make lint
 	make verify
 	before=$(snapshot)
@@ -756,6 +763,9 @@ clerk_pages() {
 	make lint
 	make verify
 	sed -i 's|router.middlewares.Authentication.RequireUser|conventions.Public|' routers/guide/routes.go
+	sed -i 's|"publicWrites": \[|&\n    "PUT /nowhere",|' fibril.json
+	go tool fibrillint ./... 2>&1 | tee "$TMPDIR/lint.txt" && fail "fibrillint accepted a public resource"
+	grep -qF 'No public route uses "PUT /nowhere"' "$TMPDIR/lint.txt" || fail "fibrillint did not report an entry that nothing uses"
 
 	step "Clerk's settings are checked when the server starts"
 	fibril db:migrate

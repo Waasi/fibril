@@ -86,7 +86,7 @@ func TestAnalyzers(t *testing.T) {
 		{"values allows the layout", values.Analyzer, nil},
 		{"values flags pointers", values.Analyzer, map[string]string{
 			"types/types.go":          "package types\n\ntype Pinger interface{ Ping() error }\n\ntype Deps struct {\n\tPinger *Pinger // want `Deps.Pinger must be a value`\n}\n",
-			"middlewares/roots.go":    "package middlewares\n\nimport \"demo/middlewares/logging\"\n\ntype Middlewares struct {\n\tLogging *logging.LoggingMiddleware // want `Middlewares.Logging must be a value`\n}\n",
+			"middlewares/roots.go":    "package middlewares\n\nimport \"demo/middlewares/logging\"\n\ntype Middlewares struct {\n\tAuthentication struct{ RequireUser any }\n\tLogging *logging.LoggingMiddleware // want `Middlewares.Logging must be a value`\n}\n",
 			"routers/order/order.go":  "package order\n\ntype OrderRouter struct {\n\tname *string // want `OrderRouter.name must be a value`\n}\n",
 			"handlers/order/order.go": "package order\n\ntype OrderHandler struct {\n\tName *string // want `OrderHandler.Name must be a value`\n}\n",
 		}},
@@ -94,14 +94,14 @@ func TestAnalyzers(t *testing.T) {
 		{"routed flags a handler without a route", routed.Analyzer, map[string]string{
 			"routers/user/user.go":   routedRouter,
 			"handlers/user/types.go": "package user\n\n" + fiberImport + "type UserHandler struct {\n\tGetUser fiber.Handler\n\tArchive fiber.Handler\n}\n",
-			"routers/roots.go":       "package routers // want `UserHandler.Archive has no route. Add to routers/user/routes.go: app.Post\\(\"/users/:id/archive\", router.handlers.User.Archive\\)`\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
+			"routers/roots.go":       "package routers // want `UserHandler.Archive has no route. Add to routers/user/routes.go: app.Post\\(\"/users/:id/archive\", router.middlewares.Authentication.RequireUser, router.handlers.User.Archive\\)`\n\nimport (\n\t\"demo/handlers\"\n\t_ \"demo/middlewares\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
 		}},
 		{"routed suggests the plurals of projects with models", routed.Analyzer, map[string]string{
 			"types/models.go":          "package types\n\ntype Models interface{}\n",
 			"handlers/person/types.go": "package person\n\n" + fiberImport + "type PersonHandler struct {\n\tArchive fiber.Handler\n}\n",
 			"handlers/roots.go":        "package handlers\n\nimport (\n\t\"demo/handlers/person\"\n\t\"demo/handlers/user\"\n\t\"demo/types\"\n)\n\ntype Handlers struct {\n\tPerson person.PersonHandler\n\tUser user.UserHandler\n}\n\nfunc New(deps types.Deps) Handlers {\n\treturn Handlers{User: user.New(deps)}\n}\n",
 			"routers/user/user.go":     routedRouter,
-			"routers/roots.go":         "package routers // want `PersonHandler.Archive has no route.*app.Post\\(\"/people/:id/archive\"`\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
+			"routers/roots.go":         "package routers // want `PersonHandler.Archive has no route.*app.Post\\(\"/people/:id/archive\", conventions.Public, router`\n\nimport (\n\t\"demo/handlers\"\n\t\"demo/routers/user\"\n)\n\ntype Routers struct{ User user.UserRouter }\n\nvar _ handlers.Handlers\n",
 		}},
 		{"puremodels allows plain data", puremodels.Analyzer, map[string]string{
 			"pkgs/models/order/types.go":    "package order\n\nimport \"github.com/waasi/fibril/pkgs/data\"\n\ntype Order struct {\n\tID    data.ID\n\tTotal data.Decimal\n}\n",

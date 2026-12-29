@@ -105,13 +105,13 @@ A project created before v0.5.0 needs a newer fibril first. The command says so 
 
 `fibril g auth --provider password` adds `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` to a `--db mongo` project with pages. It uses your `User` model if it has an `Email`, and generates one otherwise. Run `fibril db:migrate` afterwards to create its indexes.
 
-From then on, `fibril g resource` and `fibril g handler` keep signed-out visitors away from the routes they add. Routes you already had don't change. To protect one, ask for a user in its `routes.go`, before the handler or on the `app.Use` line above it:
+From then on, `fibril g resource` and `fibril g handler` keep signed-out visitors away from the routes they add. Routes you already had don't change: the command lists the ones where anyone can still change data. To protect one, ask for a user in its `routes.go`, before the handler or on the `app.Use` line above it:
 
 ```go
 app.Get("/invoices", router.middlewares.Authentication.RequireUser, router.handlers.Invoices.Index)
 ```
 
-To open a new route to everyone, replace `RequireUser` with `conventions.Public`, and remove its `Unauthenticated` test.
+To open a new route to everyone, replace `RequireUser` with `conventions.Public`, and remove its `Unauthenticated` test. If it changes data, add it to `publicWrites` in `fibril.json` too: see [Routes](#routes).
 
 Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON requests get a 401. In a handler, `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none. In tests, `typestest.NewSignedInDeps()` signs every request in, and `typestest.SignInAs(deps, user)` does it as a user you choose. `typestest.NewDeps()` signs nobody in.
 
@@ -180,6 +180,18 @@ Set another route for a single action with `--route "GET /users/search"`. `route
 
 Every generated route says who may use it. `conventions.Public` means everyone. In `routes.go`, it's on the `app.Use` line that covers the resource, or on the route itself if no such line does. In a project with [sign-in](#sign-in), new routes have `router.middlewares.Authentication.RequireUser` instead, for signed-in people.
 
+`make lint` reports a route that says neither. Once a project has sign-in, it also reports public routes that change data, unless `publicWrites` in `fibril.json` lists them. `fibril g auth` lists its own routes, and you add yours:
+
+```json
+{
+  "formats": ["html", "json"],
+  "db": "mongo",
+  "publicWrites": ["POST /sign-in", "POST /webhooks/stripe"]
+}
+```
+
+Each entry is a method and the path as `routes.go` declares it, such as `PUT /shared/:id`. `make lint` also reports entries that no public route uses.
+
 ## Project layout
 
 ```
@@ -192,7 +204,7 @@ routers/<resource>/     routes.go
 views/<resource>/       view data and one file per format
 views/errorpages/       the pages for errors, such as 404 and 500
 pkgs/                   implementations, models and utils
-fibril.json             the project's view formats and database
+fibril.json             the project's view formats, database and public writes
 fibril.lock.json        checksums that show which generated files were edited
 ```
 
@@ -278,6 +290,7 @@ Projects run it as `go tool fibrillint ./...`, with no flags. It checks:
 - `handlershape`, `routershape`: resource structs and their constructors have the standard shape
 - `values`: `Deps`, `Handlers`, `Middlewares`, `Routers` and resource structs hold no pointers
 - `routed`: every handler has a route
+- `access`: every route says who may use it, and public routes that change data are listed in `fibril.json`
 - `tested`: every action of a handler has a test with its name, such as `TestGetUser`
 - `puremodels`: models in `pkgs/models/` are plain data, with no database drivers or adapters
 - `pureviews`: views don't use Fiber, implementations or `Deps`

@@ -53,8 +53,9 @@ type Report struct {
 }
 
 type Config struct {
-	Formats  []Format `json:"formats"`
-	Database Database `json:"db,omitempty"`
+	Formats      []Format `json:"formats"`
+	Database     Database `json:"db,omitempty"`
+	PublicWrites []string `json:"publicWrites,omitempty"`
 }
 
 type conventionalAction struct {

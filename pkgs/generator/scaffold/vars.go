@@ -12,6 +12,7 @@ var templates embed.FS
 
 var (
 	unsafeInDatabaseName = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+	registeredWrite      = regexp.MustCompile(`\bapp\.(Post|Put|Patch|Delete)\("([^"]+)"`)
 	mediaTypes           = map[models.Format]string{
 		models.HTML: "fiber.MIMETextHTML",
 		models.JSON: "fiber.MIMEApplicationJSON",

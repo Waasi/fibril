@@ -14,6 +14,7 @@ const (
 	headEnd             = "</head>"
 	accountFile         = "pkgs/models/users/account.go"
 	signInTypesFile     = "types/authentication.go"
+	signInRoutesFile    = "routers/authentication/routes.go"
 	localSettings       = ".env"
 	authenticationIndex = "createAuthenticationIndexes"
 

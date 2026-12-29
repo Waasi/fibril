@@ -39,7 +39,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Sign-in pages
 
 - **How to reach it**: `fibril g auth --provider password` in a `--db mongo` project with pages
-- **What it does**: adds pages to sign up, sign in, sign out and reset a password, with their tests, a `User` model if there is none, the reset email and limits on how often people can try. Sign-up asks for an email and a password on one form and signs the person in. Signing in and asking for a reset link answer the same whether or not the email has an account. `Auth` in `Deps` says who is signed in, and `router.middlewares.Authentication.RequireUser` keeps everyone else out of a route: pages go to `/sign-in` and back, JSON gets a 401. Routes generated from then on have it, and the ones that exist don't change. `typestest.SignInAs` signs a user in for tests. JSON endpoints accept the same cookie. The command connects the server, the migrations and the tests, or prints the lines to add if those files have another shape. A second run changes nothing. It refuses a project whose `User` has no `Email`, or that uses its folder names for something else.
+- **What it does**: adds pages to sign up, sign in, sign out and reset a password, with their tests, a `User` model if there is none, the reset email and limits on how often people can try. Sign-up asks for an email and a password on one form and signs the person in. Signing in and asking for a reset link answer the same whether or not the email has an account. `Auth` in `Deps` says who is signed in, and `router.middlewares.Authentication.RequireUser` keeps everyone else out of a route: pages go to `/sign-in` and back, JSON gets a 401. Routes generated from then on have it, and the ones that exist don't change: the command lists the files where anyone can still change data. It adds its own public routes to `publicWrites` in `fibril.json` when it writes them, so an entry you remove stays removed. `typestest.SignInAs` signs a user in for tests. JSON endpoints accept the same cookie. The command connects the server, the migrations and the tests, or prints the lines to add if those files have another shape. A second run changes nothing. It refuses a project whose `User` has no `Email`, or that uses its folder names for something else.
 
 ## Sign-in for APIs
 
@@ -84,7 +84,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Project linter
 
 - **How to reach it**: `go tool fibrillint ./...` in a fibril project
-- **What it does**: reports code that breaks the project structure, with how to fix it
+- **What it does**: reports code that breaks the project structure, with how to fix it. Every route in `routers/` and `cmd/` must say who may use it, on itself or on an `app.Use` or group above it. In a project with sign-in, a public route that changes data must be listed in `publicWrites` in `fibril.json`, and entries that no public route uses are reported. Such routes in `cmd/` are always reported: they belong in `routers/`.
 
 ## Test helpers
 

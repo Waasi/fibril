@@ -6,7 +6,9 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -66,6 +68,9 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if len(plan.outdated) > 0 && !options.Force {
 		return errors.New("you changed these files, and tokens for apps need new versions of them:\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
 	}
+	if err := plan.listPublicWrites(found.Root, options.Force && !plan.addsTokens); err != nil {
+		return err
+	}
 	if plan.addsTokens {
 		plan.replaceOutdated()
 		options.Force = false
@@ -84,6 +89,13 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if len(plan.unfilled) > 0 {
 		printLine(command, "\nPeople sign up with "+signUpData[request.provider]+", but the User model also requires "+strings.Join(plan.unfilled, ", ")+". Set a starting value in NewAccount in "+accountFile+", or make it optional.")
 	}
+	open, err := openRoutes(found)
+	if err != nil {
+		return err
+	}
+	if len(open) > 0 {
+		printLine(command, "\nAnyone can still change data with the routes in:\n  "+strings.Join(open, "\n  ")+"\nmake lint reports them. To ask for a signed-in user, replace conventions.Public with router.middlewares.Authentication.RequireUser there, and typestest.NewDeps() with typestest.NewSignedInDeps() in their handlers' tests. Remove the conventions import where nothing uses it anymore.")
+	}
 	if options.DryRun {
 		return nil
 	}
@@ -94,10 +106,10 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 		return fmt.Errorf("the files were written, but the project doesn't have every library yet: run go mod tidy: %w", err)
 	}
 	if request.provider == clerkProvider {
-		printLine(command, "\nNext steps:\n  Fill in the CLERK_ settings in .env, from Clerk's dashboard\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user. To protect the ones you already have, add router.middlewares.Authentication.RequireUser before their handler.\nIn Clerk's dashboard, add a webhook for user.created, user.updated and user.deleted that points to /webhooks/clerk, and put its signing secret in CLERK_WEBHOOK_SECRET.\nIn production, set CLERK_AUTHORIZED_PARTIES to the address of the app, such as https://example.com.")
+		printLine(command, "\nNext steps:\n  Fill in the CLERK_ settings in .env, from Clerk's dashboard\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user.\nIn Clerk's dashboard, add a webhook for user.created, user.updated and user.deleted that points to /webhooks/clerk, and put its signing secret in CLERK_WEBHOOK_SECRET.\nIn production, set CLERK_AUTHORIZED_PARTIES to the address of the app, such as https://example.com.")
 		return nil
 	}
-	printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user. To protect the ones you already have, add router.middlewares.Authentication.RequireUser before their handler.\nIn production, set APP_URL to the address of the app, such as https://example.com.")
+	printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user.\nIn production, set APP_URL to the address of the app, such as https://example.com.")
 	if hasTokens(found) {
 		printLine(command, "Apps get tokens from the same addresses with JSON. In production, set TOKEN_KEY to a key of its own: openssl rand -base64 32")
 	}
@@ -139,6 +151,52 @@ func planAuth(found project.Project, provider string) (authPlan, error) {
 		}
 	}
 	return plan, plan.connect(found)
+}
+
+func (plan *authPlan) listPublicWrites(root string, isForced bool) error {
+	index := slices.IndexFunc(plan.files, func(file models.File) bool { return file.Path == signInRoutesFile })
+	current, err := readProjectFile(root, signInRoutesFile)
+	if err != nil || index < 0 {
+		return err
+	}
+	isReplaced := isForced || plan.files[index].Update || slices.Contains(plan.outdated, signInRoutesFile)
+	if current != nil && (!isReplaced || bytes.Equal(current, plan.files[index].Content)) {
+		return nil
+	}
+	config, err := readProjectFile(root, project.ConfigFilename)
+	if err != nil {
+		return err
+	}
+	updated, err := project.AddPublicWrites(config, scaffold.PublicWrites(plan.files[index].Content))
+	if err != nil || bytes.Equal(updated, config) {
+		return err
+	}
+	plan.files = append(plan.files, models.File{Path: project.ConfigFilename, Content: updated, Update: true})
+	return nil
+}
+
+func openRoutes(found project.Project) ([]string, error) {
+	names, err := filepath.Glob(filepath.Join(found.Root, "routers", "*", "routes.go"))
+	if err != nil {
+		return nil, err
+	}
+	var open []string
+	for _, name := range names {
+		content, err := os.ReadFile(name)
+		if err != nil {
+			return nil, err
+		}
+		relative, err := filepath.Rel(found.Root, name)
+		if err != nil {
+			return nil, err
+		}
+		relative = filepath.ToSlash(relative)
+		isUnlisted := slices.ContainsFunc(scaffold.PublicWrites(content), func(entry string) bool { return !slices.Contains(found.Config.PublicWrites, entry) })
+		if relative != signInRoutesFile && isUnlisted && !bytes.Contains(content, []byte("RequireUser")) {
+			open = append(open, relative)
+		}
+	}
+	return open, nil
 }
 
 func (plan *authPlan) addProvider(found project.Project) error {

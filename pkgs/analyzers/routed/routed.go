@@ -95,12 +95,19 @@ func reportResource(pass *analysis.Pass, module string, resource *types.Var, use
 	for field := range fields.Fields() {
 		if !slices.Contains(used, fieldKey(owner, field)) {
 			location.Report(pass, "%s.%s has no route. Add to routers/%s/routes.go: %s",
-				named.Obj().Name(), field.Name(), owner.Resource, suggestRoute(resource.Name(), field.Name(), hasModels))
+				named.Obj().Name(), field.Name(), owner.Resource, suggestRoute(resource.Name(), field.Name(), accessIn(pass, module), hasModels))
 		}
 	}
 }
 
-func suggestRoute(resourceName, fieldName string, hasModels bool) string {
+func accessIn(pass *analysis.Pass, module string) string {
+	if location.HasRequireUser(module, pass.Pkg) {
+		return "router.middlewares.Authentication.RequireUser"
+	}
+	return "conventions.Public"
+}
+
+func suggestRoute(resourceName, fieldName, access string, hasModels bool) string {
 	parse := models.ParseResource
 	if hasModels {
 		parse = models.ParseModelResource
@@ -108,10 +115,10 @@ func suggestRoute(resourceName, fieldName string, hasModels bool) string {
 	resource, err := parse(resourceName)
 	if err == nil {
 		if action, err := models.ParseAction(resource, fieldName); err == nil {
-			return action.Route().Line(resource, action)
+			return action.Route().Line(resource, action, access)
 		}
 	}
-	return "app.Get(\"/" + strings.ToLower(resourceName) + "\", router.handlers." + resourceName + "." + fieldName + ")"
+	return "app.Get(\"/" + strings.ToLower(resourceName) + "\", " + access + ", router.handlers." + resourceName + "." + fieldName + ")"
 }
 
 func fieldKey(owner location.Location, field *types.Var) string {
