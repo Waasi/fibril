@@ -99,7 +99,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Upgrade check
 
 - **How to reach it**: `fibril g handler`, `g resource`, `g model`, `g mailer` or `g auth` in a project with an older fibril
-- **What it does**: refuses when the new code needs a newer library and prints the command that updates it. Adds the shared files an older project is missing.
+- **What it does**: refuses when the new code needs a newer library and prints the command that updates it. New routes need v0.5.0, for `conventions.Public`; models need v0.4.0. Adds the shared files an older project is missing.
 
 ## Runtime conventions
 

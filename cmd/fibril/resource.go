@@ -89,7 +89,7 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err != nil {
 		return err
 	}
-	if err := found.CheckVersion(currentVersion()); err != nil {
+	if err := found.CheckAccessVersion(currentVersion()); err != nil {
 		return err
 	}
 	formats := slices.DeleteFunc(slices.Clone(found.Config.Formats), func(format models.Format) bool { return format == models.XML })

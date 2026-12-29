@@ -62,6 +62,10 @@ func (project Project) CheckAuthVersion(current string) error {
 	return project.checkVersion(firstWithAuth, current)
 }
 
+func (project Project) CheckAccessVersion(current string) error {
+	return project.checkVersion(firstWithAccess, current)
+}
+
 func (project Project) checkVersion(oldest, current string) error {
 	version := project.FibrilVersion
 	if version == "" || semver.Compare(version, oldest) >= 0 || semver.Compare(version, current) >= 0 {

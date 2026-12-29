@@ -198,13 +198,18 @@ The root `types.go` and `new.go` in `handlers/`, `middlewares/` and `routers/` a
 
 A handler returns its errors. The app logs unexpected ones and answers with a page from `views/errorpages/`, or the same in JSON: 404 for a missing record, 406 for a format the route doesn't have, 400 for a request it can't read and 500 for the rest, panics included.
 
-### Upgrade a project from v0.3.0 or earlier
+### Upgrade an older project
 
-Existing code keeps working. To generate more code in the project:
+Existing code keeps working. Projects older than v0.5.0 have to update fibril before `fibril g handler` and `fibril g resource`, because new routes use `conventions.Public`:
 
-1. Run `go get github.com/waasi/fibril@latest && go mod tidy`.
-2. The next `fibril g handler` or `fibril g resource` adds `routers/app.go`, `types/typestest/` and `views/errorpages/`. In `cmd/server/main.go`, use `app := routers.NewApp(deps)` in place of `fiber.New` and the lines that register routes. Until then, new pages don't show their notices.
-3. `make lint` now reports actions without a test. Run the `fibril g handler` command it prints: handlers you haven't edited get a full test, and the others a skipped one to fill in.
+```sh
+go get github.com/waasi/fibril@latest && go mod tidy
+```
+
+Projects from v0.3.0 or earlier have two more steps:
+
+1. The next `fibril g handler` or `fibril g resource` adds `routers/app.go`, `types/typestest/` and `views/errorpages/`. In `cmd/server/main.go`, use `app := routers.NewApp(deps)` in place of `fiber.New` and the lines that register routes. Until then, new pages don't show their notices.
+2. `make lint` now reports actions without a test. Run the `fibril g handler` command it prints: handlers you haven't edited get a full test, and the others a skipped one to fill in.
 
 Projects created with v0.1.0 don't include the Fiber CLI. Run `go get -tool github.com/gofiber/cli/fiber@latest` in them, or install it globally.
 

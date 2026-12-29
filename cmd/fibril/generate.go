@@ -51,7 +51,7 @@ func generateHandler(command *cobra.Command, name string, actions []string, opti
 	if err != nil {
 		return err
 	}
-	if err := found.CheckVersion(currentVersion()); err != nil {
+	if err := found.CheckAccessVersion(currentVersion()); err != nil {
 		return err
 	}
 	request, err := describeRequest(found, name, actions, options)
