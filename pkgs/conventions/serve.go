@@ -2,6 +2,7 @@ package conventions
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/signal"
 	"syscall"
@@ -25,6 +26,8 @@ func runUntilDone(ctx context.Context, app *fiber.App, listen func() error) erro
 	case err := <-stopped:
 		return err
 	case <-ctx.Done():
-		return app.ShutdownWithTimeout(shutdownTimeout)
+		deadline, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		return errors.Join(app.ShutdownWithContext(deadline), WaitForBackground(deadline, app))
 	}
 }

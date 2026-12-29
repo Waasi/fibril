@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/xml"
 	"io"
+	"net/netip"
+	"sync"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -15,6 +17,16 @@ type Component interface {
 type Format struct {
 	mediaTypes []string
 	write      func(ctx fiber.Ctx) error
+}
+
+type Proxies struct {
+	trusted []netip.Prefix
+}
+
+type tracker struct {
+	mutex   sync.Mutex
+	running int
+	idle    chan struct{}
 }
 
 type negotiatedKey struct{}

@@ -74,7 +74,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Test helpers
 
 - **How to reach it**: import `conventions/conventionstest` and `data/datatest` from `github.com/waasi/fibril/pkgs`, and the project's own `types/typestest`
-- **What it does**: sends requests to the whole app and checks the answers, with an in-memory store per model in place of the database. `WithBearer` sends an API token, and `datatest.NewSessions` keeps sessions in memory.
+- **What it does**: sends requests to the whole app and checks the answers, with an in-memory store per model in place of the database. `WithBearer` sends an API token, and `datatest` keeps sessions, passwords and reset tokens in memory. Each request waits for the background tasks it started.
 
 ## Error pages
 
@@ -89,14 +89,19 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Runtime conventions
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/conventions`
-- **What it does**: picks a response format from the `Accept` header, remembers it for the route, gives errors one shape, redirects with a one-time notice that the layout shows, rejects changes sent from other sites, and shuts the server down after open requests finish
+- **What it does**: picks a response format from the `Accept` header, remembers it for the route, gives errors one shape, redirects with a one-time notice that the layout shows, rejects changes sent from other sites, and shuts the server down after open requests and background tasks finish. `InBackground` runs a task after the answer is sent. `LimitRequests` refuses too many requests with the same key with a 429, counted separately by each server process. `Proxies.ClientNetwork` tells clients apart by address, and believes `X-Forwarded-For` only from the proxies it's given. `ReturnPath` reads `return_to` and accepts only addresses on this site.
 
 ## Authentication core
 
-- **How to reach it**: `Authenticate`, `RequireUser`, `CurrentUser` and `CurrentSession` in `pkgs/conventions`, the types in `pkgs/models/auth`, and `mongo.NewSessions`. There is no sign-in provider or `fibril g auth` yet.
+- **How to reach it**: `Authenticate`, `RequireUser`, `CurrentUser` and `CurrentSession` in `pkgs/conventions`, the types in `pkgs/models/auth`, and `mongo.NewSessions`. `pkgs/password` is the first sign-in provider. There is no `fibril g auth` yet.
 - **What it does**: finds out who sends each request and keeps signed-out visitors away. Pages go to sign-in with the requested address in `return_to`, which the sign-in page must check before using. APIs get a 401. An `Authenticator` returns `models.ErrNotFound` for nobody, and any other error becomes a logged 500. MongoDB stores only a digest of each session ID and removes ended sessions. `Extend` prolongs a session, `Rotate` replaces it, and `InvalidateUser` followed by `Create` signs a user out everywhere else.
+
+## Password sign-in
+
+- **How to reach it**: `password.New` in `pkgs/password`, with `accounts.New` from `pkgs/data/accounts`, `mongo.NewPasswords`, `mongo.NewResetTokens` and `mongo.NewSessions`. Handlers use it as `auth.PasswordSignIn` and send the cookie with `conventions.SetSessionCookie`. `mongo.NewResetTokens` and `mongo.NewSessions` each need `CreateIndexes`, and the user model needs a unique index on `email`.
+- **What it does**: signs people up, in and out with an email and a password, and resets or changes the password. Passwords are stored as argon2id hashes, apart from the user. Wrong passwords and unknown emails get the same answer after the same work. Sign-up does say when an email is taken. Sessions last 30 days from the last visit. A reset link works once, for 30 minutes, while the account keeps that email, and ends every session. Changing the password or email needs the current password and ends every other session. `ChangeEmail` doesn't check that the new address belongs to the person. The app's address must start with `https://`, except on localhost, and decides whether the cookie is `Secure`.
 
 ## Data library
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/data`, and `data/mongo`, `data/migrate` or `data/forms` under it
-- **What it does**: gives every model one `Store` interface with a query builder, pages, validation messages and timestamps, whatever the database. `forms` reads, saves and refills HTML forms.
+- **What it does**: gives every model one `Store` interface with a query builder, pages, validation messages and timestamps, whatever the database. `forms` reads, saves and refills HTML forms. A repeated ID or a repeated value in a unique index is a `data.ErrDuplicate`.

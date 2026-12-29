@@ -160,6 +160,40 @@ func TestShutdownWaitsForRequests(t *testing.T) {
 	}
 }
 
+func TestShutdownWaitsForBackgroundTasks(t *testing.T) {
+	release, stopped := make(chan struct{}), make(chan struct{})
+	app := fiber.New()
+	app.Get("/", func(ctx fiber.Ctx) error {
+		InBackground(ctx, "wait", func(ctx context.Context) error {
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		})
+		return nil
+	})
+	request(t, app, "/", "")
+	expired, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := WaitForBackground(expired, app); !errors.Is(err, context.Canceled) {
+		t.Errorf("a wait that ended early: got %v", err)
+	}
+	served := make(chan error, 1)
+	go func() { served <- runUntilDone(expired, app, func() error { <-stopped; return nil }) }()
+	defer close(stopped)
+	select {
+	case err := <-served:
+		t.Fatalf("stopped before the task finished: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if err := <-served; err != nil && !errors.Is(err, fiber.ErrNotRunning) {
+		t.Error(err)
+	}
+}
+
 func logRequest(ctx fiber.Ctx) error { return ctx.Next() }
 
 func requireAdmin(ctx fiber.Ctx) error { return ctx.Next() }

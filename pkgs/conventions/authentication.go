@@ -27,6 +27,9 @@ func Authenticate[User any](authenticator auth.Authenticator[User]) fiber.Handle
 		case identity.Session.IsActive(time.Now()):
 			fiber.Locals(ctx, userKey{}, any(identity.User))
 			fiber.Locals(ctx, sessionKey{}, identity.Session)
+			if identity.Cookie != (auth.Cookie{}) {
+				SetSessionCookie(ctx, identity.Cookie)
+			}
 		}
 		return ctx.Next()
 	}

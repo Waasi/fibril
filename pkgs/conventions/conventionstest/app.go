@@ -65,7 +65,7 @@ func (app App) send(wanted request) Response {
 			sent.Header.Set(name, value)
 		}
 	}
-	for _, cookie := range app.cookies.Cookies(sent.URL) {
+	for _, cookie := range app.cookies.Cookies(secured(sent.URL)) {
 		sent.AddCookie(cookie)
 	}
 	received, err := app.app.Test(sent, fiber.TestConfig{Timeout: timeout, FailOnTimeout: true})
@@ -77,11 +77,20 @@ func (app App) send(wanted request) Response {
 	if err != nil {
 		app.t.Fatal(err)
 	}
-	app.cookies.SetCookies(sent.URL, received.Cookies())
+	app.cookies.SetCookies(secured(sent.URL), received.Cookies())
+	if err := conventions.WaitForBackground(app.t.Context(), app.app); err != nil {
+		app.t.Fatal(err)
+	}
 	return Response{
 		Status: received.StatusCode, Header: received.Header, Body: string(body),
 		t: app.t, name: wanted.method + " " + wanted.path, accept: wanted.accept,
 	}
+}
+
+func secured(address *url.URL) *url.URL {
+	secure := *address
+	secure.Scheme = "https"
+	return &secure
 }
 
 func (app App) site() string {
