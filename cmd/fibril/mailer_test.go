@@ -17,12 +17,14 @@ import (
 	"github.com/waasi/fibril/pkgs/toolchain"
 )
 
+const neverReleased = "v0.999.0"
+
 const typesWithMailer = "package types\n\nimport \"github.com/waasi/fibril/pkgs/mail\"\n\ntype Deps struct {\n\tMailer mail.Mailer\n}\n"
 
 func seedWholeProject(t *testing.T, formats []models.Format, database models.Database) string {
 	t.Helper()
 	root := t.TempDir()
-	files, err := scaffold.Project{Name: "demo", Module: "demo", Formats: formats, Database: database, FibrilVersion: "v0.5.0"}.Files()
+	files, err := scaffold.Project{Name: "demo", Module: "demo", Formats: formats, Database: database, FibrilVersion: neverReleased}.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
