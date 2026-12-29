@@ -1,0 +1,71 @@
+package clerk
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	sdk "github.com/clerk/clerk-sdk-go/v2"
+	"github.com/clerk/clerk-sdk-go/v2/jwks"
+	"github.com/clerk/clerk-sdk-go/v2/user"
+)
+
+func New[User any](accounts Accounts[User], settings Settings) (Provider[User], error) {
+	settings.Issuer = strings.TrimSuffix(settings.Issuer, "/")
+	if !isOrigin(settings.Issuer) || !strings.HasPrefix(settings.Issuer, "https://") {
+		return Provider[User]{}, invalid("Issuer", "it must be the Frontend API URL in Clerk's dashboard, such as https://your-app.clerk.accounts.dev, not %q", settings.Issuer)
+	}
+	if settings.SecretKey == "" {
+		return Provider[User]{}, invalid("SecretKey", "it must be the secret key in Clerk's dashboard, which starts with sk_")
+	}
+	if len(settings.AuthorizedParties) == 0 && !settings.AcceptsMissingParty {
+		return Provider[User]{}, invalid("AuthorizedParties", "list the addresses of your pages, such as https://example.com: without them, every token is refused")
+	}
+	for _, party := range settings.AuthorizedParties {
+		if !isOrigin(party) {
+			return Provider[User]{}, invalid("AuthorizedParties", "an address must be like https://example.com, without a path, not %q", party)
+		}
+	}
+	webhookKey, err := decodeWebhookSecret(settings.WebhookSecret)
+	if err != nil {
+		return Provider[User]{}, InvalidSetting{Name: "WebhookSecret", Err: err}
+	}
+	config := &sdk.ClientConfig{BackendConfig: sdk.BackendConfig{Key: &settings.SecretKey, HTTPClient: settings.Client}}
+	return Provider[User]{
+		accounts:   accounts,
+		settings:   settings,
+		keys:       newKeyring(jwks.NewClient(config)),
+		users:      user.NewClient(config),
+		webhookKey: webhookKey,
+	}, nil
+}
+
+func newKeyring(client *jwks.Client) *keyring {
+	return &keyring{fetch: func(ctx context.Context) (*sdk.JSONWebKeySet, error) {
+		return client.Get(ctx, &jwks.GetParams{})
+	}}
+}
+
+func isOrigin(address string) bool {
+	parsed, err := url.Parse(address)
+	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != "" && address == parsed.Scheme+"://"+parsed.Host
+}
+
+func decodeWebhookSecret(secret string) ([]byte, error) {
+	if secret == "" {
+		return nil, nil
+	}
+	encoded, hasPrefix := strings.CutPrefix(secret, secretPrefix)
+	key, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || !hasPrefix || len(key) == 0 {
+		return nil, errors.New("it must be the signing secret of the webhook endpoint in Clerk's dashboard, which starts with " + secretPrefix)
+	}
+	return key, nil
+}
+
+func invalid(name, problem string, values ...any) error {
+	return InvalidSetting{Name: name, Err: fmt.Errorf(problem, values...)}
+}

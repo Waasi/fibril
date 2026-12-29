@@ -17,6 +17,7 @@
 - `pkgs/data/`: the runtime data layer that generated projects import. `mongo` is its MongoDB adapter, `migrate` runs migrations, `forms` reads, saves and refills forms, `datatest` is the in-memory store for tests and `storetest` the tests every store must pass. Both also cover sessions, passwords and reset tokens. `accounts` finds and creates the users that sign in.
 - `pkgs/mail/`: the `Mailer` that generated projects import. `console` prints emails, `ses` sends them with AWS and `mailtest` keeps them for tests.
 - `pkgs/password/`: signs people in with an email and a password, for generated projects. `tokens` signs and checks access tokens.
+- `pkgs/clerk/`: signs people in with Clerk, for generated projects. `clerktest` is an in-memory Clerk for tests.
 - `pkgs/analyzers/`: one folder per lint rule, tested together in `analyzers_test.go`
 - `pkgs/conventions/`: the runtime package that generated projects import. `conventionstest` sends requests in tests and `notices` hands the one-time notice to the layout.
 - `pkgs/utils/inflect/`: naming rules, such as plurals and labels
