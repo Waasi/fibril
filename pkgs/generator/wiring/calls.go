@@ -17,7 +17,7 @@ func Use(content []byte, middleware string) ([]byte, error) {
 	if owner == "" || call == nil {
 		return nil, fmt.Errorf("%w: there is no app.Use(conventions.Recover(), ...) with the project's middlewares", ErrUnexpectedShape)
 	}
-	if slices.ContainsFunc(call.Args, func(argument ast.Expr) bool { return parsed.text(argument) == owner+"."+middleware }) {
+	if parsed.method("Use", parsed.hasArgument(owner+"."+middleware)) != nil {
 		return content, nil
 	}
 	return parsed.insert(call.Args[len(call.Args)-1].End(), ", "+owner+"."+middleware)
@@ -28,10 +28,7 @@ func Chain(content []byte, method, argument string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	hasArgument := func(call *ast.CallExpr) bool {
-		return slices.ContainsFunc(call.Args, func(given ast.Expr) bool { return parsed.text(given) == argument })
-	}
-	if parsed.method(method, hasArgument) != nil {
+	if parsed.method(method, parsed.hasArgument(argument)) != nil {
 		return content, nil
 	}
 	call := parsed.method(method, func(*ast.CallExpr) bool { return true })
@@ -58,6 +55,12 @@ func Wrap(content []byte, function string) ([]byte, error) {
 		return content, nil
 	}
 	return parsed.replace(literal.Pos(), literal.End(), function+"("+parsed.text(literal)+")")
+}
+
+func (parsed source) hasArgument(argument string) func(call *ast.CallExpr) bool {
+	return func(call *ast.CallExpr) bool {
+		return slices.ContainsFunc(call.Args, func(given ast.Expr) bool { return parsed.text(given) == argument })
+	}
 }
 
 func (parsed source) middlewares() string {

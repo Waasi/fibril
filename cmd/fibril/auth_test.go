@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/models"
 )
@@ -157,13 +158,15 @@ func TestSignInExplainsWhatItCannotDo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, passwordProvider, "middlewares/crossorigin"},
-		"handlers of your own":  {pages(), models.Mongo, seed(map[string]string{"handlers/authentication/own.go": "package authentication\n"}), passwordProvider, "handlers/authentication already exists"},
-		"an email of your own":  {pages(), models.Mongo, seed(map[string]string{"views/mailers/own.go": "package mailers\n\ntype ResetPassword struct{}\n"}), passwordProvider, "ResetPassword"},
-		"a user without email":  {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.ReplaceAll(ownUser, "Email", "Login")}), passwordProvider, "Email string"},
-		"an email key changed":  {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.Replace(ownUser, `bson:"email"`, `bson:"mail"`, 1)}), passwordProvider, "Email string"},
-		"a user without store":  {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": ownUser}), passwordProvider, "NewUserStore"},
-		"no user in its folder": {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": "package users\n"}), passwordProvider, "User struct"},
-		"another Auth":          {pages(), models.Mongo, seed(map[string]string{"types/types.go": "package types\n\ntype Deps struct {\n\tAuth string\n}\n"}), passwordProvider, "Auth"},
+		"handlers of your own":        {pages(), models.Mongo, seed(map[string]string{"handlers/authentication/own.go": "package authentication\n"}), passwordProvider, "handlers/authentication already exists"},
+		"an email of your own":        {pages(), models.Mongo, seed(map[string]string{"views/mailers/own.go": "package mailers\n\ntype ResetPassword struct{}\n"}), passwordProvider, "ResetPassword"},
+		"a user without email":        {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.ReplaceAll(ownUser, "Email", "Login")}), passwordProvider, "Email string"},
+		"an email key changed":        {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": strings.Replace(ownUser, `bson:"email"`, `bson:"mail"`, 1)}), passwordProvider, "Email string"},
+		"a user without store":        {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": ownUser}), passwordProvider, "NewUserStore"},
+		"no user in its folder":       {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": "package users\n"}), passwordProvider, "User struct"},
+		"an account file of your own": {pages(), models.Mongo, seed(map[string]string{"pkgs/models/users/user.go": ownUser, "pkgs/mongo/users.go": ownStore, "pkgs/models/users/account.go": "package users\n"}), passwordProvider, "pkgs/models/users/account.go already exists"},
+		"a function of your own":      {pages(), models.Mongo, seed(map[string]string{"cmd/server/sign_in.go": "package main\n\nfunc newAuthentication() {}\n"}), passwordProvider, "cmd/server already declares newAuthentication"},
+		"another Auth":                {pages(), models.Mongo, seed(map[string]string{"types/types.go": "package types\n\ntype Deps struct {\n\tAuth string\n}\n"}), passwordProvider, "Auth"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := seedWholeProject(t, test.formats, test.database)
@@ -197,6 +200,42 @@ func TestUnusualWiringOfSignInIsExplained(t *testing.T) {
 	}
 }
 
+func TestPagesAddedToAProjectLaterGetWhatTheyNeed(t *testing.T) {
+	for name, forgotten := range map[string][]string{
+		"HTML added later":   nil,
+		"without shared app": {"routers/app.go", "types/typestest", "views/errorpages"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+			for _, file := range forgotten {
+				if err := os.RemoveAll(filepath.Join(root, file)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeSeed(t, root, "fibril.json", `{"formats": ["html", "json"], "db": "mongo"}`)
+			writeSeed(t, root, "go.mod", readSeed(t, root, "go.mod")+"\ntool github.com/a-h/templ/cmd/templ\n")
+			output := installAuth(t)
+			for file, want := range map[string]string{
+				"views/components/page.templ":   "templ Page(",
+				"views/errorpages/html.templ":   "ShowHTML(",
+				"routers/app.go":                "shared.Authentication.Authenticate)",
+				"types/typestest/deps.go":       "withAuthentication(types.Deps{",
+				"views/authentication/types.go": "package authentication",
+			} {
+				if !isFile(root, file) || strings.Count(readSeed(t, root, file), want) != 1 {
+					t.Errorf("%s should have %q once\n%s", file, want, output)
+				}
+			}
+			if app := readSeed(t, root, "routers/app.go"); !strings.Contains(app, "errorpages.ShowHTML(data)") {
+				t.Errorf("errors have no page:\n%s", app)
+			}
+			before := snapshotOf(t, root)
+			installAuth(t)
+			checkUnchanged(t, before, snapshotOf(t, root))
+		})
+	}
+}
+
 func TestSignInUsesTheDatabaseOfTheServer(t *testing.T) {
 	root := seedWholeProject(t, pages(), models.Mongo)
 	writeSeed(t, root, "cmd/server/main.go", strings.ReplaceAll(readSeed(t, root, "cmd/server/main.go"), "database", "connection"))
@@ -209,11 +248,10 @@ func TestSignInUsesTheDatabaseOfTheServer(t *testing.T) {
 func TestProjectsWithoutTheSignInPackagesAreRefused(t *testing.T) {
 	root := seedWholeProject(t, pages(), models.Mongo)
 	writeSeed(t, root, "go.mod", "module demo\n\ngo 1.27.5\n\nrequire github.com/waasi/fibril v0.4.0\n")
-	found, err := project.Find(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := found.CheckAuthVersion("v0.5.0"); !errors.Is(err, project.ErrOldFibril) {
+	before := snapshotOf(t, root)
+	err := generateAuth(newRootCommand(), authRequest{provider: passwordProvider, version: "v0.5.0"}, engine.Options{})
+	if !errors.Is(err, project.ErrOldFibril) {
 		t.Errorf("got %v", err)
 	}
+	checkUnchanged(t, before, snapshotOf(t, root))
 }

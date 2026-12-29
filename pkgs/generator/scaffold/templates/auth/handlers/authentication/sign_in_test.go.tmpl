@@ -21,6 +21,8 @@ func TestSignIn(t *testing.T) {
 	if third := sessionOf(t, browser.SubmitForm("/sign-in", credentials(password)).Expect(303)); third == second {
 		t.Error("signing in again kept the session ID")
 	}
+	site.expectEnded(second)
+	site.expectUser(email)
 }
 
 func TestSignInAnswersTheSameForUnknownEmails(t *testing.T) {
@@ -44,4 +46,12 @@ func TestSignInIsLimited(t *testing.T) {
 	}
 	browser.SubmitForm("/sign-in", url.Values{"email": {" ADA@example.com "}, "password": {password}}).Expect(429)
 	browser.SubmitForm("/sign-in", url.Values{"email": {"eve@example.com"}, "password": {password}}).Expect(422)
+}
+
+func TestSignInIsLimitedPerAddress(t *testing.T) {
+	site := openSite(t)
+	for number := range 100 {
+		site.SubmitForm("/sign-in", url.Values{"email": {someone(number)}, "password": {password}}).Expect(422)
+	}
+	site.SubmitForm("/sign-in", credentials(password)).Expect(429)
 }

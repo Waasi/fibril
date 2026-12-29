@@ -88,7 +88,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Upgrade check
 
-- **How to reach it**: `fibril g handler`, `g resource`, `g model` or `g mailer` in a project with an older fibril
+- **How to reach it**: `fibril g handler`, `g resource`, `g model`, `g mailer` or `g auth` in a project with an older fibril
 - **What it does**: refuses when the new code needs a newer library and prints the command that updates it. Adds the shared files an older project is missing.
 
 ## Runtime conventions
@@ -98,7 +98,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Authentication core
 
-- **How to reach it**: `Authenticate`, `RequireUser`, `CurrentUser` and `CurrentSession` in `pkgs/conventions`, the types in `pkgs/models/auth`, and `mongo.NewSessions`. `pkgs/password` is the first sign-in provider. There is no `fibril g auth` yet.
+- **How to reach it**: `Authenticate`, `RequireUser`, `CurrentUser` and `CurrentSession` in `pkgs/conventions`, the types in `pkgs/models/auth`, and `mongo.NewSessions`. `pkgs/password` is the first sign-in provider, and `fibril g auth` connects it: see "Sign-in pages".
 - **What it does**: finds out who sends each request and keeps signed-out visitors away. Pages go to sign-in with the requested address in `return_to`, which the sign-in page must check before using. APIs get a 401. An `Authenticator` returns `models.ErrNotFound` for nobody, and any other error becomes a logged 500. MongoDB stores only a digest of each session ID and removes ended sessions. `Extend` prolongs a session, `Rotate` replaces it, and `InvalidateUser` followed by `Create` signs a user out everywhere else.
 
 ## Password sign-in

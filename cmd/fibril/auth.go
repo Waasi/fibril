@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -16,35 +17,40 @@ import (
 	"github.com/waasi/fibril/pkgs/models"
 )
 
+type authRequest struct {
+	provider string
+	version  string
+}
+
 type authPlan struct {
 	mailerPlan
 	unfilled []string
 }
 
 func newGenerateAuthCommand(options *engine.Options) *cobra.Command {
-	var provider string
+	request := authRequest{version: currentVersion()}
 	command := &cobra.Command{
 		Use:     "auth",
 		Short:   "Generate pages to sign up, sign in, sign out and reset a password",
 		Example: "  fibril g auth --provider password",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			return generateAuth(command, provider, *options)
+			return generateAuth(command, request, *options)
 		},
 	}
-	command.Flags().StringVar(&provider, "provider", "", "how people sign in: password")
+	command.Flags().StringVar(&request.provider, "provider", "", "how people sign in: password")
 	return command
 }
 
-func generateAuth(command *cobra.Command, provider string, options engine.Options) error {
-	if provider != passwordProvider {
-		return fmt.Errorf("unknown provider %q: pass --provider %s", provider, passwordProvider)
+func generateAuth(command *cobra.Command, request authRequest, options engine.Options) error {
+	if request.provider != passwordProvider {
+		return fmt.Errorf("unknown provider %q: pass --provider %s", request.provider, passwordProvider)
 	}
 	found, err := project.FindWithDatabase(".")
 	if err != nil {
 		return err
 	}
-	if err := found.CheckAuthVersion(currentVersion()); err != nil {
+	if err := found.CheckAuthVersion(request.version); err != nil {
 		return err
 	}
 	plan, err := planAuth(found)
@@ -56,6 +62,9 @@ func generateAuth(command *cobra.Command, provider string, options engine.Option
 		return err
 	}
 	printReport(command, report, options.DryRun)
+	if err := printAppHint(command, found, report); err != nil {
+		return err
+	}
 	for _, step := range plan.manual {
 		printLine(command, "\n"+step)
 	}
@@ -91,7 +100,7 @@ func planAuth(found project.Project) (authPlan, error) {
 		return authPlan{}, err
 	}
 	if !isInstalled {
-		if err := checkAuthNames(found.Root, known); err != nil {
+		if err := checkAuthNames(found.Root); err != nil {
 			return authPlan{}, err
 		}
 	}
@@ -111,18 +120,34 @@ func planAuth(found project.Project) (authPlan, error) {
 	if err := plan.addLayout(found, known); err != nil {
 		return authPlan{}, err
 	}
+	components, err := missingComponents(found)
+	if err != nil {
+		return authPlan{}, err
+	}
+	if plan.files, err = withSupport(found, append(plan.files, components...), false); err != nil {
+		return authPlan{}, err
+	}
 	return plan, plan.connect(found)
 }
 
-func checkAuthNames(root string, emails []string) error {
+func checkAuthNames(root string) error {
 	for _, folder := range authFolders {
 		if isFolder(root, folder) {
 			return errors.New(folder + " already exists, and fibril g auth needs that name: rename it first")
 		}
 	}
-	for _, name := range []string{"ResetPassword", "SendResetPassword"} {
-		if slices.Contains(emails, name) {
-			return errors.New("an email already declares " + name + ", and fibril g auth needs that name: rename it first")
+	for file, names := range authNames {
+		if isFile(root, file) {
+			return errors.New(file + " already exists, and fibril g auth needs that name: rename it first")
+		}
+		known, err := declaredIn(root, path.Dir(file))
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if slices.Contains(known, name) {
+				return errors.New(path.Dir(file) + " already declares " + name + ", and fibril g auth needs that name: rename it first")
+			}
 		}
 	}
 	return nil

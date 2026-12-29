@@ -57,6 +57,10 @@ func TestCallsAreChangedOnce(t *testing.T) {
 		apply        change
 	}{
 		"middleware": {freshApp, "app.Use(conventions.Recover(), shared.CrossOrigin.Protect, shared.Authentication.Authenticate)", use},
+		"middleware you moved": {
+			strings.Replace(freshApp, "	return app", "	app.Use(shared.Authentication.Authenticate)\n	return app", 1),
+			"Authentication.Authenticate", use,
+		},
 		"middleware under another name": {
 			strings.NewReplacer("shared", "own", `"demo/middlewares"`, `web "demo/middlewares"`, "middlewares.New", "web.New").Replace(freshApp),
 			"own.CrossOrigin.Protect, own.Authentication.Authenticate)", use,

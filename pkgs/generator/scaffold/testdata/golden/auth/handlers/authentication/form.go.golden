@@ -29,6 +29,6 @@ func startSession(ctx fiber.Ctx, deps types.Deps, cookie auth.Cookie, notice str
 }
 
 func keepTokenPrivate(ctx fiber.Ctx) {
-	ctx.Set(fiber.HeaderReferrerPolicy, "no-referrer")
+	ctx.Set(fiber.HeaderReferrerPolicy, "strict-origin")
 	ctx.Set(fiber.HeaderCacheControl, "no-store")
 }

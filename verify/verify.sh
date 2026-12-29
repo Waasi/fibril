@@ -703,6 +703,15 @@ sign_in_pages() {
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
 	drop_database
+
+	step "sign-in in a project that got its pages later"
+	create_with_mongo later json
+	sed -i 's/"json"/"html", "json"/' fibril.json
+	sed -i '0,/^\/\/go:generate/s||//go:generate go tool templ generate -path ../..\n&|' cmd/server/generate.go
+	go get -tool github.com/a-h/templ/cmd/templ
+	fibril g auth --provider password
+	make lint
+	make verify
 	step "sign-in pages passed"
 }
 

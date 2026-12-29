@@ -12,8 +12,17 @@ var (
 	authDependency   = wiring.Dependency{Name: "Auth", Type: "Authentication"}
 	serverModels     = regexp.MustCompile(`^\w+\.New\((\w+)\)$`)
 	authFolders      = []string{"handlers/authentication", "routers/authentication", "views/authentication", "middlewares/authentication", "middlewares/ratelimit"}
-	authSettings     = []string{"APP_URL=http://localhost:3000", "TRUSTED_PROXIES="}
-	adapterCalls     = map[string]string{
+	authNames        = map[string][]string{
+		accountFile:                         {"NewAccount"},
+		"pkgs/utils/sessions.go":            {"SessionLifetime"},
+		"types/authentication.go":           {"Authentication"},
+		"types/typestest/authentication.go": {"withAuthentication"},
+		"cmd/server/authentication.go":      {"newAuthentication"},
+		"cmd/migrate/authentication.go":     {"createAuthenticationIndexes"},
+		"views/mailers/reset_password.go":   {"ResetPassword", "SendResetPassword"},
+	}
+	authSettings = []string{"APP_URL=http://localhost:3000", "TRUSTED_PROXIES="}
+	adapterCalls = map[string]string{
 		consoleAdapter: `console.New(os.Stdout), from "github.com/waasi/fibril/pkgs/mail/console"`,
 		sesAdapter:     `ses.New(context.Background(), "shop@example.com"), from "` + sesImport + `"`,
 	}
