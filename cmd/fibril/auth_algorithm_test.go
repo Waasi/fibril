@@ -79,8 +79,8 @@ func TestAnEditedServerIsToldHowToReadTheAlgorithm(t *testing.T) {
 	edited := readSeed(t, root, serverFile) + "\nfunc own() {}\n"
 	writeSeed(t, root, serverFile, edited)
 	for range 2 {
-		if output := mustSignInWith(t, passwordProvider); !strings.Contains(output, readsSetting) {
-			t.Errorf("the line is missing:\n%s", output)
+		if output := mustSignInWith(t, passwordProvider); !strings.Contains(output, readsSetting) || !strings.Contains(output, "log.Fatalf(\"PASSWORD_ALGORITHM: ") {
+			t.Errorf("the line or its error is missing:\n%s", output)
 		}
 		expectAlgorithm(t, root, false)
 	}

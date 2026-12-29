@@ -50,7 +50,7 @@ func (plan *authPlan) addSettings(root string) error {
 	}
 	hasAlgorithm := plan.provider != passwordProvider || mentions(server, algorithmSetting)
 	if !hasAlgorithm {
-		plan.manual = append(plan.manual, "This project always hashes passwords with argon2id. To choose with "+algorithmSetting+" in .env, add this to password.Settings{...} in cmd/server, then run the command again:\n  Algorithm: os.Getenv(\""+algorithmSetting+"\"),")
+		plan.manual = append(plan.manual, "This project always hashes passwords with argon2id. To choose with "+algorithmSetting+" in .env, add this to password.Settings{...} in cmd/server, and the check right after password.New(...). Then run the command again:\n  Algorithm: os.Getenv(\""+algorithmSetting+"\"),\n\n  if invalid, isHashing := errors.AsType[password.InvalidSetting](err); isHashing {\n  \tlog.Fatalf(\""+algorithmSetting+": %v\", invalid.Err)\n  }")
 	}
 	for name, key := range map[string]string{exampleSettings: "", localSettings: newTokenKey()} {
 		settings := slices.DeleteFunc(slices.Clone(plan.parts.settings(plan.provider, key)), func(setting string) bool {
