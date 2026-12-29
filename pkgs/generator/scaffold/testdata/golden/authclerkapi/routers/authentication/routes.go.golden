@@ -1,0 +1,11 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+)
+
+func (router AuthenticationRouter) Register(app fiber.Router) {
+	app.Use("/webhooks/clerk", router.middlewares.Logging.LogRequest, conventions.Public)
+	app.Post("/webhooks/clerk", router.handlers.Authentication.ReceiveWebhook)
+}

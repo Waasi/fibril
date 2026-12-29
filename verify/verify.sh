@@ -892,6 +892,102 @@ sign_in_pages() {
 	step "sign-in pages passed"
 }
 
+install_api() {
+	local name=$1 provider=$2 before
+	create_with_mongo "$name" json
+	step "fibril g auth --provider $provider without pages"
+	before=$(snapshot)
+	fibril g auth --provider "$provider" --dry-run
+	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
+	fibril g auth --provider "$provider"
+	if grep -rlE 'templ |SetSessionCookie|clerkpage|ReadsCookie: *true|ShowSignIn|conventions.HTML' go.mod cmd handlers middlewares routers types views --include=*.go --include=*.templ --include=go.mod --exclude=*_test.go | grep .; then fail "sign-in added pages or cookies"; fi
+	make lint
+	make verify
+	before=$(snapshot)
+	fibril g auth --provider "$provider"
+	[[ $(snapshot) == "$before" ]] || fail "installing sign-in twice changed files"
+	fibril g handler accounts index
+	fibril g resource invoice title:string! total:int
+	if grep -L RequireUser routers/{accounts,invoice}/routes.go | grep .; then fail "a new route does not ask for a signed-in user"; fi
+	if grep -rn 't.Skip' handlers views; then fail "sign-in got tests to fill in"; fi
+	make lint
+	make verify
+	fibril db:migrate
+	go build -o "$TMPDIR/server" ./cmd/server
+}
+
+add_pages() {
+	step "pages added to an API that people sign in to"
+	sed -i 's/"json"/"html", "json"/' fibril.json
+	sed -i '0,/^\/\/go:generate/s||//go:generate go tool templ generate -path ../..\n&|' cmd/server/generate.go
+	go get -tool github.com/a-h/templ/cmd/templ
+	fibril g auth --provider "$1"
+	grep -q 'RequireUser("/sign-in")' middlewares/authentication/new.go || fail "signed-out visitors are not sent to the new page"
+	make lint
+	make verify
+}
+
+expect_signed_out() {
+	curl -sS -o /dev/null -D - -H "Accept: $1" "$app/accounts" | tee "$TMPDIR/signedout.txt"
+	grep -q ' 401' "$TMPDIR/signedout.txt" || fail "a signed-out $1 request did not get a 401"
+	grep -qi '^www-authenticate: Bearer' "$TMPDIR/signedout.txt" || fail "the 401 does not ask for a token"
+}
+
+sign_in_api() {
+	local port=$1 server app=http://127.0.0.1:$1 token
+	install_api signinapi password
+
+	step "people sign up and reset their password without pages"
+	refuse_to_start "$port" FRONTEND_URL FRONTEND_URL=nope
+	refuse_to_start "$port" APP_URL APP_URL=
+	start_tokens "$port" FRONTEND_URL=https://shop.example.com
+	expect_signed_out application/json
+	expect_signed_out "*/*"
+	send /sign-up '{"email":"ada@example.com","password":"short"}'
+	expect_answer 422 '"password":'
+	send /sign-up '{"email":"ada@example.com","password":"correct horse battery"}'
+	expect_answer 201 '"tokenType":"Bearer"'
+	expect_access "$(field accessToken)" 200 "the token of a new account is not accepted"
+	send /forgot-password '{"email":"ada@example.com"}'
+	expect_answer 202 'If that email exists'
+	wait_for_text "$TMPDIR/tokens.txt" 'https://shop.example.com/reset-password?token='
+	token=$(sed -n 's/.*reset-password?token=//p' "$TMPDIR/tokens.txt" | head -n 1)
+	send /reset-password "{\"token\":\"$token\",\"password\":\"staple battery horse\"}"
+	expect_answer 204 ''
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	sign_in_tokens "$port"
+	drop_database
+	add_pages password
+	step "sign-in api passed"
+}
+
+clerk_api() {
+	local port=$1 server app=http://127.0.0.1:$1 secret
+	install_api clerkjson clerk
+
+	step "Clerk's settings and webhooks without pages"
+	secret=$(printf 'the secret of the webhook' | base64)
+	export CLERK_ISSUER=https://clerk.example.test CLERK_SECRET_KEY=sk_test_verify CLERK_WEBHOOK_SECRET=whsec_$secret
+	refuse_to_start "$port" CLERK_ISSUER CLERK_ISSUER=
+	refuse_to_start "$port" CLERK_SECRET_KEY CLERK_SECRET_KEY=
+	refuse_to_start "$port" CLERK_AUTHORIZED_PARTIES CLERK_AUTHORIZED_PARTIES=
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"'
+	expect_signed_out application/json
+	expect_signed_out "*/*"
+	expect "$port" /sign-in application/json 404 ''
+	clerk_event "$port" "$secret" '{"type":"user.deleted","data":{"id":"user_nobody"}}' | grep 204 || fail "a signed webhook was refused"
+	clerk_event "$port" "$(printf 'another secret' | base64)" '{"type":"user.deleted","data":{"id":"user_nobody"}}' | grep 400 || fail "a webhook with a wrong signature was accepted"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	unset CLERK_ISSUER CLERK_SECRET_KEY CLERK_WEBHOOK_SECRET
+	drop_database
+	add_pages clerk
+	step "clerk api passed"
+}
+
 rm -rf "$evidence" && mkdir -p "$evidence" "$bin"
 cd "$repo"
 go build -o "$bin/" ./cmd/...
@@ -932,6 +1028,8 @@ if [[ -n $has_mongo ]]; then
 	scenario mail-api mail_api $((base_port + 9))
 	scenario sign-in-pages sign_in_pages $((base_port + 10))
 	scenario clerk-pages clerk_pages $((base_port + 11))
+	scenario sign-in-api sign_in_api $((base_port + 12))
+	scenario clerk-api clerk_api $((base_port + 13))
 fi
 
 report() {

@@ -1,0 +1,18 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"demo/types"
+)
+
+func signOut(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		session, _ := conventions.CurrentSession(ctx)
+		if err := deps.Auth.Tokens.SignOut(ctx.Context(), session, conventions.FormValue(ctx, "refreshToken")); err != nil {
+			return err
+		}
+		return conventions.Render(ctx, conventions.NoContent())
+	}
+}

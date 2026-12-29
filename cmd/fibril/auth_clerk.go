@@ -5,17 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/waasi/fibril/pkgs/generator/project"
-	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/generator/wiring"
 	"github.com/waasi/fibril/pkgs/models"
 )
-
-func (plan *authPlan) addClerk(found project.Project) error {
-	files, err := scaffold.ClerkAuth{Module: found.Module}.Files()
-	plan.files = append(plan.files, files...)
-	return err
-}
 
 func (plan *authPlan) connectClerkPages(root string) error {
 	current, err := plan.contentOf(root, pageLayout)

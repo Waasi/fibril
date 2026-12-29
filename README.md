@@ -52,7 +52,7 @@ The app uses the MongoDB at `MONGO_URI` in `.env`, `mongodb://127.0.0.1:27017` a
 | `generate model`, `g model` | Adds a model, its store and its indexes | `fibril g model invoice title:string! total:int` |
 | `generate migration`, `g migration` | Adds a migration | `fibril g migration add_currency` |
 | `generate mailer`, `g mailer` | Adds an email and the function that sends it, or an adapter that sends emails | `fibril g mailer welcome` |
-| `generate auth`, `g auth` | Adds sign-in with a password, with pages and tokens for apps, or with [Clerk](https://clerk.com) | `fibril g auth --provider password` |
+| `generate auth`, `g auth` | Adds sign-in with a password, with pages, tokens for apps or both, or with [Clerk](https://clerk.com) | `fibril g auth --provider password` |
 | `db:migrate` | Applies pending migrations and creates missing indexes | `fibril db:migrate` |
 | `db:rollback` | Undoes the last migration, or the last few | `fibril db:rollback 2` |
 | `db:status` | Lists applied and pending migrations | `fibril db:status` |
@@ -103,7 +103,7 @@ A project created before v0.5.0 needs a newer fibril first. The command says so 
 
 ### Sign-in
 
-`fibril g auth --provider password` adds `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` to a `--db mongo` project with pages. It uses your `User` model if it has an `Email`, and generates one otherwise. Run `fibril db:migrate` afterwards to create its indexes.
+`fibril g auth --provider password` adds `/sign-up`, `/sign-in`, `/sign-out`, `/forgot-password` and `/reset-password` to a `--db mongo` project: pages if `fibril.json` lists `html`, endpoints for apps if it lists `json`. It uses your `User` model if it has an `Email`, and generates one otherwise. Run `fibril db:migrate` afterwards to create its indexes.
 
 From then on, `fibril g resource` and `fibril g handler` keep signed-out visitors away from the routes they add. Routes you already had don't change: the command lists the files where anyone can still change data, unless `publicWrites` has those routes. It also lists a file when it can't tell. To protect one, ask for a user in its `routes.go`, before the handler or on the `app.Use` line above it:
 
@@ -133,6 +133,12 @@ curl -X POST localhost:3000/sign-in -H 'Accept: application/json' -H 'Content-Ty
 
 Send the `accessToken` as `Authorization: Bearer <token>`. It lasts 15 minutes. `POST /refresh` with `{"refreshToken":"..."}` returns a new pair and ends the old one. Using an old refresh token again after a few seconds signs out everyone who had it. `POST /sign-out` with either token ends both.
 
+A project with only `json` gets no pages, page templates or cookies. Signed-out requests get a 401, never a redirect. The email that resets a password links to `/reset-password` at `FRONTEND_URL`, the address of your app or site. That page sends the link's `token` and the new `password` to `POST /reset-password`.
+
+Mobile apps, other servers and sites at the API's own address can call it. Browsers can't call it from a site at another address: put both behind the same address with a proxy.
+
+If you add `html` or `json` to `fibril.json` later, run the command again. It adds the missing part, and stops if you changed a file that needs a new version.
+
 The settings are in `.env`:
 
 | Setting | What it is |
@@ -147,7 +153,7 @@ The settings are in `.env`:
 
 #### Sign-in with Clerk
 
-`fibril g auth --provider clerk` uses Clerk's sign-in and sign-up forms instead. It adds `/sign-up`, `/sign-in` and `/sign-out`, and keeps a local `User` for each Clerk user. `RequireUser` and `CurrentUser` work the same way, and apps send Clerk's session token as `Authorization: Bearer <token>`. A project uses one provider.
+`fibril g auth --provider clerk` uses Clerk's sign-in and sign-up forms instead. It adds `/sign-up`, `/sign-in` and `/sign-out`, and keeps a local `User` for each Clerk user. A project with only `json` gets no pages and ignores Clerk's cookie: apps sign in with Clerk's own libraries. It needs no `CLERK_PUBLISHABLE_KEY`. `RequireUser` and `CurrentUser` work the same way, and apps send Clerk's session token as `Authorization: Bearer <token>`. A project uses one provider.
 
 Copy the settings from [Clerk's dashboard](https://dashboard.clerk.com) to `.env`:
 
@@ -156,7 +162,7 @@ Copy the settings from [Clerk's dashboard](https://dashboard.clerk.com) to `.env
 | `CLERK_ISSUER` | The Frontend API URL, such as `https://your-app.clerk.accounts.dev` |
 | `CLERK_SECRET_KEY`, `CLERK_PUBLISHABLE_KEY` | The API keys. Both must belong to the same Clerk instance. The server notices if one is for testing and the other for production, but not a secret key of another instance of the same kind |
 | `CLERK_WEBHOOK_SECRET` | The signing secret of the webhook. Without it, webhooks are refused |
-| `CLERK_AUTHORIZED_PARTIES` | The addresses of your pages, separated by commas. Tokens made for other pages are refused |
+| `CLERK_AUTHORIZED_PARTIES` | The addresses of the pages where people sign in, separated by commas. Tokens made for other pages are refused |
 | `CLERK_ACCEPT_MISSING_PARTY` | `true` also accepts tokens that name no page. Only set it if your apps need it |
 
 In the dashboard, add a webhook to `/webhooks/clerk` for `user.created`, `user.updated` and `user.deleted`. Users are also created on their first request, but only the webhook updates and deletes them. `User.Email` is their primary email, and stays empty until they verify it.

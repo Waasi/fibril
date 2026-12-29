@@ -34,8 +34,8 @@ fibril server
 - `fibril db:status`: lists applied and pending migrations
 [%- end%]
 - `fibril g mailer <name>`: adds an email to `views/mailers/`. `fibril d mailer <name>` removes it.
-[%- if and .Mongo .HTML%]
-- `fibril g auth --provider password`: adds pages to sign up, sign in, sign out and reset a password. Set `APP_URL` to the address of the app in production, and `TRUSTED_PROXIES` to the proxies in front of it.[%if .JSON%] Apps get tokens from the same addresses with `Accept: application/json`, and need a `TOKEN_KEY` in production: `openssl rand -base64 32`.[%end%]
+[%- if and .Mongo (or .HTML .JSON)%]
+- `fibril g auth --provider password`: adds [%if .HTML%]pages[%else%]endpoints[%end%] to sign up, sign in, sign out and reset a password. Set `APP_URL` to the address of the app in production, and `TRUSTED_PROXIES` to the proxies in front of it.[%if not .HTML%] Set `FRONTEND_URL` to the app or site whose `/reset-password` page the reset email opens.[%end%][%if .JSON%] Apps get tokens [%if .HTML%]from the same addresses with `Accept: application/json`[%else%]to send as `Authorization: Bearer <token>`[%end%], and need a `TOKEN_KEY` in production: `openssl rand -base64 32`.[%end%]
 - `fibril g auth --provider clerk`: signs people in with Clerk instead. Copy the `CLERK_` settings from its dashboard, and point its webhook to `/webhooks/clerk`.
 [%- end%]
 - `fibril routes`: lists every route

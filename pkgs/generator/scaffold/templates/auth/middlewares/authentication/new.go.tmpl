@@ -10,6 +10,6 @@ import (
 func New(deps types.Deps) AuthenticationMiddleware {
 	return AuthenticationMiddleware{
 		Authenticate: conventions.Authenticate[users.User](deps.Auth),
-		RequireUser:  conventions.RequireUser("/sign-in"),
+		RequireUser:  conventions.RequireUser("[%if .HTML%]/sign-in[%end%]"),
 	}
 }

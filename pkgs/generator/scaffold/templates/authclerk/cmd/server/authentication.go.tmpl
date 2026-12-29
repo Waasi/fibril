@@ -20,18 +20,22 @@ func newAuthentication(database mongo.Database) types.Authentication {
 	provider, err := clerk.New(accounts.NewClerk[users.User](stores.NewUserStore(database), users.NewAccount), clerk.Settings{
 		Issuer:              os.Getenv("CLERK_ISSUER"),
 		SecretKey:           os.Getenv("CLERK_SECRET_KEY"),
+[%- if .HTML %]
 		PublishableKey:      os.Getenv("CLERK_PUBLISHABLE_KEY"),
+[%- end %]
 		WebhookSecret:       os.Getenv("CLERK_WEBHOOK_SECRET"),
 		AuthorizedParties:   authorizedParties(),
 		AcceptsMissingParty: acceptsMissingParty(),
+[%- if .HTML %]
 		ReadsCookie:         true,
+[%- end %]
 	})
 	if err != nil {
 		invalid, _ := errors.AsType[clerk.InvalidSetting](err)
-		variable := map[string]string{"Issuer": "CLERK_ISSUER", "SecretKey": "CLERK_SECRET_KEY", "PublishableKey": "CLERK_PUBLISHABLE_KEY", "WebhookSecret": "CLERK_WEBHOOK_SECRET", "AuthorizedParties": "CLERK_AUTHORIZED_PARTIES"}[invalid.Name]
+		variable := map[string]string{"Issuer": "CLERK_ISSUER", "SecretKey": "CLERK_SECRET_KEY",[%if .HTML%] "PublishableKey": "CLERK_PUBLISHABLE_KEY",[%end%] "WebhookSecret": "CLERK_WEBHOOK_SECRET", "AuthorizedParties": "CLERK_AUTHORIZED_PARTIES"}[invalid.Name]
 		log.Fatalf("%s: %v", variable, invalid.Err)
 	}
-	return types.Authentication{Authenticator: provider, Webhooks: provider, Page: provider.Page()}
+	return types.Authentication{Authenticator: provider, Webhooks: provider[%if .HTML%], Page: provider.Page()[%end%]}
 }
 
 func authorizedParties() []string {

@@ -1,0 +1,14 @@
+package authentication_test
+
+import "testing"
+
+func TestSignOut(t *testing.T) {
+	site := openSite(t)
+	byRefresh, byAccess := site.signUp(), tokensOf(t, site.post("/sign-in", member(password)).Expect(200))
+	site.post("/sign-out", map[string]string{"refreshToken": byRefresh.RefreshToken}).Expect(204)
+	site.expectUser(byRefresh, "")
+	site.expectUser(byAccess, email)
+	site.WithBearer(byAccess.AccessToken).SendJSON("POST", "/sign-out", map[string]string{}).Expect(204)
+	site.expectUser(byAccess, "")
+	site.post("/sign-out", map[string]string{"refreshToken": "nope"}).Expect(204)
+}

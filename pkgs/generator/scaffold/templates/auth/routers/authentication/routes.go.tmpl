@@ -7,16 +7,26 @@ import (
 
 func (router AuthenticationRouter) Register(app fiber.Router) {
 	limits := router.middlewares.RateLimit
-	app.Use([]string{"/sign-up", "/sign-in", "/sign-out", "/forgot-password", "/reset-password"}, conventions.Negotiate(fiber.MIMETextHTML[%if .JSON%], fiber.MIMEApplicationJSON[%end%]), router.middlewares.Logging.LogRequest, conventions.CheckBody(), conventions.Public)
+	app.Use([]string{"/sign-up", "/sign-in", "/sign-out", "/forgot-password", "/reset-password"}, conventions.Negotiate([%if .HTML%]fiber.MIMETextHTML[%end%][%if and .HTML .JSON%], [%end%][%if .JSON%]fiber.MIMEApplicationJSON[%end%]), router.middlewares.Logging.LogRequest, conventions.CheckBody(), conventions.Public)
+[%- if .HTML %]
 	app.Get("/sign-up", router.handlers.Authentication.ShowSignUp)
+[%- end %]
 	app.Post("/sign-up", limits.SignUpByAddress, router.handlers.Authentication.SignUp)
+[%- if .HTML %]
 	app.Get("/sign-in", router.handlers.Authentication.ShowSignIn)
+[%- end %]
 	app.Post("/sign-in", limits.SignInByAddress, limits.SignInByEmail, router.handlers.Authentication.SignIn)
+[%- if .HTML %]
 	app.Get("/sign-out", router.handlers.Authentication.ShowSignOut)
+[%- end %]
 	app.Post("/sign-out", router.handlers.Authentication.SignOut)
+[%- if .HTML %]
 	app.Get("/forgot-password", router.handlers.Authentication.ShowForgotPassword)
+[%- end %]
 	app.Post("/forgot-password", limits.ForgotPasswordByAddress, limits.ForgotPasswordByEmail, router.handlers.Authentication.ForgotPassword)
+[%- if .HTML %]
 	app.Get("/reset-password", router.handlers.Authentication.ShowResetPassword)
+[%- end %]
 	app.Post("/reset-password", limits.ResetPasswordByAddress, router.handlers.Authentication.ResetPassword)
 [%- if .JSON %]
 	app.Use([]string{"/refresh", "/.well-known/jwks.json"}, conventions.Negotiate(fiber.MIMEApplicationJSON), router.middlewares.Logging.LogRequest, conventions.CheckBody(), conventions.Public)

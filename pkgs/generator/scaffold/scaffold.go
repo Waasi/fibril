@@ -94,12 +94,24 @@ func (email Email) Subject() string {
 }
 
 func (auth Auth) Files() ([]models.File, error) {
-	files, err := render("templates/auth", auth)
-	return slices.DeleteFunc(files, func(file models.File) bool { return !auth.JSON && tokenFiles[file.Path] }), err
+	files, err := withoutPages("templates/auth", auth.HTML, auth)
+	return withTempl(slices.DeleteFunc(files, func(file models.File) bool { return !auth.JSON && tokenFiles[file.Path] }), auth.HTML || auth.HTMLEmail), err
 }
 
 func (auth ClerkAuth) Files() ([]models.File, error) {
-	return render("templates/authclerk", auth)
+	return withoutPages("templates/authclerk", auth.HTML, auth)
+}
+
+func withoutPages(folder string, hasPages bool, values any) ([]models.File, error) {
+	files, err := render(folder, values)
+	if err != nil || hasPages {
+		return files, err
+	}
+	only, err := render(folder+"api", values)
+	return append(slices.DeleteFunc(files, func(file models.File) bool {
+		isReplaced := slices.ContainsFunc(only, func(other models.File) bool { return other.Path == file.Path })
+		return isReplaced || pageFiles[file.Path] || strings.HasPrefix(path.Base(file.Path), "show_sign_")
+	}), only...), err
 }
 
 func (support EmailSupport) Files() ([]models.File, error) {

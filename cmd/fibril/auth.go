@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,17 +30,19 @@ type authRequest struct {
 
 type authPlan struct {
 	mailerPlan
-	unfilled   []string
-	outdated   []string
-	addsTokens bool
-	provider   string
+	unfilled    []string
+	outdated    []string
+	isInstalled bool
+	installed   authParts
+	parts       authParts
+	provider    string
 }
 
 func newGenerateAuthCommand(options *engine.Options) *cobra.Command {
 	request := authRequest{version: currentVersion()}
 	command := &cobra.Command{
 		Use:     "auth",
-		Short:   "Generate the pages and settings that sign people in",
+		Short:   "Generate what signs people in: pages, endpoints for apps, or both",
 		Example: "  fibril g auth --provider password\n  fibril g auth --provider clerk",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
@@ -68,12 +69,12 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 		return err
 	}
 	if len(plan.outdated) > 0 && !options.Force {
-		return errors.New("you changed these files, and tokens for apps need new versions of them:\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
+		return errors.New("you changed these files, and " + plan.added() + " need new versions of them:\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
 	}
-	if err := plan.listPublicWrites(found.Root, options.Force && !plan.addsTokens); err != nil {
+	if err := plan.listPublicWrites(found.Root, options.Force && !plan.addsParts()); err != nil {
 		return err
 	}
-	if plan.addsTokens {
+	if plan.addsParts() {
 		plan.replaceOutdated()
 		options.Force = false
 	}
@@ -91,6 +92,12 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if len(plan.unfilled) > 0 {
 		printLine(command, "\nPeople sign up with "+signUpData[request.provider]+", but the User model also requires "+strings.Join(plan.unfilled, ", ")+". Set a starting value in NewAccount in "+accountFile+", or make it optional.")
 	}
+	if plan.provider == passwordProvider && plan.isInstalled && !plan.installed.HTML && plan.parts.HTML {
+		printLine(command, "\nLinks to reset a password now open the new page at APP_URL. Nothing reads FRONTEND_URL anymore: remove it from .env and .env.example.")
+	}
+	if plan.provider == clerkProvider && plan.isInstalled && !plan.installed.HTML && plan.parts.HTML {
+		printLine(command, "\nAdd the address of the new pages, such as http://localhost:3000, to CLERK_AUTHORIZED_PARTIES in .env, and fill in CLERK_PUBLISHABLE_KEY.")
+	}
 	open, err := openRoutes(found)
 	if err != nil {
 		return err
@@ -101,53 +108,59 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if options.DryRun {
 		return nil
 	}
-	if !isFile(found.Root, "views/authentication", "html_templ.go") {
+	if compiled := plan.compiled(); compiled != "" && !isFile(found.Root, compiled) {
 		return errors.New("the pages were written but not compiled: add this line to cmd/server/generate.go, below the other one\n  " + templDirective + "\nthen run make generate, go mod tidy and fibril db:migrate")
 	}
 	if err := runnerFor(command, found.Root).Run(command.Context(), "go", "mod", "tidy"); err != nil {
 		return fmt.Errorf("the files were written, but the project doesn't have every library yet: run go mod tidy: %w", err)
+	}
+	if !plan.parts.HTML {
+		printLine(command, apiSteps[request.provider])
+		return nil
 	}
 	if request.provider == clerkProvider {
 		printLine(command, "\nNext steps:\n  Fill in the CLERK_ settings in .env, from Clerk's dashboard\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user.\nIn Clerk's dashboard, add a webhook for user.created, user.updated and user.deleted that points to /webhooks/clerk, and put its signing secret in CLERK_WEBHOOK_SECRET.\nIn production, set CLERK_AUTHORIZED_PARTIES to the address of the app, such as https://example.com.")
 		return nil
 	}
 	printLine(command, "\nNext steps:\n  fibril db:migrate\n  fibril server\n\nThen open /sign-up. New routes of fibril g resource and fibril g handler ask for a signed-in user.\nIn production, set APP_URL to the address of the app, such as https://example.com.")
-	if hasTokens(found) {
+	if plan.parts.JSON {
 		printLine(command, "Apps get tokens from the same addresses with JSON. In production, set TOKEN_KEY to a key of its own: openssl rand -base64 32")
 	}
 	return nil
 }
 
 func planAuth(found project.Project, provider string) (authPlan, error) {
-	if !slices.Contains(found.Config.Formats, models.HTML) || !hasTempl(found) {
-		return authPlan{}, errors.New("fibril g auth writes pages, which this project doesn't have: it needs html in the formats of fibril.json, and templ")
-	}
-	if !isFolder(found.Root, "middlewares", "crossorigin") {
-		return authPlan{}, errors.New("sign-in needs middlewares/crossorigin, which refuses forms sent from other sites, but this project doesn't have it: copy it from a new project")
-	}
 	isInstalled, err := hasAuthentication(found.Root)
 	if err != nil {
 		return authPlan{}, err
+	}
+	plan := authPlan{provider: provider, isInstalled: isInstalled}
+	if err := plan.chooseParts(found); err != nil {
+		return authPlan{}, err
+	}
+	if plan.parts.HTML && !isFolder(found.Root, "middlewares", "crossorigin") {
+		return authPlan{}, errors.New("sign-in needs middlewares/crossorigin, which refuses forms sent from other sites, but this project doesn't have it: copy it from a new project")
 	}
 	if isInstalled {
 		if err := checkProvider(found.Root, provider); err != nil {
 			return authPlan{}, err
 		}
-	} else if err := checkAuthNames(found.Root, provider); err != nil {
+	} else if err := plan.checkNames(found); err != nil {
 		return authPlan{}, err
 	}
-	plan := authPlan{provider: provider}
 	if err := plan.addProvider(found); err != nil {
 		return authPlan{}, err
 	}
-	components, err := missingComponents(found)
-	if err != nil {
-		return authPlan{}, err
+	var components []models.File
+	if plan.parts.HTML {
+		if components, err = missingComponents(found); err != nil {
+			return authPlan{}, err
+		}
 	}
 	if plan.files, err = withSupport(found, append(plan.files, components...), false); err != nil {
 		return authPlan{}, err
 	}
-	if provider == clerkProvider {
+	if provider == clerkProvider && plan.parts.HTML {
 		if err := plan.connectClerkPages(found.Root); err != nil {
 			return authPlan{}, err
 		}
@@ -208,7 +221,7 @@ func (plan *authPlan) addProvider(found project.Project) error {
 		if err := plan.addUser(found); err != nil {
 			return err
 		}
-		return plan.addClerk(found)
+		return plan.addAuthentication(found)
 	}
 	known, err := declaredIn(found.Root, models.EmailFolder)
 	if err != nil {
@@ -292,15 +305,16 @@ func checkProvider(root, provider string) error {
 }
 
 func (plan *authPlan) addAuthentication(found project.Project) error {
-	files, err := scaffold.Auth{Module: found.Module, JSON: hasTokens(found)}.Files()
+	files, err := plan.parts.files(found.Module, plan.provider)
 	if err != nil {
 		return err
 	}
-	if plan.addsTokens, err = lacksTokens(found); err != nil {
-		return err
-	}
-	if plan.addsTokens {
-		if plan.outdated, err = replacePages(found, files); err != nil {
+	if plan.addsParts() {
+		current, err := plan.installed.files(found.Module, plan.provider)
+		if err != nil {
+			return err
+		}
+		if plan.outdated, err = replaceInstalled(found.Root, files, current); err != nil {
 			return err
 		}
 	}
@@ -316,68 +330,26 @@ func (plan *authPlan) replaceOutdated() {
 	}
 }
 
-func lacksTokens(found project.Project) (bool, error) {
-	if !hasTokens(found) {
-		return false, nil
-	}
-	content, err := readProjectFile(found.Root, signInTypesFile)
-	if err != nil || content == nil {
-		return false, err
-	}
-	fields, err := wiring.Fields(content, "Authentication")
-	if err != nil {
-		return false, fmt.Errorf("%s: %w", signInTypesFile, err)
-	}
-	return !slices.ContainsFunc(fields, func(field wiring.Field) bool { return field.Name == "Tokens" }), nil
-}
-
-func replacePages(found project.Project, files []models.File) ([]string, error) {
-	pages, err := scaffold.Auth{Module: found.Module}.Files()
-	if err != nil {
-		return nil, err
-	}
+func replaceInstalled(root string, files, installed []models.File) ([]string, error) {
 	var edited []string
 	for index, file := range files {
-		var page []byte
-		if position := slices.IndexFunc(pages, func(page models.File) bool { return page.Path == file.Path }); position >= 0 {
-			page = pages[position].Content
+		var known []byte
+		if position := slices.IndexFunc(installed, func(other models.File) bool { return other.Path == file.Path }); position >= 0 {
+			known = installed[position].Content
 		}
-		current, err := readProjectFile(found.Root, file.Path)
+		current, err := readProjectFile(root, file.Path)
 		if err != nil {
 			return nil, err
 		}
 		switch {
-		case current == nil || bytes.Equal(page, file.Content) || bytes.Equal(current, file.Content):
-		case page != nil && bytes.Equal(current, page):
+		case current == nil || bytes.Equal(known, file.Content) || bytes.Equal(current, file.Content):
+		case known != nil && bytes.Equal(current, known):
 			files[index].Update = true
 		default:
 			edited = append(edited, file.Path)
 		}
 	}
 	return edited, nil
-}
-
-func checkAuthNames(root, provider string) error {
-	for _, folder := range authFolders[provider] {
-		if isFolder(root, folder) {
-			return errors.New(folder + " already exists, and fibril g auth needs that name: rename it first")
-		}
-	}
-	for file, names := range authNames[provider] {
-		if isFile(root, file) {
-			return errors.New(file + " already exists, and fibril g auth needs that name: rename it first")
-		}
-		known, err := declaredIn(root, path.Dir(file))
-		if err != nil {
-			return err
-		}
-		for _, name := range names {
-			if slices.Contains(known, name) {
-				return errors.New(path.Dir(file) + " already declares " + name + ", and fibril g auth needs that name: rename it first")
-			}
-		}
-	}
-	return nil
 }
 
 func (plan *authPlan) addUser(found project.Project) error {
@@ -476,19 +448,11 @@ func (plan *authPlan) connect(found project.Project) error {
 		}
 	}
 	for name, key := range map[string]string{exampleSettings: "", localSettings: newTokenKey()} {
-		settings := authSettings[plan.provider]
-		if plan.provider == passwordProvider && hasTokens(found) {
-			settings = slices.Concat(settings, []string{"TOKEN_KEY=" + key}, tokenSettings)
-		}
-		if err := plan.addLines(found.Root, name, settings); err != nil {
+		if err := plan.addLines(found.Root, name, plan.parts.settings(plan.provider, key)); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func hasTokens(found project.Project) bool {
-	return slices.Contains(found.Config.Formats, models.JSON)
 }
 
 func newTokenKey() string {

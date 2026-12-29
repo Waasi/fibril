@@ -33,12 +33,15 @@ type Email struct {
 }
 
 type Auth struct {
-	Module string
-	JSON   bool
+	Module    string
+	HTML      bool
+	JSON      bool
+	HTMLEmail bool
 }
 
 type ClerkAuth struct {
 	Module string
+	HTML   bool
 }
 
 type EmailSupport struct {

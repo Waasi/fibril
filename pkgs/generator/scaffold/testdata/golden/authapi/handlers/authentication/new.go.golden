@@ -1,0 +1,15 @@
+package authentication
+
+import "demo/types"
+
+func New(deps types.Deps) AuthenticationHandler {
+	return AuthenticationHandler{
+		SignUp:         signUp(deps),
+		SignIn:         signIn(deps),
+		SignOut:        signOut(deps),
+		ForgotPassword: forgotPassword(deps),
+		ResetPassword:  resetPassword(deps),
+		Refresh:        refresh(deps),
+		ShowKeys:       showKeys(deps),
+	}
+}

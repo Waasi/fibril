@@ -39,9 +39,9 @@ func newAuthentication(database mongo.Database) types.Authentication {
 		Passwords:   mongo.NewPasswords(database),
 		ResetTokens: mongo.NewResetTokens(database),
 		Sessions:    sessions,
-	}, password.Settings{Address: os.Getenv("APP_URL"), SessionLifetime: utils.SessionLifetime})
+	}, password.Settings{Address: os.Getenv("[%if .HTML%]APP_URL[%else%]FRONTEND_URL[%end%]"), SessionLifetime: utils.SessionLifetime})
 	if err != nil {
-		log.Fatalf("APP_URL: %v", err)
+		log.Fatalf("[%if .HTML%]APP_URL[%else%]FRONTEND_URL[%end%]: %v", err)
 	}
 [%- if .JSON %]
 	issuer, err := password.NewTokens(provider, newTokenKeys(), os.Getenv("TOKEN_SESSION_CHECK"))

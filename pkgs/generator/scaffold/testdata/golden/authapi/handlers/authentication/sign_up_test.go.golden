@@ -1,0 +1,24 @@
+package authentication_test
+
+import "testing"
+
+func TestSignUp(t *testing.T) {
+	site := openSite(t)
+	site.expectUser(site.signUp(), email)
+	site.Get("/whoami", "").Expect(200).Shows("[]")
+	site.post("/sign-up", member(replacement)).Expect(422).Shows(`{"errors":{"email":`)
+}
+
+func TestSignUpExplainsWhatToFix(t *testing.T) {
+	site := openSite(t)
+	site.post("/sign-up", map[string]string{"email": "ada", "password": "short"}).Expect(422).Shows("Enter one email address", "at least 12 characters")
+	site.post("/sign-up", "text").Expect(400)
+}
+
+func TestSignUpIsLimited(t *testing.T) {
+	site := openSite(t)
+	for range 20 {
+		site.post("/sign-up", map[string]string{}).Expect(422)
+	}
+	site.post("/sign-up", member(password)).Expect(429)
+}

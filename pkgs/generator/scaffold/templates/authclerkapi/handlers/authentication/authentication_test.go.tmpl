@@ -1,0 +1,101 @@
+package authentication_test
+
+import (
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/clerk"
+	"github.com/waasi/fibril/pkgs/clerk/clerktest"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data"
+
+	"[%.Module%]/pkgs/models/users"
+	"[%.Module%]/routers"
+	"[%.Module%]/types"
+	"[%.Module%]/types/typestest"
+)
+
+const (
+	clerkID = "user_ada"
+	email   = "ada@example.com"
+)
+
+type site struct {
+	conventionstest.App
+	t      *testing.T
+	fake   *clerktest.Clerk
+	deps   types.Deps
+	routes *fiber.App
+}
+
+func openSite(t *testing.T) site {
+	t.Helper()
+	fake := clerktest.New()
+	fake.SaveUser(clerkID, email)
+	deps := typestest.WithClerk(typestest.NewDeps(), fake)
+	app := routers.NewApp(deps)
+	app.Get("/whoami", conventions.RequireUser(""), func(ctx fiber.Ctx) error {
+		user, _ := conventions.CurrentUser[users.User](ctx)
+		return ctx.SendString("[" + user.Email + "]")
+	})
+	return site{App: conventionstest.New(t, app), t: t, fake: fake, deps: deps, routes: app}
+}
+
+func (site site) deliver(webhook clerktest.Webhook) int {
+	site.t.Helper()
+	request := httptest.NewRequest(http.MethodPost, "/webhooks/clerk", bytes.NewReader(webhook.Body))
+	request.Header = webhook.Header
+	response, err := site.routes.Test(request)
+	if err != nil {
+		site.t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		site.t.Fatal(err)
+	}
+	return response.StatusCode
+}
+
+func (site site) stored() []users.User {
+	site.t.Helper()
+	found, err := site.deps.Models.Users().Find(site.t.Context(), data.Query{})
+	if err != nil {
+		site.t.Fatal(err)
+	}
+	return found.Items
+}
+
+func TestClerkTokensSignPeopleIn(t *testing.T) {
+	site := openSite(t)
+	token := clerktest.NewToken(clerkID)
+	site.WithBearer(site.fake.Sign(t, token)).Get("/whoami", "").Expect(http.StatusOK).Shows("[" + email + "]")
+	if stored := site.stored(); len(stored) != 1 || stored[0].ClerkID != clerkID {
+		t.Errorf("stored %+v", stored)
+	}
+	token.ExpiresAt = time.Now().Add(-time.Minute)
+	site.WithBearer(site.fake.Sign(t, token)).Get("/whoami", "").Expect(http.StatusUnauthorized)
+	token = clerktest.NewToken(clerkID)
+	token.Party = "https://elsewhere.example"
+	site.WithBearer(site.fake.Sign(t, token)).Get("/whoami", "").Expect(http.StatusUnauthorized)
+}
+
+func TestClerkCookiesDoNotSignPeopleIn(t *testing.T) {
+	site := openSite(t)
+	request := httptest.NewRequest(http.MethodGet, "/whoami", nil)
+	request.Header.Set("Accept", "text/html")
+	request.AddCookie(&http.Cookie{Name: clerk.SessionCookie, Value: site.fake.Sign(t, clerktest.NewToken(clerkID))})
+	response, err := site.routes.Test(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if scheme := response.Header.Get("WWW-Authenticate"); response.StatusCode != http.StatusUnauthorized || scheme != "Bearer" {
+		t.Errorf("got %d, %q", response.StatusCode, scheme)
+	}
+}

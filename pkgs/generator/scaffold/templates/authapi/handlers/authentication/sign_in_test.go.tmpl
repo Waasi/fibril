@@ -1,0 +1,40 @@
+package authentication_test
+
+import "testing"
+
+func TestSignIn(t *testing.T) {
+	site := openSite(t)
+	first := site.signUp()
+	second := tokensOf(t, site.post("/sign-in", member(password)).Expect(200))
+	site.expectUser(first, email)
+	site.expectUser(second, email)
+	site.post("/sign-in", "text").Expect(400)
+}
+
+func TestSignInAnswersTheSameForUnknownEmails(t *testing.T) {
+	site := openSite(t)
+	site.signUp()
+	wrong := site.post("/sign-in", member(replacement)).Expect(401).Shows("Wrong email or password.")
+	unknown := site.post("/sign-in", someone(1)).Expect(401)
+	if wrong.Body != unknown.Body {
+		t.Errorf("the answers differ: %s\n%s", wrong, unknown)
+	}
+}
+
+func TestSignInIsLimited(t *testing.T) {
+	site := openSite(t)
+	site.signUp()
+	for range 10 {
+		site.post("/sign-in", member(replacement)).Expect(401)
+	}
+	site.post("/sign-in", map[string]string{"email": " ADA@example.com ", "password": password}).Expect(429)
+	site.post("/sign-in", someone(1)).Expect(401)
+}
+
+func TestSignInIsLimitedPerAddress(t *testing.T) {
+	site := openSite(t)
+	for number := range 100 {
+		site.post("/sign-in", someone(number)).Expect(401)
+	}
+	site.post("/sign-in", member(password)).Expect(429)
+}

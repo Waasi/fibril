@@ -3,8 +3,10 @@ package authentication
 import "github.com/gofiber/fiber/v3"
 
 type AuthenticationHandler struct {
+[%- if .HTML %]
 	ShowSignUp     fiber.Handler
 	ShowSignIn     fiber.Handler
 	ShowSignOut    fiber.Handler
+[%- end %]
 	ReceiveWebhook fiber.Handler
 }

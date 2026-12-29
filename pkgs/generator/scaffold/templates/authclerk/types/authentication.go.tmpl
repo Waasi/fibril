@@ -1,7 +1,9 @@
 package types
 
 import (
+[%- if .HTML %]
 	"github.com/waasi/fibril/pkgs/clerk/clerkpage"
+[%- end %]
 	"github.com/waasi/fibril/pkgs/models/auth"
 
 	"[%.Module%]/pkgs/models/users"
@@ -10,5 +12,7 @@ import (
 type Authentication struct {
 	auth.Authenticator[users.User]
 	Webhooks auth.WebhookReceiver
+[%- if .HTML %]
 	Page     clerkpage.Settings
+[%- end %]
 }

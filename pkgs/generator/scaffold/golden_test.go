@@ -45,7 +45,7 @@ func TestGeneratedEmailsMatchTheGoldenFiles(t *testing.T) {
 }
 
 func TestGeneratedSignInMatchesTheGoldenFiles(t *testing.T) {
-	files, err := Auth{Module: "demo"}.Files()
+	files, err := Auth{Module: "demo", HTML: true, HTMLEmail: true}.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestGeneratedSignInMatchesTheGoldenFiles(t *testing.T) {
 		files[index].Path = "auth/" + file.Path
 	}
 	compare(t, files)
-	withTokens, err := Auth{Module: "demo", JSON: true}.Files()
+	withTokens, err := Auth{Module: "demo", HTML: true, JSON: true, HTMLEmail: true}.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestGeneratedSignInMatchesTheGoldenFiles(t *testing.T) {
 }
 
 func TestGeneratedClerkSignInMatchesTheGoldenFiles(t *testing.T) {
-	files, err := ClerkAuth{Module: "demo"}.Files()
+	files, err := ClerkAuth{Module: "demo", HTML: true}.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,6 +75,43 @@ func TestGeneratedClerkSignInMatchesTheGoldenFiles(t *testing.T) {
 		files[index].Path = "authclerk/" + files[index].Path
 	}
 	compare(t, files)
+}
+
+func TestSignInWithoutPagesMatchesTheGoldenFiles(t *testing.T) {
+	for folder, generate := range map[string]struct{ api, pages func() ([]models.File, error) }{
+		"authapi":      {Auth{Module: "demo", JSON: true}.Files, Auth{Module: "demo", HTML: true, JSON: true, HTMLEmail: true}.Files},
+		"authclerkapi": {ClerkAuth{Module: "demo"}.Files, ClerkAuth{Module: "demo", HTML: true}.Files},
+	} {
+		withPages, err := generate.pages()
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := generate.api()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			for _, unwanted := range []string{"templ", "HTML", "Cookie:", "SetSessionCookie", "ShowSign", "clerkpage", "/sign-in\")\n", "Redirect"} {
+				if !strings.HasSuffix(file.Path, "_test.go") && strings.Contains(string(file.Content), unwanted) || strings.HasSuffix(file.Path, ".templ") {
+					t.Errorf("%s has %q", file.Path, unwanted)
+				}
+			}
+		}
+		for _, file := range files {
+			if !slices.ContainsFunc(withPages, func(page models.File) bool { return page.Path == file.Path }) {
+				t.Errorf("%s would stay behind when the project gets pages", file.Path)
+			}
+		}
+		changed := slices.DeleteFunc(files, func(file models.File) bool {
+			return slices.ContainsFunc(withPages, func(page models.File) bool {
+				return page.Path == file.Path && string(page.Content) == string(file.Content)
+			})
+		})
+		for index := range changed {
+			changed[index].Path = folder + "/" + changed[index].Path
+		}
+		compare(t, changed)
+	}
 }
 
 func TestGeneratedUsersMatchTheGoldenFiles(t *testing.T) {

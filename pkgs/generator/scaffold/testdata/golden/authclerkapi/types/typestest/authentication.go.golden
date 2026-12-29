@@ -1,0 +1,35 @@
+package typestest
+
+import (
+	"github.com/waasi/fibril/pkgs/clerk"
+	"github.com/waasi/fibril/pkgs/clerk/clerktest"
+	"github.com/waasi/fibril/pkgs/data/accounts"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/users"
+	"demo/types"
+)
+
+func WithClerk(deps types.Deps, fake *clerktest.Clerk) types.Deps {
+	settings := fake.Settings()
+	settings.PublishableKey, settings.ReadsCookie = "", false
+	provider, err := clerk.New(accounts.NewClerk[users.User](deps.Models.Users(), users.NewAccount), settings)
+	if err != nil {
+		panic(err)
+	}
+	deps.Auth = types.Authentication{Authenticator: provider, Webhooks: provider}
+	return deps
+}
+
+func withAuthentication(deps types.Deps) types.Deps {
+	return WithClerk(deps, clerktest.New())
+}
+
+func NewSignedInDeps() types.Deps {
+	return SignInAs(NewDeps(), users.User{ID: "65a0000000000000000000aa"})
+}
+
+func SignInAs(deps types.Deps, user users.User) types.Deps {
+	deps.Auth.Authenticator = datatest.SignedIn[users.User]{User: user, ID: user.ID}
+	return deps
+}

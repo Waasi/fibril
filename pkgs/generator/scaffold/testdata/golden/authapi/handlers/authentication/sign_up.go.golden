@@ -1,0 +1,15 @@
+package authentication
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+
+	"demo/types"
+)
+
+func signUp(deps types.Deps) fiber.Handler {
+	return func(ctx fiber.Ctx) error {
+		issued, err := deps.Auth.Tokens.SignUp(ctx.Context(), conventions.FormValue(ctx, "email"), conventions.FormValue(ctx, "password"))
+		return renderTokens(ctx.Status(fiber.StatusCreated), issued, err)
+	}
+}

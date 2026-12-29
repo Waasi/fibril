@@ -1,0 +1,13 @@
+package authentication
+
+import "github.com/gofiber/fiber/v3"
+
+type AuthenticationHandler struct {
+	SignUp         fiber.Handler
+	SignIn         fiber.Handler
+	SignOut        fiber.Handler
+	ForgotPassword fiber.Handler
+	ResetPassword  fiber.Handler
+	Refresh        fiber.Handler
+	ShowKeys       fiber.Handler
+}

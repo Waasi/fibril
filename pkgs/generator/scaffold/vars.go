@@ -27,5 +27,16 @@ var (
 		"handlers/authentication/show_keys_test.go": true,
 		"views/authentication/json.go":              true,
 	}
+	pageFiles = map[string]bool{
+		"handlers/authentication/form.go":                      true,
+		"handlers/authentication/show_forgot_password.go":      true,
+		"handlers/authentication/show_forgot_password_test.go": true,
+		"handlers/authentication/show_reset_password.go":       true,
+		"handlers/authentication/show_reset_password_test.go":  true,
+		"handlers/authentication/tokens_test.go":               true,
+		"views/authentication/html.templ":                      true,
+		"views/authentication/types.go":                        true,
+		"views/components/clerk.templ":                         true,
+	}
 	systemDatabases = map[string]bool{"admin": true, "config": true, "local": true}
 )

@@ -3,15 +3,25 @@ package authentication
 import "github.com/gofiber/fiber/v3"
 
 type AuthenticationHandler struct {
+[%- if .HTML %]
 	ShowSignUp         fiber.Handler
+[%- end %]
 	SignUp             fiber.Handler
+[%- if .HTML %]
 	ShowSignIn         fiber.Handler
+[%- end %]
 	SignIn             fiber.Handler
+[%- if .HTML %]
 	ShowSignOut        fiber.Handler
+[%- end %]
 	SignOut            fiber.Handler
+[%- if .HTML %]
 	ShowForgotPassword fiber.Handler
+[%- end %]
 	ForgotPassword     fiber.Handler
+[%- if .HTML %]
 	ShowResetPassword  fiber.Handler
+[%- end %]
 	ResetPassword      fiber.Handler
 [%- if .JSON %]
 	Refresh            fiber.Handler

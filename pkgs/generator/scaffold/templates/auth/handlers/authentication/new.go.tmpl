@@ -4,15 +4,25 @@ import "[%.Module%]/types"
 
 func New(deps types.Deps) AuthenticationHandler {
 	return AuthenticationHandler{
+[%- if .HTML %]
 		ShowSignUp:         showSignUp(deps),
+[%- end %]
 		SignUp:             signUp(deps),
+[%- if .HTML %]
 		ShowSignIn:         showSignIn(deps),
+[%- end %]
 		SignIn:             signIn(deps),
+[%- if .HTML %]
 		ShowSignOut:        showSignOut(deps),
+[%- end %]
 		SignOut:            signOut(deps),
+[%- if .HTML %]
 		ShowForgotPassword: showForgotPassword(deps),
+[%- end %]
 		ForgotPassword:     forgotPassword(deps),
+[%- if .HTML %]
 		ShowResetPassword:  showResetPassword(deps),
+[%- end %]
 		ResetPassword:      resetPassword(deps),
 [%- if .JSON %]
 		Refresh:            refresh(deps),

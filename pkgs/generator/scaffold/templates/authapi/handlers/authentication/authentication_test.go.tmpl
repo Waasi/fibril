@@ -1,0 +1,77 @@
+package authentication_test
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/mail/mailtest"
+	"github.com/waasi/fibril/pkgs/models/auth"
+
+	"[%.Module%]/pkgs/models/users"
+	"[%.Module%]/routers"
+	"[%.Module%]/types/typestest"
+)
+
+const (
+	email       = "ada@example.com"
+	password    = "correct horse battery"
+	replacement = "staple battery horse"
+)
+
+type site struct {
+	conventionstest.App
+	t      *testing.T
+	mailer mailtest.Mailer
+}
+
+func openSite(t *testing.T) site {
+	t.Helper()
+	deps, mailer := typestest.NewDeps(), mailtest.New()
+	deps.Mailer = mailer
+	app := routers.NewApp(deps)
+	app.Get("/whoami", func(ctx fiber.Ctx) error {
+		user, _ := conventions.CurrentUser[users.User](ctx)
+		return ctx.SendString("[" + user.Email + "]")
+	})
+	return site{App: conventionstest.New(t, app), t: t, mailer: mailer}
+}
+
+func (site site) post(path string, body any) conventionstest.Response {
+	site.t.Helper()
+	return site.SendJSON(http.MethodPost, path, body)
+}
+
+func (site site) signUp() auth.Tokens {
+	site.t.Helper()
+	return tokensOf(site.t, site.post("/sign-up", member(password)).Expect(http.StatusCreated))
+}
+
+func (site site) expectUser(issued auth.Tokens, email string) {
+	site.t.Helper()
+	site.WithBearer(issued.AccessToken).Get("/whoami", "").Expect(http.StatusOK).Shows("[" + email + "]")
+}
+
+func member(password string) map[string]string {
+	return map[string]string{"email": email, "password": password}
+}
+
+func someone(number int) map[string]string {
+	return map[string]string{"email": fmt.Sprintf("visitor%d@example.com", number), "password": password}
+}
+
+func tokensOf(t *testing.T, response conventionstest.Response) auth.Tokens {
+	t.Helper()
+	var issued auth.Tokens
+	response.Decode(&issued)
+	if issued.AccessToken == "" || issued.RefreshToken == "" || issued.TokenType != "Bearer" || issued.ExpiresIn <= 0 {
+		t.Errorf("got %+v", issued)
+	}
+	if cookies, cached := response.Header.Values("Set-Cookie"), response.Header.Get("Cache-Control"); len(cookies) > 0 || cached != "no-store" {
+		t.Errorf("tokens came with cookies %q and may be cached: %q", cookies, cached)
+	}
+	return issued
+}

@@ -138,7 +138,7 @@ func TestAProjectThatGetsJSONLaterGetsTokens(t *testing.T) {
 	writeSeed(t, root, limits, own)
 	addJSON(t, root)
 	installAuth(t)
-	files, err := scaffold.Auth{Module: "demo", JSON: true}.Files()
+	files, err := scaffold.Auth{Module: "demo", HTML: true, JSON: true, HTMLEmail: true}.Files()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,6 @@ func TestSignInExplainsWhatItCannotDo(t *testing.T) {
 		"no provider":      {pages(), models.Mongo, nil, "", "--provider password"},
 		"another provider": {pages(), models.Mongo, nil, "magic", `"magic"`},
 		"no database":      {pages(), models.NoDatabase, nil, passwordProvider, "database"},
-		"no pages":         {[]models.Format{models.JSON}, models.Mongo, nil, passwordProvider, "needs html"},
 		"no protection from other sites": {pages(), models.Mongo, func(t *testing.T, root string) {
 			if err := os.RemoveAll(filepath.Join(root, "middlewares/crossorigin")); err != nil {
 				t.Fatal(err)

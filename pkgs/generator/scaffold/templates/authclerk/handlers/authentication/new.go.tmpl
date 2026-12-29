@@ -4,9 +4,11 @@ import "[%.Module%]/types"
 
 func New(deps types.Deps) AuthenticationHandler {
 	return AuthenticationHandler{
+[%- if .HTML %]
 		ShowSignUp:     showSignUp(deps),
 		ShowSignIn:     showSignIn(deps),
 		ShowSignOut:    showSignOut(deps),
+[%- end %]
 		ReceiveWebhook: receiveWebhook(deps),
 	}
 }
