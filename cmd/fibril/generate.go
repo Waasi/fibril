@@ -18,6 +18,7 @@ import (
 
 type handlerOptions struct {
 	*engine.Options
+	version    string
 	formats    []string
 	route      string
 	skipViews  bool
@@ -27,7 +28,7 @@ type handlerOptions struct {
 
 func newGenerateCommand(shared *engine.Options) *cobra.Command {
 	group := &cobra.Command{Use: "generate", Aliases: []string{"g"}, Short: "Generate code"}
-	options := handlerOptions{Options: shared}
+	options := handlerOptions{Options: shared, version: currentVersion()}
 	handler := &cobra.Command{
 		Use:     "handler <resource> <action>...",
 		Short:   "Generate a resource's handler, views and routes, or add actions to it",
@@ -51,7 +52,7 @@ func generateHandler(command *cobra.Command, name string, actions []string, opti
 	if err != nil {
 		return err
 	}
-	if err := found.CheckAccessVersion(currentVersion()); err != nil {
+	if err := found.CheckAccessVersion(options.version); err != nil {
 		return err
 	}
 	request, err := describeRequest(found, name, actions, options)

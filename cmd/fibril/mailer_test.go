@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
@@ -298,6 +300,34 @@ func TestProjectsWithoutTheMailPackageAreRefused(t *testing.T) {
 	}
 	if readSeed(t, root, "types/types.go")+readSeed(t, root, ".env.example") != before || isFolder(root, "views", "mailers") || isFile(root, "cmd/server/mailer.go") {
 		t.Error("something was written")
+	}
+}
+
+func TestOnlyRoutesNeedAFibrilThatDeclaresAccess(t *testing.T) {
+	for name, generate := range map[string]func(command *cobra.Command) error{
+		"handlers/report": func(command *cobra.Command) error {
+			return generateHandler(command, "report", []string{"index"}, handlerOptions{Options: &engine.Options{}, version: "v0.5.0"})
+		},
+		"handlers/invoice": func(command *cobra.Command) error {
+			return generateResource(command, "invoice", []string{"title:string!"}, resourceOptions{Options: &engine.Options{}, version: "v0.5.0"})
+		},
+		"pkgs/models/invoices": func(command *cobra.Command) error {
+			return generateModel(command, "invoice", []string{"title:string!"}, modelOptions{Options: &engine.Options{}, version: "v0.5.0"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+			writeSeed(t, root, "go.mod", "module demo\n\ngo 1.27.5\n\nrequire github.com/waasi/fibril v0.4.0\n")
+			hasRoutes := strings.HasPrefix(name, "handlers/")
+			command := newRootCommand()
+			command.SetContext(t.Context())
+			if err := generate(command); errors.Is(err, project.ErrOldFibril) != hasRoutes || (err != nil) != hasRoutes {
+				t.Errorf("got %v", err)
+			}
+			if isFolder(root, "pkgs", "models", "invoices") == hasRoutes || isFolder(root, "handlers", "report") || isFolder(root, "handlers", "invoice") {
+				t.Error("the wrong files were written")
+			}
+		})
 	}
 }
 

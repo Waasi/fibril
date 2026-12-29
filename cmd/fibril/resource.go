@@ -26,13 +26,14 @@ import (
 
 type resourceOptions struct {
 	*engine.Options
+	version    string
 	collection string
 	skipModel  bool
 	skipTests  bool
 }
 
 func newGenerateResourceCommand(shared *engine.Options) *cobra.Command {
-	options := resourceOptions{Options: shared}
+	options := resourceOptions{Options: shared, version: currentVersion()}
 	command := &cobra.Command{
 		Use:     "resource <name> <field>...",
 		Aliases: []string{"scaffold"},
@@ -89,7 +90,7 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 	if err != nil {
 		return err
 	}
-	if err := found.CheckAccessVersion(currentVersion()); err != nil {
+	if err := found.CheckAccessVersion(options.version); err != nil {
 		return err
 	}
 	formats := slices.DeleteFunc(slices.Clone(found.Config.Formats), func(format models.Format) bool { return format == models.XML })

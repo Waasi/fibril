@@ -25,9 +25,15 @@ ref (another model), []type (a list), {...} (a subdocument), []{...} (a list of 
 End a field with ! if it's required, or ? if it's optional.
 Put fields that contain ?, [] or {} in single quotes, or the shell changes them.`
 
+type modelOptions struct {
+	*engine.Options
+	version    string
+	collection string
+	skipTests  bool
+}
+
 func newGenerateModelCommand(shared *engine.Options) *cobra.Command {
-	var collection string
-	var skipTests bool
+	options := modelOptions{Options: shared, version: currentVersion()}
 	command := &cobra.Command{
 		Use:     "model <name> <field>...",
 		Short:   "Generate a model, its store and its indexes",
@@ -35,11 +41,11 @@ func newGenerateModelCommand(shared *engine.Options) *cobra.Command {
 		Example: "  fibril g model invoice title:string! total:int company:ref 'notes:text?'\n  fibril g model order 'lines:[]{product:ref,qty:int!}' 'address:{street,city}?'",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
-			return generateModel(command, args[0], collection, args[1:], skipTests, *shared)
+			return generateModel(command, args[0], args[1:], options)
 		},
 	}
-	command.Flags().BoolVar(&skipTests, "skip-tests", false, skipTestsHelp)
-	command.Flags().StringVar(&collection, "collection", "", "collection name (default: the plural, such as invoiceItems)")
+	command.Flags().BoolVar(&options.skipTests, "skip-tests", false, skipTestsHelp)
+	command.Flags().StringVar(&options.collection, "collection", "", "collection name (default: the plural, such as invoiceItems)")
 	return command
 }
 
@@ -69,15 +75,15 @@ func newDestroyModelCommand(options *engine.Options) *cobra.Command {
 	}
 }
 
-func generateModel(command *cobra.Command, name, collection string, fields []string, skipTests bool, options engine.Options) error {
+func generateModel(command *cobra.Command, name string, fields []string, options modelOptions) error {
 	found, err := project.FindWithDatabase(".")
 	if err != nil {
 		return err
 	}
-	if err := found.CheckVersion(currentVersion()); err != nil {
+	if err := found.CheckVersion(options.version); err != nil {
 		return err
 	}
-	model, err := schema.NewModel(name, collection, fields)
+	model, err := schema.NewModel(name, options.collection, fields)
 	if err != nil {
 		return err
 	}
@@ -94,10 +100,10 @@ func generateModel(command *cobra.Command, name, collection string, fields []str
 		return err
 	}
 	isKept := current != nil && isDifferent && !options.Force
-	if skipTests || isKept {
+	if options.skipTests || isKept {
 		files = scaffold.WithoutTests(files)
 	}
-	report, err := writeGenerated(command, found.Root, files, options)
+	report, err := writeGenerated(command, found.Root, files, *options.Options)
 	if err != nil {
 		return err
 	}
