@@ -1,60 +1,78 @@
-package mongotest_test
+package mongotest
 
 import (
 	"context"
-	"io"
-	"net"
-	"net/url"
-	"os"
+	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/waasi/fibril/pkgs/data/mongo/mongotest"
+	"github.com/waasi/fibril/pkgs/data/mongo"
 )
 
-func TestDatabaseWaitsForAMongoDBThatStartsSlowly(t *testing.T) {
-	running := os.Getenv(mongotest.AddressVariable)
-	if running == "" {
-		t.Skip("set " + mongotest.AddressVariable)
-	}
-	target, err := url.Parse(running)
-	if err != nil {
-		t.Fatal(err)
-	}
-	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = listener.Close() })
-	started, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	t.Cleanup(cancel)
-	go func() {
-		<-started.Done()
-		for {
-			client, err := listener.Accept()
-			if err != nil {
-				return
+const pingTime = 2 * time.Second
+
+var errWrongPassword = errors.New("wrong password")
+
+func timesOut(ctx context.Context) error {
+	pause, cancel := context.WithTimeout(ctx, pingTime)
+	defer cancel()
+	<-pause.Done()
+	return pause.Err()
+}
+
+func TestWaitingForMongoDB(t *testing.T) {
+	answersAfter := func(failures int) func(context.Context) error {
+		return func(ctx context.Context) error {
+			if failures == 0 {
+				return nil
 			}
-			go forward(client, target.Host)
+			failures--
+			return timesOut(ctx)
 		}
-	}()
-	t.Setenv(mongotest.AddressVariable, "mongodb://"+listener.Addr().String()+"/?directConnection=true")
-	t.Setenv(mongotest.RequiredVariable, "1")
-	if database := mongotest.Database(t); database.Ping(t.Context()) != nil {
-		t.Error("the database does not answer")
+	}
+	for name, test := range map[string]struct {
+		ping       func(context.Context) error
+		isRequired bool
+		want       error
+		wait       time.Duration
+	}{
+		"ready":                  {answersAfter(0), true, nil, 0},
+		"starts slowly":          {answersAfter(3), true, nil, 3 * pingTime},
+		"never answers":          {timesOut, true, context.DeadlineExceeded, requiredTimeout},
+		"not required":           {timesOut, false, context.DeadlineExceeded, pingTime},
+		"refuses the connection": {func(context.Context) error { return errWrongPassword }, true, errWrongPassword, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				start := time.Now()
+				err := new(patience).wait(t.Context(), test.ping, test.isRequired)
+				if waited := time.Since(start); !errors.Is(err, test.want) || waited != test.wait {
+					t.Errorf("got %v after %s, want %v after %s", err, waited, test.want, test.wait)
+				}
+			})
+		})
 	}
 }
 
-func forward(client net.Conn, address string) {
-	server, err := (&net.Dialer{}).DialContext(context.Background(), "tcp", address)
+func TestAMissingMongoDBIsWaitedForOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var shared patience
+		for _, want := range []time.Duration{requiredTimeout, pingTime, pingTime} {
+			start := time.Now()
+			if err := shared.wait(t.Context(), timesOut, true); err == nil || time.Since(start) != want {
+				t.Errorf("got %v after %s, want an error after %s", err, time.Since(start), want)
+			}
+		}
+	})
+}
+
+func TestAnUnreachableMongoDBTimesOut(t *testing.T) {
+	database, err := mongo.NewDatabase("mongodb://127.0.0.1:1", "fibril_test")
 	if err != nil {
-		_ = client.Close()
-		return
+		t.Fatal(err)
 	}
-	go func() {
-		_, _ = io.Copy(server, client)
-		_ = server.Close()
-	}()
-	_, _ = io.Copy(client, server)
-	_ = client.Close()
+	if err := database.Ping(t.Context()); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("the wait would not continue after %v", err)
+	}
 }

@@ -26,22 +26,22 @@ func Database(t testing.TB) mongo.Database {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := waitFor(t.Context(), database); err != nil {
+	if err := shared.wait(t.Context(), database.Ping, os.Getenv(RequiredVariable) != ""); err != nil {
 		unavailable(t, "MongoDB did not answer: "+err.Error())
 	}
 	t.Cleanup(func() { remove(t, database) })
 	return database
 }
 
-func waitFor(ctx context.Context, database mongo.Database) error {
+func (shared *patience) wait(ctx context.Context, ping func(context.Context) error, isRequired bool) error {
 	deadline := time.Now().Add(requiredTimeout)
 	for {
-		err := database.Ping(ctx)
-		if !errors.Is(err, context.DeadlineExceeded) || os.Getenv(RequiredVariable) == "" || ctx.Err() != nil || neverAnswered.Load() {
+		err := ping(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) || !isRequired || ctx.Err() != nil || shared.isGone.Load() {
 			return err
 		}
-		if time.Now().After(deadline) {
-			neverAnswered.Store(true)
+		if !time.Now().Before(deadline) {
+			shared.isGone.Store(true)
 			return err
 		}
 	}
