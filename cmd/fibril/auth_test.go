@@ -166,6 +166,9 @@ func TestTokensDoNotReplaceYourChanges(t *testing.T) {
 	addJSON(t, root)
 	handler := "handlers/authentication/sign_in.go"
 	writeSeed(t, root, handler, readSeed(t, root, handler)+"\nconst edited = true\n")
+	const limits = "middlewares/ratelimit/new.go"
+	own := strings.Replace(readSeed(t, root, limits), "100", "200", 1)
+	writeSeed(t, root, limits, own)
 	before := snapshotOf(t, root)
 	if output, err := execute(t, "", "g", "auth", "--provider", "password"); err == nil || !strings.Contains(err.Error(), handler) || !strings.Contains(err.Error(), "--force") {
 		t.Errorf("%v\n%s", err, output)
@@ -177,6 +180,22 @@ func TestTokensDoNotReplaceYourChanges(t *testing.T) {
 	if strings.Contains(readSeed(t, root, handler), "edited") || !strings.Contains(readSeed(t, root, handler), "wantsTokens") {
 		t.Error("--force kept the old file")
 	}
+	if readSeed(t, root, limits) != own {
+		t.Error("--force replaced a file that the message didn't name")
+	}
+}
+
+func TestTokensNoticeYourOwnJSONViews(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.HTML}, models.Mongo)
+	installAuth(t)
+	addJSON(t, root)
+	const views = "views/authentication/json.go"
+	writeSeed(t, root, views, "package authentication\n\nfunc ChangePasswordJSON() any { return nil }\n")
+	before := snapshotOf(t, root)
+	if output, err := execute(t, "", "g", "auth", "--provider", "password"); err == nil || !strings.Contains(err.Error(), views) || !strings.Contains(err.Error(), "--force") {
+		t.Errorf("%v\n%s", err, output)
+	}
+	checkUnchanged(t, before, snapshotOf(t, root))
 }
 
 func TestADryRunOfSignInWritesNothing(t *testing.T) {

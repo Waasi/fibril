@@ -64,6 +64,10 @@ func generateAuth(command *cobra.Command, request authRequest, options engine.Op
 	if len(plan.outdated) > 0 && !options.Force {
 		return errors.New("you changed these files, and tokens for apps need new versions of them:\n  " + strings.Join(plan.outdated, "\n  ") + "\nCommit them, run the command again with --force, then add your changes back")
 	}
+	if len(plan.outdated) > 0 {
+		plan.replaceOutdated()
+		options.Force = false
+	}
 	report, err := writeGenerated(command, found.Root, plan.files, options)
 	if err != nil {
 		return err
@@ -143,13 +147,40 @@ func (plan *authPlan) addAuthentication(found project.Project) error {
 	if err != nil {
 		return err
 	}
-	if hasTokens(found) && !isFile(found.Root, "views/authentication", "json.go") {
+	needsTokens, err := lacksTokens(found)
+	if err != nil {
+		return err
+	}
+	if needsTokens {
 		if plan.outdated, err = replacePages(found, files); err != nil {
 			return err
 		}
 	}
 	plan.files = append(plan.files, files...)
 	return nil
+}
+
+func (plan *authPlan) replaceOutdated() {
+	for index, file := range plan.files {
+		if slices.Contains(plan.outdated, file.Path) {
+			plan.files[index].Update = true
+		}
+	}
+}
+
+func lacksTokens(found project.Project) (bool, error) {
+	if !hasTokens(found) {
+		return false, nil
+	}
+	content, err := readProjectFile(found.Root, signInTypesFile)
+	if err != nil || content == nil {
+		return false, err
+	}
+	fields, err := wiring.Fields(content, "Authentication")
+	if err != nil {
+		return false, fmt.Errorf("%s: %w", signInTypesFile, err)
+	}
+	return !slices.ContainsFunc(fields, func(field wiring.Field) bool { return field.Name == "Tokens" }), nil
 }
 
 func replacePages(found project.Project, files []models.File) ([]string, error) {
@@ -159,19 +190,21 @@ func replacePages(found project.Project, files []models.File) ([]string, error) 
 	}
 	var edited []string
 	for index, file := range files {
-		position := slices.IndexFunc(pages, func(page models.File) bool { return page.Path == file.Path })
-		if position < 0 || bytes.Equal(pages[position].Content, file.Content) {
-			continue
+		var page []byte
+		if position := slices.IndexFunc(pages, func(page models.File) bool { return page.Path == file.Path }); position >= 0 {
+			page = pages[position].Content
 		}
 		current, err := readProjectFile(found.Root, file.Path)
 		if err != nil {
 			return nil, err
 		}
-		if current == nil || bytes.Equal(current, pages[position].Content) {
+		switch {
+		case current == nil || bytes.Equal(page, file.Content) || bytes.Equal(current, file.Content):
+		case page != nil && bytes.Equal(current, page):
 			files[index].Update = true
-			continue
+		default:
+			edited = append(edited, file.Path)
 		}
-		edited = append(edited, file.Path)
 	}
 	return edited, nil
 }

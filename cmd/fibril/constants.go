@@ -9,6 +9,7 @@ const (
 
 	passwordProvider    = "password"
 	accountFile         = "pkgs/models/users/account.go"
+	signInTypesFile     = "types/authentication.go"
 	localSettings       = ".env"
 	authenticationIndex = "createAuthenticationIndexes"
 
