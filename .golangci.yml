@@ -21,6 +21,7 @@ linters:
               desc: "Only pkgs/storage/files recognizes files by their content. Call it instead. See docs/decisions/0006."
         storage-knows-no-other-package:
           files:
+            - "**/pkgs/storage/*.go"
             - "**/pkgs/storage/**/*.go"
             - "!$test"
           deny:

@@ -39,6 +39,7 @@ var (
 	}
 
 	looksLike = map[string][]string{
+		"image/png":                     {"image/apng"},
 		"audio/mp4":                     {"video/mp4", "audio/x-m4a"},
 		"video/mp4":                     {"audio/mp4", "video/quicktime", "video/x-m4v"},
 		"video/quicktime":               {"video/mp4"},

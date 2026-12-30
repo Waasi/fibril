@@ -33,6 +33,7 @@ func TestDetectedTypes(t *testing.T) {
 		"webp":                         {"image", "image/webp", "RIFF\x24\x00\x00\x00WEBPVP8 ", "image/webp"},
 		"gif":                          {"image", "image/gif", "GIF89a\x01\x00\x01\x00", "image/gif"},
 		"no declared type":             {"image", unknownType, "GIF89a\x01\x00\x01\x00", "image/gif"},
+		"animated png":                 {"image", "image/png", "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x01\xe0\x00\x00\x01\x90\b\x06\x00\x00\x00v\xf6\xb3T\x00\x00\x00\bacTL", "image/png"},
 		"jpeg declared as png":         {"image", "image/png", "\xff\xd8\xff\xe0", ""},
 		"pdf":                          {"file", "application/pdf", "%PDF-1.7\n", "application/pdf"},
 		"text":                         {"file", "text/plain", "hello", "text/plain"},

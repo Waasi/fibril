@@ -402,7 +402,9 @@ func (store *rewritten) FindByID(context.Context, models.ID) (episode, error) {
 }
 
 func TestRecordsThatAreNotSavedLeaveNoFiles(t *testing.T) {
-	for name, failure := range map[string]error{"duplicate": models.ErrDuplicate, "deleted meanwhile": models.ErrNotFound} {
+	for name, failure := range map[string]error{
+		"duplicate": models.ErrDuplicate, "deleted meanwhile": models.ErrNotFound, "invalid": fmt.Errorf("too many digits: %w", models.ErrRefused),
+	} {
 		fixture := newFixture()
 		cover := fixture.upload(t, "cover", "a.png", "image/png", png)
 		fixture.store.failure = failure
@@ -479,4 +481,62 @@ func TestStorageProblemsAreNotTheUsersFault(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 	fixture.holds(t)
+}
+
+type fullAfterOne struct {
+	*memory.Storage
+	failure error
+	copies  *int
+}
+
+func (store fullAfterOne) Keep(ctx context.Context, stored storage.Stored, kept storage.Kept) error {
+	if *store.copies++; *store.copies > 1 {
+		return store.failure
+	}
+	return store.Storage.Keep(ctx, stored, kept)
+}
+
+func TestFilesAlreadyCopiedAreRemovedWhenTheNextOneFails(t *testing.T) {
+	for name, test := range map[string]struct {
+		failure error
+		problem string
+	}{
+		"changed meanwhile": {storage.ErrChanged, "Clips has to be uploaded again."},
+		"storage is slow":   {context.DeadlineExceeded, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newFixture()
+			copies := 0
+			fixture.files = files.New[episode](fullAfterOne{fixture.storage, test.failure, &copies})
+			first, second := fixture.upload(t, "clips", "1.png", "image/png", png), fixture.upload(t, "clips", "2.png", "image/png", png)
+			_, err := fixture.files.Create(t.Context(), fixture.store, episode{Clips: []models.StoredFile{*first, *second}})
+			if err == nil || problemsOf(err)["clips[1]"] != test.problem || test.problem == "" && !errors.Is(err, test.failure) {
+				t.Errorf("got %v", err)
+			}
+			if copies != 2 || len(fixture.store.saved) != 0 {
+				t.Errorf("%d copies, saved %v", copies, fixture.store.saved)
+			}
+			fixture.holds(t, first.Key, second.Key)
+		})
+	}
+}
+
+type unreadable struct {
+	*episodes
+}
+
+func (unreadable) FindByID(context.Context, models.ID) (episode, error) {
+	return episode{}, context.DeadlineExceeded
+}
+
+func TestReplacedFilesStayWhenTheRecordCannotBeReadAgain(t *testing.T) {
+	fixture := newFixture()
+	created := fixture.create(t, episode{Cover: fixture.upload(t, "cover", "a.png", "image/png", png)})
+	changed := created
+	changed.Cover = nil
+	updated, err := fixture.files.Update(t.Context(), unreadable{fixture.store}, created.ID, created, changed)
+	if err != nil || updated.Cover != nil {
+		t.Errorf("got %+v, %v", updated, err)
+	}
+	fixture.holds(t, created.Cover.Key)
 }

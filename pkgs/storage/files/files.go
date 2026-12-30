@@ -143,7 +143,7 @@ func (files Files[T]) save(ctx context.Context, current, changed T, write func(T
 	}
 	written, err := write(settled)
 	switch {
-	case errors.Is(err, models.ErrDuplicate) || errors.Is(err, models.ErrNotFound):
+	case errors.Is(err, models.ErrRefused) || errors.Is(err, models.ErrDuplicate) || errors.Is(err, models.ErrNotFound):
 		files.remove(cleaning, result.kept)
 	case err != nil && len(result.kept) > 0:
 		logLeftovers(err, result.kept)

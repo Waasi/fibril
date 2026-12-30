@@ -14,18 +14,23 @@ import (
 	"github.com/waasi/fibril/pkgs/storage"
 )
 
-func readRules(document reflect.Type, prefix string, rules map[string]rule) error {
+func readRules(document reflect.Type, prefix string, parents []reflect.Type, rules map[string]rule) error {
+	parents = append(slices.Clone(parents), document)
 	for _, field := range fieldsOf(document) {
-		inner := field.declared.Type
-		for inner.Kind() == reflect.Pointer || inner.Kind() == reflect.Slice {
-			inner = inner.Elem()
-		}
 		name := joined(prefix, field.name)
+		inner, wrapper := unwrapped(field.declared.Type)
+		if !holdsFiles(inner, nil) {
+			continue
+		}
+		if wrapper != "" {
+			return fmt.Errorf("%s: files can't be in %s, use a list such as []data.File: %w", name, wrapper, ErrTag)
+		}
+		if slices.Contains(parents, inner) {
+			return fmt.Errorf("%s: a model with files can't contain itself: %w", name, ErrTag)
+		}
 		if inner != fileType {
-			if inner.Kind() == reflect.Struct && inner != document {
-				if err := readRules(inner, name, rules); err != nil {
-					return err
-				}
+			if err := readRules(inner, name, parents, rules); err != nil {
+				return err
 			}
 			continue
 		}
@@ -40,6 +45,40 @@ func readRules(document reflect.Type, prefix string, rules map[string]rule) erro
 		rules[name] = parsed
 	}
 	return nil
+}
+
+func unwrapped(outer reflect.Type) (reflect.Type, string) {
+	inner, wrapper := outer, ""
+	for {
+		switch inner.Kind() {
+		case reflect.Map:
+			wrapper = "a map"
+		case reflect.Array:
+			wrapper = "an array"
+		case reflect.Pointer:
+			if inner.Elem().Kind() != reflect.Struct {
+				wrapper = "a pointer to a list"
+			}
+		case reflect.Slice:
+		default:
+			return inner, wrapper
+		}
+		inner = inner.Elem()
+	}
+}
+
+func holdsFiles(document reflect.Type, seen map[reflect.Type]bool) bool {
+	if document == fileType || seen[document] {
+		return document == fileType
+	}
+	if seen == nil {
+		seen = map[reflect.Type]bool{}
+	}
+	seen[document] = true
+	return slices.ContainsFunc(fieldsOf(document), func(field documentField) bool {
+		inner, _ := unwrapped(field.declared.Type)
+		return holdsFiles(inner, seen)
+	})
 }
 
 func parseRule(tag string) (rule, error) {

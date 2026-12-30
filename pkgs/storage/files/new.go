@@ -14,7 +14,7 @@ func New[T any](store storage.Storage) Files[T] {
 	}
 	rules := map[string]rule{}
 	document := reflect.TypeFor[T]()
-	if err := readRules(document, "", rules); err != nil {
+	if err := readRules(document, "", nil, rules); err != nil {
 		panic(fmt.Errorf("%s.%w", document.Name(), err))
 	}
 	return Files[T]{storage: store, settings: settings, rules: rules}
