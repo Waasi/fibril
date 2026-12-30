@@ -85,15 +85,20 @@ shop() {
 	fibril g handler receipt send --formats json --skip-tests >/dev/null
 	fibril g handler report index --formats json --skip-tests >/dev/null
 	cp -r "$snippets/written/." .
-	make generate >/dev/null 2>&1
+	if ! make generate >"$work/generate.txt" 2>&1; then
+		cat "$work/generate.txt"
+		return 1
+	fi
 	go vet ./...
-	go test ./handlers/invoice ./handlers/receipt ./handlers/report ./views/mailers
+	go test ./handlers/authentication ./handlers/invoice ./handlers/receipt ./handlers/report ./views/mailers
 }
 
 cd "$work"
 (demo) >"$work/demo.txt" 2>&1 &
 demo_check=$!
-(shop) || failed=yes
+(shop) &
+shop_check=$!
+wait "$shop_check" || failed=yes
 wait "$demo_check" || failed=yes
 cat "$work/demo.txt"
 

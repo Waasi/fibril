@@ -6,10 +6,7 @@ description: Let mobile apps, other servers and single-page sites sign in with t
 
 If `fibril.json` lists `json`, apps can sign in too. The same addresses answer `Accept: application/json` with tokens instead of a cookie:
 
-```sh
-curl -X POST localhost:3000/sign-in -H 'Accept: application/json' -H 'Content-Type: application/json' \
-  -d '{"email":"ada@example.com","password":"correct horse battery"}'
-```
+<<< @/snippets/written/sign-in.sh
 
 ## Use the tokens
 
