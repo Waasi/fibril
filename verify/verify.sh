@@ -1377,6 +1377,27 @@ switch_api() {
 	step "switching without pages passed"
 }
 
+docs_site() {
+	export TMPDIR=$work/tmp-docs
+	mkdir -p "$TMPDIR" "$work/docs-parent"
+	cp -r "$repo/assets" "$work/docs-parent/assets"
+	(cd "$repo" && tar -c --exclude=docs/node_modules --exclude=docs/.vitepress/dist --exclude=docs/.vitepress/cache docs) | tar -x -C "$work/docs-parent"
+	cd "$work/docs-parent/docs"
+	step "the docs build"
+	npm ci --ignore-scripts --no-audit --no-fund
+	npm test
+	npm run build
+	step "docs passed"
+}
+
+docs_examples() {
+	export TMPDIR=$work/tmp-examples
+	mkdir -p "$TMPDIR"
+	step "the examples in the docs work"
+	"$repo/verify/examples.sh"
+	step "examples passed"
+}
+
 scenario() {
 	local name=$1
 	shift
@@ -1402,6 +1423,15 @@ scenario api lifecycle api json $((base_port + 2))
 scenario full lifecycle full html,json,xml $((base_port + 3))
 scenario violations violations
 scenario ports taken_ports
+scenario docs-examples docs_examples
+has_npm=yes
+command -v npm >/dev/null || has_npm=
+if [[ -n $has_npm ]]; then
+	scenario docs docs_site
+elif [[ -n ${CI:-} ]]; then
+	echo "CI needs npm to build the docs" >&2
+	exit 1
+fi
 scenario reload hot_reload $((base_port + 4))
 scenario mail-pages mail_pages $((base_port + 8))
 if [[ -n $has_mongo ]]; then
@@ -1446,6 +1476,9 @@ report() {
 report >"$evidence/summary.txt"
 if [[ -z $has_mongo ]]; then
 	echo "SKIPPED mongo (needs Docker, mongod or FIBRIL_TEST_MONGO_URI)" >>"$evidence/summary.txt"
+fi
+if [[ -z $has_npm ]]; then
+	echo "SKIPPED docs (needs npm)" >>"$evidence/summary.txt"
 fi
 cat "$evidence/summary.txt"
 ! grep -q FAILED "$evidence/summary.txt"
