@@ -54,18 +54,23 @@ find_ports() {
 	fail "found no $((ports_per_block - 1)) free ports in a row between 20000 and 32000"
 }
 
+fail_server() {
+	local output=$1
+	[[ -z $output ]] || tail -n 50 "$output"
+	fail "$2"
+}
+
 expect_server_running() {
 	local output=$1
 	kill -0 "$server" 2>/dev/null && ! grep -qs 'address already in use' "$output" && return 0
-	[[ -z $output ]] || tail -n 25 "$output"
-	fail "the server stopped before it answered"
+	fail_server "$output" "the server stopped before it answered"
 }
 
 wait_for() {
 	local port=$1 path=$2 text=$3 output=${4:-} deadline=$((SECONDS + patience))
 	until curl -s -m 10 -H 'Accept: application/json' "http://127.0.0.1:$port$path" 2>/dev/null | grep -q "$text"; do
 		expect_server_running "$output"
-		((SECONDS < deadline)) || fail "$path never answered $text"
+		((SECONDS < deadline)) || fail_server "$output" "$path never answered $text"
 		sleep 0.2
 	done
 	expect_server_running "$output"
@@ -280,8 +285,10 @@ start_mongo() {
 		docker run -d --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 "${mongo_options[@]}" >"$evidence/mongod.txt" 2>&1 || mongo_failed "$port"
 		is_ready() { docker exec "$mongo_container" mongosh --quiet --eval 'db.runCommand({ping: 1})' >/dev/null 2>&1; }
 		is_running() {
+			local state
+			state=$(docker inspect -f '{{.State.Running}}' "$mongo_container" 2>/dev/null || true)
 			docker logs "$mongo_container" >"$evidence/mongod.txt" 2>&1
-			[[ $(docker inspect -f '{{.State.Running}}' "$mongo_container" 2>/dev/null) == true ]]
+			[[ $state == true ]]
 		}
 	else
 		return 1
@@ -315,9 +322,12 @@ expect_mongo_failures() {
 }
 
 expect_server_failure() {
-	if (wait_for "$1" /health '"ok"' "$TMPDIR/server.txt") >"$TMPDIR/stopped.txt" 2>&1; then fail "a server that stopped counts as started"; fi
-	cat "$TMPDIR/stopped.txt"
-	grep -qF "$(cat "$TMPDIR/server.txt")" "$TMPDIR/stopped.txt" && grep -q 'FAILED: the server stopped before it answered' "$TMPDIR/stopped.txt" || fail "the output of a server that stopped is missing"
+	local port=$1 reason=$2 output=$3
+	echo "$output" >"$TMPDIR/server.txt"
+	if (wait_for "$port" /health '"ok"' "$TMPDIR/server.txt") >"$TMPDIR/failed.txt" 2>&1; then fail "a server that does not answer counts as started"; fi
+	cat "$TMPDIR/failed.txt"
+	grep -qF "$output" "$TMPDIR/failed.txt" || fail "the server's output is missing"
+	grep -q "FAILED: $reason" "$TMPDIR/failed.txt" || fail "the reason is missing: $reason"
 }
 
 taken_ports() {
@@ -337,14 +347,13 @@ taken_ports() {
 	if docker image inspect mongo:8.0 >/dev/null 2>&1; then
 		FIBRIL_TEST_MONGOD=no-such-mongod expect_mongo_failures "$port" $((port + 1))
 	fi
-	echo 'panic: no settings' >"$TMPDIR/server.txt"
 	false &
 	server=$!
-	expect_server_failure "$port"
-	echo 'listen tcp4: bind: address already in use' >"$TMPDIR/server.txt"
+	expect_server_failure "$port" 'the server stopped before it answered' 'panic: no settings'
 	sleep 60 &
 	server=$!
-	expect_server_failure "$port"
+	expect_server_failure "$port" 'the server stopped before it answered' 'listen tcp4: bind: address already in use'
+	patience=1 expect_server_failure "$port" '/health never answered "ok"' 'Failed to compile'
 	step "taken ports passed"
 }
 
@@ -717,11 +726,11 @@ hot_reload() {
 	local deadline=$((SECONDS + patience))
 	until curl -s -m 10 -H 'Accept: text/html' "http://127.0.0.1:$port/health" | grep -q Reloaded; do
 		expect_server_running "$TMPDIR/server.txt"
-		((SECONDS < deadline)) || fail "the view change was never served"
+		((SECONDS < deadline)) || fail_server "$TMPDIR/server.txt" "the view change was never served"
 		sleep 0.2
 	done
 	kill -TERM "$server"
-	wait "$server" || fail "fibril server did not stop cleanly"
+	wait "$server" || fail_server "$TMPDIR/server.txt" "fibril server did not stop cleanly"
 	cat "$TMPDIR/server.txt"
 	step "hot reload passed"
 }
