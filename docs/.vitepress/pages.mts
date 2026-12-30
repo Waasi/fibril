@@ -12,7 +12,7 @@ export interface Page {
 
 type ReadFile = (path: string) => string
 
-const testedLanguages = ['go', 'templ', 'json']
+const testedLanguages = ['go', 'templ', 'json', 'js']
 const sidebarFile = 'docs/.vitepress/sidebar.mts'
 const frontmatter = /^---\n([\s\S]*?)\n---\n/
 const titleLine = /^# (.+)$/m

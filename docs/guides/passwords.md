@@ -8,9 +8,7 @@ Passwords aren't on the user. Their hashes are in a collection of their own, `pa
 
 To look one up in `mongosh`:
 
-```js
-db.passwords.findOne({ _id: db.users.findOne({ email: "ada@example.com" })._id })
-```
+<<< @/snippets/written/find-password.js
 
 Deleting a user through `deps.Models.Users()` also deletes their password, their links to reset it and their sessions. Deleting the document directly in the database doesn't.
 

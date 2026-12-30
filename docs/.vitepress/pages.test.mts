@@ -61,12 +61,13 @@ test('problems with pages are listed', () => {
   const sidebar = [{ text: 'Reference', items: [{ text: 'Fields', link: '/reference/fields' }, { text: 'Gone', link: '/reference/gone' }] }]
   const sources = {
     'index.md': source('Text.'),
-    'reference/fields.md': source('```go\npackage a\n```\n\n```sh\nls\n```'),
+    'reference/fields.md': source('```go\npackage a\n```\n\n```js\na()\n```\n\n```sh\nls\n```'),
     'reference/hidden.md': '# Hidden\n\nText.\n',
     'decisions/0001-a.md': source('Text.'),
   }
   assert.deepEqual(problemsOf(sources, sidebar), [
     'reference/fields.md: move the go block to docs/snippets/ and include it, so that a test covers it',
+    'reference/fields.md: move the js block to docs/snippets/ and include it, so that a test covers it',
     'reference/hidden.md: add a description to the frontmatter',
     'reference/hidden.md: add the page to docs/.vitepress/sidebar.mts',
     'decisions/0001-a.md: decisions are not published, so exclude the page',

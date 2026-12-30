@@ -3,6 +3,8 @@ package mongo_test
 import (
 	"context"
 	"errors"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -152,5 +154,31 @@ func TestAPasswordThatCannotBeRemovedStopsTheSwitch(t *testing.T) {
 		if err := mongo.EndLinkedSignIns(t.Context(), database, users, "clerkId"); err == nil {
 			t.Errorf("%s can't be changed, but the switch went on", collection)
 		}
+	}
+}
+
+func TestTheDocumentedQueryFindsAPassword(t *testing.T) {
+	content, err := os.ReadFile("../../../docs/snippets/written/find-password.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := regexp.MustCompile(`^db\.(\w+)\.findOne\(\{ (\w+): db\.(\w+)\.findOne\(\{ (\w+): "([^"]+)" \}\)\.(\w+) \}\)\n$`).FindStringSubmatch(string(content))
+	if query == nil {
+		t.Fatalf("this test can't read %s", content)
+	}
+	database := mongotest.Database(t)
+	id := createPerson(t, mongo.NewStore[person](database, "users"))
+	if err := mongo.NewPasswords(database).Save(t.Context(), id, "hash"); err != nil {
+		t.Fatal(err)
+	}
+	var user, password bson.M
+	if err := database.Collection(query[3]).FindOne(t.Context(), bson.M{query[4]: query[5]}).Decode(&user); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.Collection(query[1]).FindOne(t.Context(), bson.M{query[2]: user[query[6]]}).Decode(&password); err != nil {
+		t.Fatal(err)
+	}
+	if password["hash"] != "hash" {
+		t.Errorf("found %v", password)
 	}
 }
