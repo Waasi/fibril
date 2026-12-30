@@ -158,6 +158,41 @@ func TestAProjectsOwnInstructionsAreKept(t *testing.T) {
 	expectSeed(t, root, claudeFile, claude)
 }
 
+func linkSeed(t *testing.T, root, name, target string) {
+	t.Helper()
+	if err := os.Symlink(target, filepath.Join(root, name)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLinkedInstructionsKeepTheirText(t *testing.T) {
+	for link, target := range map[string]string{guideFile: claudeFile, claudeFile: guideFile} {
+		root := seedOlderProject(t)
+		text := readSeed(t, root, claudeFile)
+		removeSeed(t, root, claudeFile)
+		writeSeed(t, root, target, text)
+		linkSeed(t, root, link, target)
+		if output := mustGenerate(t); strings.Contains(output, claudeFile) || strings.Contains(output, guideFile) {
+			t.Errorf("%s links to %s, so there is nothing to do:\n%s", link, target, output)
+		}
+		expectSeed(t, root, guideFile, text)
+		expectSeed(t, root, claudeFile, text)
+	}
+}
+
+func TestALinkToAnotherFileIsNotWrittenThrough(t *testing.T) {
+	root := seedOlderProject(t)
+	text := readSeed(t, root, claudeFile)
+	removeSeed(t, root, claudeFile)
+	writeSeed(t, root, "docs/rules.md", text)
+	linkSeed(t, root, claudeFile, "docs/rules.md")
+	if output := mustGenerate(t); !strings.Contains(output, movesText) {
+		t.Errorf("nothing says what to do with the link:\n%s", output)
+	}
+	expectSeed(t, root, "docs/rules.md", text)
+	expectSeed(t, root, guideFile, text)
+}
+
 func TestAnInterruptedRunIsFinishedByTheNext(t *testing.T) {
 	root := seedOlderProject(t)
 	writeSeed(t, root, guideFile, readSeed(t, root, claudeFile))

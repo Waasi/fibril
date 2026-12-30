@@ -308,7 +308,7 @@ go get github.com/waasi/fibril@latest && go mod tidy
 
 Projects with password sign-in from v0.5.0 get the `PASSWORD_ALGORITHM` setting when you run `fibril g auth --provider password` again. If you changed `cmd/server/authentication.go`, the command shows what to add instead. Deleting a user removes their password as soon as you update fibril. If a model of your own has a method called `SignInEmail`, deleting one of its documents also removes the sign-in data with the same ID.
 
-Projects from v0.6.0 or earlier get `AGENTS.md` and `.agents/skills/fibril/` with the next `fibril g` command. If `CLAUDE.md` is still as v0.5.0 or v0.6.0 wrote it, it becomes the line `@AGENTS.md`. Otherwise it stays as it is, and the command says what to move. See [Working with coding agents](#working-with-coding-agents).
+Projects from v0.6.0 or earlier get `AGENTS.md` and `.agents/skills/fibril/` with the next `fibril g` command. If `CLAUDE.md` is still as v0.5.0 or v0.6.0 wrote it, it becomes the line `@AGENTS.md`. Otherwise it stays as it is, and the command says what to move. If you already have an `AGENTS.md`, both files stay as they are: copy fibril's rules from `CLAUDE.md` into it yourself if they aren't there. See [Working with coding agents](#working-with-coding-agents).
 
 Projects from v0.3.0 or earlier have two more steps:
 

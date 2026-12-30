@@ -14,7 +14,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Instructions for coding agents
 
 - **How to reach it**: `fibril new`, or any `fibril g` command in an older project
-- **What it does**: writes the project's rules to `AGENTS.md`, which `CLAUDE.md` imports, and the fibril skill to `.agents/skills/fibril/` with a copy in `.claude/skills/fibril/`. In an older project it adds what's missing, copies a skill you edited, and turns a `CLAUDE.md` that v0.5.0 or v0.6.0 wrote into the import. It keeps any other `CLAUDE.md` and says what to move. Files you delete afterwards stay deleted. Every `fibril g` command says so when the two copies of the skill differ, and names the one you edited if it can tell.
+- **What it does**: writes the project's rules to `AGENTS.md`, which `CLAUDE.md` imports, and the fibril skill to `.agents/skills/fibril/` with a copy in `.claude/skills/fibril/`. In an older project it adds what's missing, copies a skill you edited, and turns a `CLAUDE.md` that v0.5.0 or v0.6.0 wrote into the import. It keeps any other `CLAUDE.md` and says what to move. If the project already has an `AGENTS.md` of its own, or one of the two files links to the other, both stay as they are. Files you delete afterwards stay deleted. Every `fibril g` command says so when the two copies of the skill differ, and names the one you edited if it can tell.
 
 ## Welcome page
 

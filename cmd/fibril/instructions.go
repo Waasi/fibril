@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -75,7 +76,7 @@ func planInstructions(found project.Project, lock lockfile.Lock) (instructionPla
 		plan.files = append(plan.files, models.File{Path: scaffold.GuidePath, Content: generated[scaffold.GuidePath]})
 	}
 	if isAddingGuide || bytes.Equal(current[scaffold.GuidePath], generated[scaffold.GuidePath]) {
-		if err := plan.pointToGuide(described, current[scaffold.ClaudePath], generated[scaffold.ClaudePath], isAddingGuide); err != nil {
+		if err := plan.pointToGuide(found.Root, described, current[scaffold.ClaudePath], generated[scaffold.ClaudePath], isAddingGuide); err != nil {
 			return instructionPlan{}, err
 		}
 	}
@@ -93,8 +94,9 @@ func planInstructions(found project.Project, lock lockfile.Lock) (instructionPla
 	return plan, nil
 }
 
-func (plan *instructionPlan) pointToGuide(described scaffold.Project, current, pointer []byte, isAddingGuide bool) error {
-	if current == nil || bytes.Contains(current, []byte(scaffold.GuideImport)) {
+func (plan *instructionPlan) pointToGuide(root string, described scaffold.Project, current, pointer []byte, isAddingGuide bool) error {
+	claude := filepath.Join(root, scaffold.ClaudePath)
+	if current == nil || bytes.Contains(current, []byte(scaffold.GuideImport)) || isSameFile(claude, filepath.Join(root, scaffold.GuidePath)) {
 		return nil
 	}
 	isGenerated, err := described.HasWritten(current)
@@ -102,12 +104,26 @@ func (plan *instructionPlan) pointToGuide(described scaffold.Project, current, p
 		return err
 	}
 	switch {
-	case isGenerated:
+	case isGenerated && !isLink(claude):
 		plan.files = append(plan.files, models.File{Path: scaffold.ClaudePath, Content: pointer, Update: true})
 	case isAddingGuide:
-		plan.steps = append(plan.steps, "The instructions are now in "+scaffold.GuidePath+", which many coding agents read. "+scaffold.ClaudePath+" has other text than this fibril writes, so it was kept. Move what you added there to "+scaffold.GuidePath+", then replace all of its text with this line, so that Claude Code reads the same instructions:\n  "+scaffold.GuideImport)
+		plan.steps = append(plan.steps, "The instructions are now in "+scaffold.GuidePath+", which many coding agents read. "+scaffold.ClaudePath+" isn't the file that this fibril writes, so it was kept. Move what you added there to "+scaffold.GuidePath+", then replace all of its text with this line, so that Claude Code reads the same instructions:\n  "+scaffold.GuideImport)
 	}
 	return nil
+}
+
+func isSameFile(first, second string) bool {
+	one, err := os.Stat(first)
+	if err != nil {
+		return false
+	}
+	other, err := os.Stat(second)
+	return err == nil && os.SameFile(one, other)
+}
+
+func isLink(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
 func describeSkills(isSharedPristine, isCopyPristine bool) string {
