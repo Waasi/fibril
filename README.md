@@ -111,12 +111,12 @@ A project created before v0.5.0 needs a newer fibril first. The command says so 
 From then on, `fibril g resource` and `fibril g handler` keep signed-out visitors away from the routes they add. Routes you already had don't change: the command lists the files where anyone can still change data, unless `publicWrites` has those routes. It also lists a file when it can't tell. To protect one, ask for a user in its `routes.go`, before the handler or on the `app.Use` line above it:
 
 ```go
-app.Get("/invoices", router.middlewares.Authentication.RequireUser, router.handlers.Invoices.Index)
+app.Get("/invoices", router.middlewares.Authentication.RequireUser, router.handlers.Invoice.ListInvoices)
 ```
 
 To open a new route to everyone, replace `RequireUser` with `conventions.Public`, and remove its `Unauthenticated` test. If it changes data, add it to `publicWrites` in `fibril.json` too: see [Routes](#routes).
 
-Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON requests get a 401. In a handler, `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none. In tests, `typestest.NewSignedInDeps()` signs every request in, and `typestest.SignInAs(deps, user)` does it as a user you choose. `typestest.NewDeps()` signs nobody in.
+Signed-out visitors are sent to `/sign-in` and come back afterwards. JSON requests get a 401. In a handler, `conventions.CurrentUser[users.User](ctx)` returns the signed-in user, and `false` if there is none. In tests, `typestest.NewSignedInDeps()` signs every request in, and `typestest.SignInAs(deps, user)` does it as a user you saved. `typestest.NewDeps()` signs nobody in.
 
 | Setting | What it is |
 |---|---|
@@ -398,4 +398,8 @@ make lint
 make verify
 ```
 
-`make setup` turns on the git hooks. `make lint` needs [golangci-lint](https://golangci-lint.run) v2 and runs it, then `fibrillint` and `orglint`. `make verify` runs the unit tests and creates, changes, serves and lints real projects. The scenarios with a database need Docker, `mongod`, or `FIBRIL_TEST_MONGO_URI` with the address of a MongoDB server. Without one they are skipped. If Docker or `mongod` is there but MongoDB can't start, `make verify` stops and says why. The output goes to `evidence/`, and `evidence/.verified` names the commit it checked, so commit first. CI runs `make lint` and `go test ./...`, and the tests in `pkgs/data/` with MongoDB, but not `make verify`: run it before you push. To try local changes, run `go install ./cmd/fibril`, then `fibril new demo --fibril-source <path to this repo>`.
+`make setup` turns on the git hooks. `make lint` needs [golangci-lint](https://golangci-lint.run) v2 and runs it, then `fibrillint` and `orglint`. `make verify` runs the unit tests, creates, changes, serves and lints real projects, and builds the docs, which needs npm. The scenarios with a database need Docker, `mongod`, or `FIBRIL_TEST_MONGO_URI` with the address of a MongoDB server. Without one they are skipped. If Docker or `mongod` is there but MongoDB can't start, `make verify` stops and says why. The output goes to `evidence/`, and `evidence/.verified` names the commit it checked, so commit first. CI runs `make lint` and `go test ./...`, and the tests in `pkgs/data/` with MongoDB, but not `make verify`: run it before you push.
+
+The documentation is in `docs/`. To read it while you change it, run `npm ci --ignore-scripts` and `npm run dev` there. Its examples come from generated projects: `verify/examples.sh` checks them, and `verify/examples.sh --update` brings them up to date. A change on `main` is published to [gofibril.dev](https://gofibril.dev) once the build and the examples pass.
+
+To try local changes, run `go install ./cmd/fibril`, then `fibril new demo --fibril-source <path to this repo>`.

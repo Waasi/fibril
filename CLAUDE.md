@@ -25,9 +25,10 @@
 - `pkgs/utils/inflect/`: naming rules, such as plurals and labels
 - `pkgs/utils/testfiles/`: lists the tests a folder has
 - `pkgs/toolchain/`: runs external commands and backs `fibril doctor`
-- `verify/`: the end-to-end test. `clerk_page.mjs` checks the script of Clerk's pages with Node.js.
+- `verify/`: the end-to-end test. `examples.sh` checks the code that the docs show. `clerk_page.mjs` checks the script of Clerk's pages with Node.js.
 - `tools/`: a separate `go.mod` for lint tools only this repo uses, so generated projects don't inherit them
 - `assets/`: the logo files the README shows
+- `docs/`: the documentation site, built with VitePress. `.vitepress/` has its settings, theme and checks, and `snippets/` the code that pages show. Don't edit `snippets/{demo,shop,members}` or a `message.txt`: `verify/examples.sh --update` writes them.
 - `docs/decisions/`: one record per approved decision
 
 Templates end in `.tmpl` and use `[%` and `%]` as delimiters.

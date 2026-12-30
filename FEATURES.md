@@ -140,3 +140,8 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/data`, and `data/mongo`, `data/migrate` or `data/forms` under it
 - **What it does**: gives every model one `Store` interface with a query builder, pages, validation messages and timestamps, whatever the database. `forms` reads, saves and refills HTML forms. A repeated ID or a repeated value in a unique index is a `data.ErrDuplicate`. Unique indexes ignore missing and empty values, so many records can have none.
+
+## Documentation site
+
+- **How to reach it**: https://gofibril.dev, from the pages in `docs/`
+- **What it does**: explains fibril, with search, a sidebar, and light and dark mode. `/llms.txt` lists every page with a summary and `/llms-full.txt` has all of them as Markdown. The code it shows comes from generated projects or is run in one, the reference pages are compared with the commands, flags, field types, settings and lint rules in the code, and a change on `main` is only published if those checks pass
