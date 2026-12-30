@@ -1380,8 +1380,7 @@ switch_api() {
 docs_site() {
 	export TMPDIR=$work/tmp-docs
 	mkdir -p "$TMPDIR" "$work/docs-parent"
-	cp -r "$repo/assets" "$work/docs-parent/assets"
-	(cd "$repo" && tar -c --exclude=docs/node_modules --exclude=docs/.vitepress/dist --exclude=docs/.vitepress/cache docs) | tar -x -C "$work/docs-parent"
+	(cd "$repo" && git ls-files -z | tar -c --null -T -) | tar -x -C "$work/docs-parent"
 	cd "$work/docs-parent/docs"
 	step "the docs build"
 	npm ci --ignore-scripts --no-audit --no-fund

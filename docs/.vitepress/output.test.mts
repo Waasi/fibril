@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { siteProblems } from './output.mts'
+import { readmeProblems, siteProblems } from './output.mts'
 
 const text = {
   'index.html': '<h1 id="fibril"></h1><a href="/guides/routes#access">Access</a><a href="#fibril">Top</a>',
@@ -31,4 +31,50 @@ test('a page that is missing in the text files is a problem', () => {
 
 test('published decisions, a missing search or a missing domain are problems', () => {
   assert.deepEqual(problems({}, ['decisions/0001-a.html']), ['decisions are published: decisions/0001-a.html', 'the search index is missing', 'CNAME is missing'])
+})
+
+const readmeWith = (markdown: string) => {
+  const files = ['index.html', 'guides/routes.html', 'upgrading/index.html', '404.html', 'llms.txt']
+  return readmeProblems(markdown, files, { ...text, 'upgrading/index.html': '' }, (path) => ['assets/logo.svg', 'docs/'].includes(path))
+}
+
+test('a README with working links has no problems', () => {
+  const links = ['https://gofibril.dev', 'https://gofibril.dev/', 'https://gofibril.dev/guides/routes', 'https://gofibril.dev/guides/routes?a=1#access', 'https://gofibril.dev/upgrading/', 'https://gofibril.dev/llms.txt', 'assets/logo.svg', 'docs/']
+  assert.deepEqual(readmeWith(links.map((link) => `[a](${link})`).join('\n')), [])
+})
+
+test('links to other sites are not checked', () => {
+  assert.deepEqual(readmeWith('[a](https://gofiber.io/gone) [b](mailto:a@example.com) <https://example.com/gone>'), [])
+})
+
+test('links in code are not checked', () => {
+  assert.deepEqual(readmeWith('```md\n[a](gone.md)\n```\n\n`[a](gone.md)`'), [])
+})
+
+test('an address that the site does not have is a problem', () => {
+  for (const path of ['/gone', '/guides', '/guides/', '/guides/routes/', '/upgrading', '/404', '/gone.txt']) {
+    assert.deepEqual(readmeWith(`[a](https://gofibril.dev${path})`), [`README.md: no page or file at https://gofibril.dev${path}`])
+  }
+})
+
+test('a heading that the page does not have is a problem', () => {
+  assert.deepEqual(readmeWith('[a](https://gofibril.dev/guides/routes#gone)'), ['README.md: no heading for https://gofibril.dev/guides/routes#gone'])
+})
+
+test('another address of the site is a problem', () => {
+  for (const site of ['http://gofibril.dev', 'https://www.gofibril.dev']) {
+    assert.deepEqual(readmeWith(`[a](${site}/guides/routes)`), [`README.md: start ${site}/guides/routes with https://gofibril.dev`])
+  }
+})
+
+test('every kind of link is checked', () => {
+  const gone = ['README.md: no file at gone.svg']
+  for (const markdown of ['[a](gone.svg)', '![a](gone.svg "Title")', '[a][b]\n\n[b]: gone.svg', '<a href="gone.svg">a</a>', '<img src="gone.svg">', "<img src='gone.svg'>", '<source srcset="assets/logo.svg 1x, gone.svg 2x">']) {
+    assert.deepEqual(readmeWith(markdown), gone, markdown)
+  }
+  assert.deepEqual(readmeWith('<https://gofibril.dev/gone>'), ['README.md: no page or file at https://gofibril.dev/gone'])
+})
+
+test('a link to a heading of the README is a problem', () => {
+  assert.deepEqual(readmeWith('[a](#install)'), ['README.md: link #install to its page on https://gofibril.dev instead'])
 })
