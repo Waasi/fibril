@@ -8,3 +8,27 @@ on:
 jobs:
   ci:
     uses: waasi/wastack/.github/workflows/go-ci.yml@v2
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      FIBRIL_TEST_MONGO_URI: mongodb://127.0.0.1:27017
+      FIBRIL_TEST_MONGO_REQUIRED: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Start MongoDB
+        run: |
+          docker run -d --name mongo -p 127.0.0.1:27017:27017 mongo:8.0 --setParameter ttlMonitorSleepSecs=1
+          timeout 60 sh -c 'until docker exec mongo mongosh --quiet --eval "db.runCommand({ping: 1})"; do sleep 1; done'
+
+      - name: Test
+        run: go test ./pkgs/data/...
