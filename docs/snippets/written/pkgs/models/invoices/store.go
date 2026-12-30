@@ -8,5 +8,5 @@ import (
 
 type Store interface {
 	data.Store[Invoice]
-	LargerThan(ctx context.Context, total int) ([]Invoice, error)
+	LargerThan(ctx context.Context, total, page int) (data.Page[Invoice], error)
 }

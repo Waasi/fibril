@@ -8,7 +8,6 @@ import (
 	"shop/pkgs/models/invoices"
 )
 
-func (store InvoiceStore) LargerThan(ctx context.Context, total int) ([]invoices.Invoice, error) {
-	page, err := store.Find(ctx, data.Where(data.GreaterThan("total", total)).SortByDescending("total"))
-	return page.Items, err
+func (store InvoiceStore) LargerThan(ctx context.Context, total, page int) (data.Page[invoices.Invoice], error) {
+	return store.Find(ctx, data.Where(data.GreaterThan("total", total)).SortByDescending("total").Page(page))
 }

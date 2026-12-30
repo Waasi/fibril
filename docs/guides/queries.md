@@ -10,7 +10,9 @@ Every model has the same methods: `Create`, `Find`, `FindOne`, `FindByID`, `Coun
 
 <<< @/snippets/written/handlers/report/index.go#query
 
-The conditions are `Equal`, `NotEqual`, `GreaterThan`, `LessThan` and `In`. Join them with `And` and `Or`. `page.Items` has the records, and `page.Total` how many there are in all pages.
+The conditions are `Equal`, `NotEqual`, `GreaterThan`, `LessThan` and `In`. Join them with `And` and `Or`. `page.Items` has the records of this page, `page.HasMore` says if there is another one, and `page.Total` how many records there are in all pages.
+
+A page has 25 records. Choose another number with `PageSize`, such as `query.PageSize(100)`.
 
 `FindByID` and `FindOne` return `data.ErrNotFound` if there is no such record. Return it from a handler, and the app answers with a 404.
 
