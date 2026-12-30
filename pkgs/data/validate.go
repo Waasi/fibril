@@ -75,6 +75,10 @@ func FieldErrorsOf(err error) (FieldErrors, bool) {
 	if errors.As(err, &refused) {
 		return refused.fields, true
 	}
+	var explained explainedError
+	if errors.As(err, &explained) {
+		return explained.FieldErrors(), true
+	}
 	if errors.Is(err, ErrInvalidID) || errors.Is(err, ErrInvalidDecimal) {
 		return FieldErrors{"": "Not saved: " + err.Error() + "."}, true
 	}

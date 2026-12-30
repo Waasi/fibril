@@ -1,7 +1,9 @@
 package forms
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"reflect"
 	"testing"
@@ -130,5 +132,30 @@ func TestFilesShowTheirName(t *testing.T) {
 	file := stored("files/a", "a.png")
 	if Text(file) != "a.png" || Text(&file) != "a.png" || Text(data.File{}) != nothing || Text((*data.File)(nil)) != nothing {
 		t.Errorf("got %q, %q, %q", Text(file), Text(&file), Text(data.File{}))
+	}
+}
+
+type refusedFile struct{}
+
+func (refusedFile) Error() string { return "refused" }
+
+func (refusedFile) FieldErrors() map[string]string {
+	return map[string]string{"clips[1]": "Clips must be at most 1 KB."}
+}
+
+func TestRefusedFilesGoBackToTheForm(t *testing.T) {
+	var shown State
+	err := Submit(t.Context(), Submission[episode]{
+		ContentType: jsonMediaType, Body: []byte(`{"clips": [{"key": "uploads/a"}, {"key": "uploads/b"}], "audio": {"key": "uploads/c"}}`),
+		Save: func(context.Context, episode) (episode, error) {
+			return episode{}, fmt.Errorf("save: %w", refusedFile{})
+		},
+		Invalid: func(document episode, state State) error {
+			shown = state
+			return nil
+		},
+	})
+	if err != nil || shown.Error("clips") != "Clips must be at most 1 KB." || shown.Value("clips[1].key") != "uploads/b" {
+		t.Errorf("got %v, %v", shown.Errors(), err)
 	}
 }

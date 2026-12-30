@@ -75,3 +75,8 @@ type refusedValues struct {
 	fields FieldErrors
 	causes []error
 }
+
+type explainedError interface {
+	error
+	FieldErrors() map[string]string
+}
