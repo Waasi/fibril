@@ -27,6 +27,7 @@ func newRootCommand() *cobra.Command {
 		newMigrateCommand(options),
 		newRollbackCommand(options),
 		newStatusCommand(options),
+		newCleanStorageCommand(options),
 		newRoutesCommand(),
 		newLintCommand(),
 		newDoctorCommand(),

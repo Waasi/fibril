@@ -1,0 +1,185 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/waasi/fibril/pkgs/generator/engine"
+	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/generator/scaffold"
+	"github.com/waasi/fibril/pkgs/generator/wiring"
+	"github.com/waasi/fibril/pkgs/models"
+	"github.com/waasi/fibril/pkgs/storage"
+)
+
+type storageRequest struct {
+	adapter   string
+	version   string
+	skipTests bool
+}
+
+type storagePlan struct {
+	filePlan
+	hasOwnStorage bool
+}
+
+func newGenerateStorageCommand(shared *engine.Options) *cobra.Command {
+	request := storageRequest{version: currentVersion()}
+	command := &cobra.Command{
+		Use:     "storage",
+		Short:   "Set up where the app keeps files",
+		Example: "  fibril g storage",
+		Args:    cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			return generateStorage(command, request, *shared)
+		},
+	}
+	command.Flags().StringVar(&request.adapter, "adapter", diskAdapter, "set up an adapter: disk (a folder, for development)")
+	command.Flags().BoolVar(&request.skipTests, "skip-tests", false, skipTestsHelp)
+	return command
+}
+
+func newCleanStorageCommand(options *engine.Options) *cobra.Command {
+	return &cobra.Command{
+		Use:   storage.CleanArgument,
+		Short: "Remove uploads that were never saved",
+		Args:  cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			found, err := project.Find(".")
+			if err != nil {
+				return err
+			}
+			if err := checkCleaning(found.Root); err != nil {
+				return err
+			}
+			if options.DryRun {
+				printLine(command, "Would remove the uploads that were never saved and are older than STORAGE_CLEAN_AFTER, 24h by default.")
+				return nil
+			}
+			return alreadyReported(runnerFor(command, found.Root).Run(command.Context(), "go", "run", "./cmd/server", storage.CleanArgument))
+		},
+	}
+}
+
+func checkCleaning(root string) error {
+	isDeclared, err := declares(root, storageDependency, nil)
+	if err != nil {
+		return err
+	}
+	if !isDeclared {
+		return errors.New("this project keeps no files: run fibril g storage first")
+	}
+	server, err := readPackage(root, "cmd/server")
+	if err != nil {
+		return err
+	}
+	if !mentions(server, cleaningCall) {
+		return errors.New("cmd/server doesn't clean the storage, so this would start the server. Call this before the server starts, and stop if it returns true:\n  storage." + cleaningCall + "context.Background(), store, os.Args[1:])")
+	}
+	return nil
+}
+
+func generateStorage(command *cobra.Command, request storageRequest, options engine.Options) error {
+	if request.adapter != diskAdapter {
+		return fmt.Errorf("unknown adapter %q: choose %s", request.adapter, diskAdapter)
+	}
+	found, err := project.Find(".")
+	if err != nil {
+		return err
+	}
+	if err := found.CheckStorageVersion(request.version); err != nil {
+		return err
+	}
+	plan, err := planStorage(found, request.skipTests)
+	if err != nil {
+		return err
+	}
+	report, err := writeGenerated(command, found.Root, plan.files, options)
+	if err != nil {
+		return err
+	}
+	printReport(command, report, options.DryRun)
+	for _, step := range plan.manual {
+		printLine(command, "\n"+step)
+	}
+	if !plan.hasOwnStorage && !isFile(found.Root, localSettings) {
+		printLine(command, "\nThe server doesn't start without STORAGE. Set it in the environment:\n  "+diskSetting)
+	}
+	return nil
+}
+
+func planStorage(found project.Project, skipTests bool) (storagePlan, error) {
+	provided, err := providedValue(found.Root, storageDependency)
+	if err != nil {
+		return storagePlan{}, err
+	}
+	plan := storagePlan{hasOwnStorage: provided != "" && provided != generatedStorage}
+	declare := func(content []byte) ([]byte, error) { return wiring.Declare(content, storageDependency) }
+	if err := plan.edit(found.Root, "types", declare); err != nil {
+		return storagePlan{}, fmt.Errorf("%w\nGive Deps in types/ this field, then run the command again:\n  Storage storage.Storage\nfrom %q. If the name storage is taken, import it as fibrilstorage and write Storage fibrilstorage.Storage", err, storageDependency.Import)
+	}
+	if err := plan.connectServer(found, provided); err != nil {
+		return storagePlan{}, err
+	}
+	serve := func(content []byte) ([]byte, error) {
+		return wiring.UseNext(content, servedFiles, storageDependency.Import)
+	}
+	if err := plan.editOrExplain(found.Root, "routers", serve, "In routers/, import "+storageDependency.Import+" and add this after app.Use(conventions.Recover(), ...):\n  app.Use("+servedFiles+")"); err != nil {
+		return storagePlan{}, err
+	}
+	if skipTests {
+		return plan, nil
+	}
+	return plan, plan.addToTests(found, storageDependency.Name, "memory.New()", memoryImport)
+}
+
+func (plan *storagePlan) connectServer(found project.Project, provided string) error {
+	if plan.hasOwnStorage {
+		return nil
+	}
+	if provided == "" {
+		provide := func(content []byte) ([]byte, error) {
+			return wiring.Provide(content, storageDependency.Name, generatedStorage)
+		}
+		if err := plan.editOrExplain(found.Root, "cmd/server", provide, "In cmd/server, set this in types.Deps{...}:\n  Storage: "+generatedStorage+","); err != nil {
+			return err
+		}
+	}
+	known, err := declaredIn(found.Root, "cmd/server")
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(known, "newStorage") {
+		if isFile(found.Root, storageFile) {
+			return errors.New(storageFile + " exists but doesn't declare newStorage: rename it first")
+		}
+		files, err := scaffold.StorageSupport{}.Files()
+		if err != nil {
+			return err
+		}
+		plan.files = append(plan.files, files...)
+	}
+	for _, name := range []string{exampleSettings, localSettings} {
+		if err := plan.addLines(found.Root, name, []string{diskSetting}); err != nil {
+			return err
+		}
+	}
+	return plan.ignoreFiles(found.Root)
+}
+
+func (plan *storagePlan) ignoreFiles(root string) error {
+	current, err := readProjectFile(root, ".gitignore")
+	if err != nil || slices.Contains(strings.Fields(string(current)), diskFolder) {
+		return err
+	}
+	content := string(current)
+	if content != "" && !strings.HasSuffix(content, "\n") {
+		content += "\n"
+	}
+	plan.replace(models.File{Path: ".gitignore", Content: []byte(content + diskFolder + "\n"), Update: current != nil})
+	return nil
+}

@@ -3,6 +3,9 @@ package routers
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
+[%- if .Storage%]
+	"github.com/waasi/fibril/pkgs/storage"
+[%- end%]
 
 	"[%.Module%]/handlers"
 	"[%.Module%]/middlewares"
@@ -14,6 +17,9 @@ func NewApp(deps types.Deps) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: conventions.NewErrorHandler(errorFormats)})
 	shared := middlewares.New(deps)
 	app.Use(conventions.Recover(), conventions.Flash()[%if .CrossOrigin%], shared.CrossOrigin.Protect[%end%])
+[%- if .Storage%]
+	app.Use(conventions.ServeFiles(storage.NewLinks(deps.Storage)))
+[%- end%]
 	New(handlers.New(deps), shared).Register(app)
 	return app
 }

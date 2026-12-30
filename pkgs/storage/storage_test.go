@@ -1,6 +1,7 @@
 package storage_test
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -117,4 +118,48 @@ func TestWrongSettingsStopTheApp(t *testing.T) {
 		}
 	}()
 	storage.NewLinks(memory.New())
+}
+
+func TestCleaningRunsOnlyWhenAsked(t *testing.T) {
+	for name, test := range map[string]struct {
+		arguments  []string
+		isCleaning bool
+	}{"no arguments": {nil, false}, "another argument": {[]string{"serve", "storage:clean"}, false}, "cleaning": {[]string{"storage:clean"}, true}} {
+		store := memory.New()
+		if _, err := store.Upload(t.Context(), storage.Upload{Key: storage.NewUploadKey(5), Type: "text/plain", Lifetime: time.Minute}); err != nil {
+			t.Fatal(err)
+		}
+		if isCleaning, err := storage.CleanUp(t.Context(), store, test.arguments); err != nil || isCleaning != test.isCleaning {
+			t.Errorf("%s: %v, %v", name, isCleaning, err)
+		}
+	}
+}
+
+func TestCleaningRemovesOnlyOldUploads(t *testing.T) {
+	for setting, before := range map[string]time.Duration{"": 24 * time.Hour, "48h": 48 * time.Hour} {
+		t.Setenv("STORAGE_CLEAN_AFTER", setting)
+		cleaner := &cleaner{Storage: memory.New()}
+		if _, err := storage.CleanUp(t.Context(), cleaner, []string{"storage:clean"}); err != nil {
+			t.Fatal(err)
+		}
+		if age := time.Since(cleaner.before); age < before || age > before+time.Minute {
+			t.Errorf("%q removes uploads older than %s", setting, age)
+		}
+	}
+	t.Setenv("STORAGE_CLEAN_AFTER", "soon")
+	for _, arguments := range [][]string{{"storage:clean"}, nil} {
+		if _, err := storage.CleanUp(t.Context(), memory.New(), arguments); !errors.Is(err, storage.ErrSetting) {
+			t.Errorf("%v accepts a wrong setting: %v", arguments, err)
+		}
+	}
+}
+
+type cleaner struct {
+	*memory.Storage
+	before time.Time
+}
+
+func (cleaner *cleaner) Clean(_ context.Context, before time.Time) (int, error) {
+	cleaner.before = before
+	return 0, nil
 }

@@ -58,6 +58,10 @@ func (project Project) CheckMailVersion(current string) error {
 	return project.checkVersion(firstWithMail, current)
 }
 
+func (project Project) CheckStorageVersion(current string) error {
+	return project.checkVersion(firstWithStorage, current)
+}
+
 func (project Project) CheckAuthVersion(current string) error {
 	return project.checkVersion(firstWithAuth, current)
 }

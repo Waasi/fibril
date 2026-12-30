@@ -8,15 +8,16 @@ import (
 )
 
 var (
-	pingerDependency = regexp.MustCompile(`(?m)^\s+Pinger\s+Pinger$`)
-	mailerDependency = wiring.Dependency{Name: "Mailer", Type: "Mailer", Import: "github.com/waasi/fibril/pkgs/mail"}
-	authDependency   = wiring.Dependency{Name: "Auth", Type: "Authentication"}
-	usersCollection  = regexp.MustCompile(`NewStore\[users\.User\b[^\]]*\]\(\s*\w+,\s*"([^"]+)",?\s*\)`)
-	holdsUsers       = regexp.MustCompile(`NewStore\[users\.User\b`)
-	uniqueEmail      = regexp.MustCompile(`EnsureUniqueIndexes\([^)]*"email"`)
-	clerkLine        = regexp.MustCompile(`(?m)^[ \t]*@clerk\(\)[ \t]*\n`)
-	serverModels     = regexp.MustCompile(`^\w+\.New\((\w+)\)$`)
-	authFolders      = map[string][]string{
+	pingerDependency  = regexp.MustCompile(`(?m)^\s+Pinger\s+Pinger$`)
+	mailerDependency  = wiring.Dependency{Name: "Mailer", Type: "Mailer", Import: "github.com/waasi/fibril/pkgs/mail"}
+	storageDependency = wiring.Dependency{Name: "Storage", Type: "Storage", Import: "github.com/waasi/fibril/pkgs/storage"}
+	authDependency    = wiring.Dependency{Name: "Auth", Type: "Authentication"}
+	usersCollection   = regexp.MustCompile(`NewStore\[users\.User\b[^\]]*\]\(\s*\w+,\s*"([^"]+)",?\s*\)`)
+	holdsUsers        = regexp.MustCompile(`NewStore\[users\.User\b`)
+	uniqueEmail       = regexp.MustCompile(`EnsureUniqueIndexes\([^)]*"email"`)
+	clerkLine         = regexp.MustCompile(`(?m)^[ \t]*@clerk\(\)[ \t]*\n`)
+	serverModels      = regexp.MustCompile(`^\w+\.New\((\w+)\)$`)
+	authFolders       = map[string][]string{
 		passwordProvider: {"handlers/authentication", "routers/authentication", "views/authentication", "middlewares/authentication", "middlewares/ratelimit"},
 		clerkProvider:    {"handlers/authentication", "routers/authentication", "views/authentication", "middlewares/authentication"},
 	}

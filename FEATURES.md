@@ -108,8 +108,8 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## Upgrade check
 
-- **How to reach it**: `fibril g handler`, `g resource`, `g model`, `g mailer` or `g auth` in a project with an older fibril
-- **What it does**: refuses when the new code needs a newer library and prints the command that updates it. New routes need v0.5.0, for `conventions.Public`; password sign-in needs v0.6.0, for `Settings.Algorithm`; models need v0.4.0. Adds the shared files an older project is missing, instructions for coding agents included.
+- **How to reach it**: `fibril g handler`, `g resource`, `g model`, `g mailer`, `g storage` or `g auth` in a project with an older fibril
+- **What it does**: refuses when the new code needs a newer library and prints the command that updates it. New routes need v0.5.0, for `conventions.Public`; password sign-in needs v0.6.0, for `Settings.Algorithm`; `fibril g storage` needs v0.8.0; models need v0.4.0. Adds the shared files an older project is missing, instructions for coding agents included.
 
 ## Runtime conventions
 
@@ -143,8 +143,8 @@ One entry per feature. Update this file when a feature is added, changed or remo
 
 ## File storage
 
-- **How to reach it**: `github.com/waasi/fibril/pkgs/storage`, with `storage/files`, `storage/disk` and `storage/memory` under it, and `conventions.ServeFiles`. Model fields have the type `data.File` and a `file` tag.
-- **What it does**: `files.New` reads the limits in a model's `file` tags. `Link` gives an upload link for a field, after checking the size and type. `Create`, `Update` and `Delete` save a record together with its files: they check each upload's size and real type, keep it under a new random key, and delete replaced files once the record is saved. `Show` adds links to view the files, which expire, except for public fields. `forms` reads only the key and name of a file, and keeps the details of files that didn't change.
+- **How to reach it**: `fibril g storage`, with `--adapter disk` and `--skip-tests`, `fibril storage:clean`, and `github.com/waasi/fibril/pkgs/storage`, with `storage/files`, `storage/disk` and `storage/memory` under it, and `conventions.ServeFiles`. Model fields have the type `data.File` and a `file` tag.
+- **What it does**: `fibril g storage` connects a `Storage` to `Deps`, the server, the routers and the tests, or prints the lines to add if those files have another shape. `STORAGE` picks the adapter, and the server doesn't start without it. `fibril storage:clean` removes uploads that were never saved, and so does the server program with the argument `storage:clean`. `files.New` reads the limits in a model's `file` tags. `Link` gives an upload link for a field, after checking the size and type. `Create`, `Update` and `Delete` save a record together with its files: they check each upload's size and real type, keep it under a new random key, and delete replaced files once the record is saved. `Show` adds links to view the files, which expire, except for public fields. `forms` reads only the key and name of a file, and keeps the details of files that didn't change.
 
 ## Documentation site
 

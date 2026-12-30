@@ -7,6 +7,9 @@ import (
 [%- if .Mailer%]
 	"github.com/waasi/fibril/pkgs/mail/mailtest"
 [% end%]
+[%- if .Storage%]
+	"github.com/waasi/fibril/pkgs/storage/memory"
+[% end%]
 	"[%.Module%]/types"
 )
 [%- if .Pinger%]
@@ -30,6 +33,9 @@ func NewDeps() types.Deps {
 [%- end%]
 [%- if .Mailer%]
 		Mailer: mailtest.New(),
+[%- end%]
+[%- if .Storage%]
+		Storage: memory.New(),
 [%- end%]
 	}
 }

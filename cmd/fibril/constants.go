@@ -34,4 +34,13 @@ const (
 	mailtestImport  = "github.com/waasi/fibril/pkgs/mail/mailtest"
 	sesImport       = "github.com/waasi/fibril/pkgs/mail/ses"
 	sesCase         = "mailer, err := ses.New(context.Background(), os.Getenv(\"MAIL_FROM\"))\nif err != nil {\n\tlog.Fatal(err)\n}\nreturn mailer"
+
+	diskAdapter      = "disk"
+	diskSetting      = "STORAGE=" + diskAdapter
+	diskFolder       = "/storage/"
+	generatedStorage = "newStorage()"
+	storageFile      = "cmd/server/storage.go"
+	memoryImport     = "github.com/waasi/fibril/pkgs/storage/memory"
+	servedFiles      = "conventions.ServeFiles(storage.NewLinks(deps.Storage))"
+	cleaningCall     = "CleanUp("
 )

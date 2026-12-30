@@ -101,6 +101,19 @@ fibril g mailer --adapter ses
 | `--adapter` | none | Sets up an adapter: `console` prints emails, `ses` sends them with Amazon SES |
 | `--skip-tests` | off | Doesn't create tests |
 
+## fibril generate storage
+
+Sets up where the app keeps files, and writes `STORAGE=disk` to `.env` and `.env.example`. Running it again changes nothing.
+
+```sh
+fibril g storage
+```
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--adapter` | `disk` | Sets up an adapter: `disk` keeps files in the folder `storage/`, for development |
+| `--skip-tests` | off | Doesn't give tests a storage |
+
 ## fibril generate auth
 
 Adds [sign-in](/guides/sign-in) with a password or with Clerk, or [switches](/guides/switch-sign-in) from one to the other.
@@ -178,6 +191,14 @@ Runs the app and restarts it when a file changes. `fibril s` does the same.
 
 ```sh
 fibril server
+```
+
+## fibril storage:clean
+
+Removes uploads that were never saved and are older than `STORAGE_CLEAN_AFTER`. In production, run the server program with the same argument every day, such as `./server storage:clean`: it cleans and stops.
+
+```sh
+fibril storage:clean
 ```
 
 ## fibril routes

@@ -24,6 +24,7 @@ type Support struct {
 	Components  bool
 	Pinger      bool
 	Mailer      bool
+	Storage     bool
 }
 
 type Email struct {
@@ -183,3 +184,5 @@ type actionValues struct {
 	resourceValues
 	Action Action
 }
+
+type StorageSupport struct{}

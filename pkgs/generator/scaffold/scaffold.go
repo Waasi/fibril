@@ -128,6 +128,10 @@ func (support EmailSupport) Files() ([]models.File, error) {
 	return withTempl(files, support.HTML), err
 }
 
+func (support StorageSupport) Files() ([]models.File, error) {
+	return render("templates/storagesupport", support)
+}
+
 func (migration Migration) Files() ([]models.File, error) {
 	return render("templates/migration", migration)
 }

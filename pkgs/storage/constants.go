@@ -4,6 +4,7 @@ import "time"
 
 const (
 	Path          = "/storage/"
+	CleanArgument = "storage:clean"
 	MaximumSize   = 5 << 30
 	StartLength   = 4096
 	publicFolder  = "public/"

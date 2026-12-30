@@ -5,8 +5,8 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 evidence=$repo/evidence
 work=$(mktemp -d)
 bin=$work/bin
-port_blocks=750
-ports_per_block=16
+port_blocks=600
+ports_per_block=20
 patience=300
 
 mongo_container=fibril-verify-$$
@@ -984,6 +984,60 @@ clerk_pages() {
 	step "Clerk pages passed"
 }
 
+storage() {
+	local port=$1 name=AAAAAAAAAAAAAAAAAAAAAAAAAA before server answer
+	create_with_mongo files json
+	step "fibril g storage"
+	if fibril storage:clean >"$TMPDIR/clean.txt" 2>&1; then fail "a project without a storage was cleaned"; fi
+	grep -q 'run fibril g storage first' "$TMPDIR/clean.txt" || fail "nothing says how to add a storage"
+	before=$(snapshot)
+	fibril g storage --dry-run
+	[[ $(snapshot) == "$before" ]] || fail "--dry-run changed files"
+	fibril g storage
+	before=$(snapshot)
+	fibril g storage
+	[[ $(snapshot) == "$before" ]] || fail "adding the storage twice changed files"
+	make lint
+	make verify
+
+	step "the server needs to know where files go"
+	go build -o "$TMPDIR/server" ./cmd/server
+	refuse_to_start "$port" 'STORAGE is not set' STORAGE=
+	refuse_to_start "$port" 'STORAGE is "nope"' STORAGE=nope
+	refuse_to_start "$port" 'STORAGE_VIEW_LIFETIME is "soon"' STORAGE_VIEW_LIFETIME=soon
+	if grep -q '^goroutine' "$TMPDIR/refused.txt"; then fail "a wrong setting ends in a stack trace"; fi
+
+	step "public files have a permanent link"
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
+	git check-ignore storage/signing.key || fail "stored files are not ignored"
+	printf hello >"storage/public/$name"
+	printf '{"type": "text/plain", "createdAt": "2026-01-01T00:00:00Z"}' >"storage/public/$name.json"
+	answer=$(curl -sSL -r 1-3 -w '\n%{http_code} %{num_redirects} %{content_type}' "http://127.0.0.1:$port/storage/public/$name")
+	echo "$answer"
+	[[ $answer == $'ell\n206 1 text/plain' ]] || fail "the public file was not served"
+	expect "$port" "/storage/files/$name" application/json 404 ''
+	expect "$port" /storage/signing.key application/json 404 ''
+	fibril routes | tee "$TMPDIR/routes.txt"
+	grep -q /health "$TMPDIR/routes.txt" || fail "the routes are missing"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+
+	step "fibril storage:clean"
+	printf hell >"storage/uploads/$name-5.partial"
+	printf '{"type": "text/plain", "createdAt": "2026-01-01T00:00:00Z"}' >"storage/uploads/$name-5.json"
+	fibril storage:clean --dry-run
+	[[ -e storage/uploads/$name-5.json ]] || fail "--dry-run removed an upload"
+	fibril storage:clean 2>&1 | tee "$TMPDIR/clean.txt"
+	grep -q 'uploads removed: 1,' "$TMPDIR/clean.txt" || fail "the old upload was not counted"
+	[[ -z $(ls storage/uploads) && -e storage/public/$name ]] || fail "the wrong files were removed"
+	"$TMPDIR/server" storage:clean 2>&1 | tee "$TMPDIR/clean.txt"
+	grep -q 'uploads removed: 0,' "$TMPDIR/clean.txt" || fail "the server program did not clean"
+	drop_database
+	step "storage passed"
+}
+
 sign_in_pages() {
 	local port=$1 server before app=http://127.0.0.1:$1 token session grace
 	create_with_mongo signin html,json
@@ -1444,6 +1498,7 @@ if [[ -n $has_mongo ]]; then
 	scenario clerk-api clerk_api $((base_port + 13))
 	scenario switch-pages switch_pages $((base_port + 14))
 	scenario switch-api switch_api $((base_port + 15))
+	scenario storage storage $((base_port + 16))
 fi
 
 annotate() {

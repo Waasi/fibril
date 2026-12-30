@@ -27,8 +27,7 @@ type mailerRequest struct {
 }
 
 type mailerPlan struct {
-	files        []models.File
-	manual       []string
+	filePlan
 	hasOwnMailer bool
 }
 
@@ -132,7 +131,7 @@ func planMailer(found project.Project, adapter string, skipTests bool) (mailerPl
 	if isFolder(found.Root, "handlers", "mailers") || isFolder(found.Root, "routers", "mailers") {
 		return mailerPlan{}, errors.New("emails go in " + models.EmailFolder + ", but this project has a resource called mailers: rename it first")
 	}
-	provided, err := providedMailer(found.Root)
+	provided, err := providedValue(found.Root, mailerDependency)
 	if err != nil {
 		return mailerPlan{}, err
 	}
@@ -145,23 +144,11 @@ func planMailer(found project.Project, adapter string, skipTests bool) (mailerPl
 		return mailerPlan{}, err
 	}
 	if !skipTests {
-		if err := plan.addTestMailer(found); err != nil {
+		if err := plan.addToTests(found, mailerDependency.Name, "mailtest.New()", mailtestImport); err != nil {
 			return mailerPlan{}, err
 		}
 	}
 	return plan, nil
-}
-
-func providedMailer(root string) (string, error) {
-	isDeclared, err := declares(root, mailerDependency, nil)
-	if err != nil || !isDeclared {
-		return "", err
-	}
-	sources, err := readPackage(root, "cmd/server")
-	if err != nil {
-		return "", err
-	}
-	return wiring.Provided(sources, mailerDependency.Name)
 }
 
 func (plan *mailerPlan) connectServer(found project.Project, adapter string, isConnected bool) error {
@@ -209,62 +196,12 @@ func (plan *mailerPlan) addAdapter(found project.Project, adapter string) error 
 	return plan.editOrExplain(found.Root, "cmd/server", addCase, "In newMailer in cmd/server, import "+sesImport+" and add this case:\n  case \"ses\":\n    "+strings.ReplaceAll(sesCase, "\n", "\n    "))
 }
 
-func (plan *mailerPlan) addTestMailer(found project.Project) error {
-	known, err := declaredIn(found.Root, "types/typestest")
-	if err != nil {
-		return err
-	}
-	if slices.Contains(known, "NewDeps") {
-		provide := func(content []byte) ([]byte, error) {
-			return wiring.Provide(content, mailerDependency.Name, "mailtest.New()", mailtestImport)
-		}
-		return plan.editOrExplain(found.Root, "types/typestest", provide, "In types/typestest, import "+mailtestImport+" and set this in types.Deps{...}:\n  Mailer: mailtest.New(),")
-	}
-	missing, err := missingSupport(found, plan.files)
-	if err != nil {
-		return err
-	}
-	for _, file := range missing {
-		if path.Dir(file.Path) == "types/typestest" {
-			plan.files = append(plan.files, file)
-		}
-	}
-	return nil
-}
-
 func (plan *mailerPlan) addSettings(found project.Project, adapter string) error {
 	settings := []string{"MAILER=" + consoleAdapter}
 	if adapter == sesAdapter {
 		settings = append(settings, sesSettings...)
 	}
 	return plan.addLines(found.Root, exampleSettings, settings)
-}
-
-func (plan *mailerPlan) addLines(root, name string, settings []string) error {
-	current, err := readProjectFile(root, name)
-	if err != nil || current == nil {
-		return err
-	}
-	for _, planned := range plan.files {
-		if planned.Path == name {
-			current = planned.Content
-		}
-	}
-	updated := string(current)
-	for _, setting := range settings {
-		name, _, _ := strings.Cut(setting, "=")
-		if strings.Contains("\n"+updated, "\n"+name+"=") {
-			continue
-		}
-		if updated != "" && !strings.HasSuffix(updated, "\n") {
-			updated += "\n"
-		}
-		updated += setting + "\n"
-	}
-	if updated != string(current) {
-		plan.replace(models.File{Path: name, Content: []byte(updated), Update: true})
-	}
-	return nil
 }
 
 func (plan *mailerPlan) addEmail(found project.Project, email models.Email, skipTests bool) error {
@@ -312,55 +249,6 @@ func (plan *mailerPlan) addLayout(found project.Project, known []string) error {
 		plan.files = append(plan.files, file)
 	}
 	return nil
-}
-
-func (plan *mailerPlan) editOrExplain(root, folder string, change func([]byte) ([]byte, error), explanation string) error {
-	err := plan.edit(root, folder, change)
-	if errors.Is(err, wiring.ErrUnexpectedShape) || errors.Is(err, wiring.ErrConflict) {
-		plan.manual = append(plan.manual, explanation)
-		return nil
-	}
-	return err
-}
-
-func (plan *mailerPlan) edit(root, folder string, change func([]byte) ([]byte, error)) error {
-	sources, err := readPackage(root, folder)
-	if err != nil {
-		return err
-	}
-	for _, planned := range plan.files {
-		if path.Dir(planned.Path) != folder {
-			continue
-		}
-		sources = slices.DeleteFunc(sources, func(source models.File) bool { return source.Path == planned.Path })
-		sources = append(sources, planned)
-	}
-	failure := fmt.Errorf("%s: %w", folder, wiring.ErrUnexpectedShape)
-	for _, source := range sources {
-		changed, err := change(source.Content)
-		if errors.Is(err, wiring.ErrUnexpectedShape) {
-			failure = fmt.Errorf("%s: %w", source.Path, err)
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("%s: %w", source.Path, err)
-		}
-		if string(changed) != string(source.Content) {
-			plan.replace(models.File{Path: source.Path, Content: changed, Update: true})
-		}
-		return nil
-	}
-	return failure
-}
-
-func (plan *mailerPlan) replace(file models.File) {
-	for index, planned := range plan.files {
-		if planned.Path == file.Path {
-			plan.files[index].Content = file.Content
-			return
-		}
-	}
-	plan.files = append(plan.files, file)
 }
 
 func hasTempl(found project.Project) bool {

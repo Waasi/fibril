@@ -27,6 +27,18 @@ Projects with a database have a `.env` file, which isn't committed, and a `.env.
 | `MAIL_FROM` | The address emails come from, for `ses` |
 | `AWS_REGION` | The AWS region, for `ses` |
 
+## Files
+
+Only projects with a storage, from `fibril g storage`, read these.
+
+| Variable | What it is |
+|---|---|
+| `STORAGE` | The adapter that keeps files: `disk` keeps them in the folder `storage/`. Without it, the server doesn't start |
+| `STORAGE_UPLOAD_LIFETIME` | How long a link to upload a file works. By default, `15m`. Large files get longer |
+| `STORAGE_VIEW_LIFETIME` | How long a link to view a file works. By default, `6h` |
+| `STORAGE_CLEAN_AFTER` | When `fibril storage:clean` removes an upload that was never saved. By default, `24h` |
+| `STORAGE_PUBLIC_URL` | The address of a public bucket or CDN for public files, such as `https://media.example.com`. Without it, the app redirects to them |
+
 ## Sign-in with a password
 
 | Variable | What it is |

@@ -49,6 +49,10 @@ func chain(content []byte) ([]byte, error) {
 	return wiring.Chain(content, "AfterUp", "createAuthenticationIndexes")
 }
 
+func useNext(content []byte) ([]byte, error) {
+	return wiring.UseNext(content, "conventions.ServeFiles(storage.NewLinks(deps.Storage))", "github.com/waasi/fibril/pkgs/storage")
+}
+
 func wrap(content []byte) ([]byte, error) { return wiring.Wrap(content, "withAuthentication") }
 
 func TestCallsAreChangedOnce(t *testing.T) {
@@ -69,6 +73,7 @@ func TestCallsAreChangedOnce(t *testing.T) {
 			strings.Replace(freshApp, "conventions.Recover(), shared.CrossOrigin.Protect", "\n\t\tconventions.Recover(),\n\t\tshared.CrossOrigin.Protect,\n\t", 1),
 			"shared.CrossOrigin.Protect, shared.Authentication.Authenticate,\n", use,
 		},
+		"next middleware":  {freshApp, "shared.CrossOrigin.Protect)\n\tapp.Use(conventions.ServeFiles(storage.NewLinks(deps.Storage)))\n\treturn app", useNext},
 		"step":             {freshMigrate, "runner.AfterUp(stores.CreateIndexes).AfterUp(createAuthenticationIndexes).Execute(", chain},
 		"step after a run": {strings.Replace(freshMigrate, "AfterUp(stores.CreateIndexes)", "AfterUp(first).AfterUp(second)", 1), "AfterUp(second).AfterUp(createAuthenticationIndexes).Execute(", chain},
 		"dependencies":     {freshTestDeps, "return withAuthentication(types.Deps{\n\t\tModels: NewModels(),\n\t})", wrap},

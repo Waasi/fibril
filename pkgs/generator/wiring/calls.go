@@ -23,6 +23,23 @@ func Use(content []byte, middleware string) ([]byte, error) {
 	return parsed.insert(call.Args[len(call.Args)-1].End(), ", "+owner+"."+middleware)
 }
 
+func UseNext(content []byte, value string, imports ...string) ([]byte, error) {
+	parsed, err := newSource(content)
+	if err != nil {
+		return nil, err
+	}
+	function, _, _ := strings.Cut(value, "(")
+	isUsed := parsed.call(func(call *ast.CallExpr) bool { return parsed.text(call.Fun) == function }) != nil
+	if isUsed {
+		return content, nil
+	}
+	call := parsed.method("Use", isRecovering)
+	if call == nil {
+		return nil, fmt.Errorf("%w: there is no app.Use(conventions.Recover(), ...)", ErrUnexpectedShape)
+	}
+	return parsed.insert(call.End(), "\n"+parsed.text(call.Fun)+"("+value+")", imports...)
+}
+
 func Chain(content []byte, method, argument string) ([]byte, error) {
 	parsed, err := newSource(content)
 	if err != nil {

@@ -48,6 +48,10 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 	if err != nil {
 		return nil, err
 	}
+	hasStorage, err := declares(found.Root, storageDependency, written)
+	if err != nil {
+		return nil, err
+	}
 	app := appSource(routers)
 	hasComponents := isFolder(found.Root, "views", "components") ||
 		slices.ContainsFunc(written, func(file models.File) bool { return path.Dir(file.Path) == "views/components" })
@@ -60,6 +64,7 @@ func missingSupport(found project.Project, written []models.File) ([]models.File
 		Components:  hasComponents,
 		Pinger:      pingerDependency.Match(declared),
 		Mailer:      hasMailer,
+		Storage:     hasStorage,
 	}
 	rendered, err := support.Files()
 	if err != nil {

@@ -21,7 +21,7 @@ const docsFolder = "../../docs"
 var (
 	internalSettings  = []string{"FIBRIL_ROUTES_FILE"}
 	settingsOfOthers  = []string{"AWS_REGION"}
-	settingReader     = regexp.MustCompile(`(?:Getenv|EnvOr|tokenDuration)\(\\?"([^"\\]+)\\?"|\w+Variable\s+= "([A-Z_]+)"`)
+	settingReader     = regexp.MustCompile(`(?:Getenv|EnvOr|tokenDuration)\(\\?"([^"\\]+)\\?"|\w+(?:Variable|Setting)\s+= "([A-Z_]+)"`)
 	variableName      = regexp.MustCompile(`[A-Z]+(?:_[A-Z]+)*`)
 	templateAction    = regexp.MustCompile(`\[%.*?%\]`)
 	exampleSetting    = regexp.MustCompile(`(?m)^([A-Z_]+)=`)
