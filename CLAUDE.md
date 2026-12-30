@@ -1,8 +1,10 @@
 # Working in this repo
 
+- For every coding task, load the `wastack:sdlc` skill first and follow it.
 - Restate the task in your own words before changing code.
 - Run `make lint` after changes and fix every error.
-- Run `make verify` before saying work is done, and attach the `evidence/` output to PRs.
+- Commit, then run `make verify` before saying work is done, and summarize the `evidence/` output in the PR description.
+- Ask before making a hard-to-undo decision, such as storage, a new dependency or a public interface. Approved ones are in [docs/decisions/](docs/decisions/).
 - Comments are not allowed (enforced by lint). Express intent in names and tests.
 - When corrected, propose a lint rule, type or test that would have caught it.
 - Feature map: [FEATURES.md](FEATURES.md)
@@ -26,5 +28,6 @@
 - `verify/`: the end-to-end test. `clerk_page.mjs` checks the script of Clerk's pages with Node.js.
 - `tools/`: a separate `go.mod` for lint tools only this repo uses, so generated projects don't inherit them
 - `assets/`: the logo files the README shows
+- `docs/decisions/`: one record per approved decision
 
 Templates end in `.tmpl` and use `[%` and `%]` as delimiters.
