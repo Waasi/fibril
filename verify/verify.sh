@@ -10,6 +10,7 @@ ports_per_block=16
 patience=300
 
 mongo_container=fibril-verify-$$
+mongo_options=(--setParameter ttlMonitorSleepSecs=1)
 
 cleanup() {
 	docker rm -fv "$mongo_container" >/dev/null 2>&1 || true
@@ -55,7 +56,7 @@ find_ports() {
 
 expect_server_running() {
 	local output=$1
-	kill -0 "$server" 2>/dev/null && return 0
+	kill -0 "$server" 2>/dev/null && ! grep -qs 'address already in use' "$output" && return 0
 	[[ -z $output ]] || tail -n 25 "$output"
 	fail "the server stopped before it answered"
 }
@@ -271,14 +272,17 @@ start_mongo() {
 	[[ -z ${FIBRIL_TEST_MONGO_URI:-} ]] || return 0
 	if command -v "$mongod" >/dev/null; then
 		mkdir "$work/mongo"
-		"$mongod" --dbpath "$work/mongo" --port "$port" --bind_ip 127.0.0.1 --setParameter ttlMonitorSleepSecs=1 >"$evidence/mongod.txt" 2>&1 &
+		"$mongod" --dbpath "$work/mongo" --port "$port" --bind_ip 127.0.0.1 "${mongo_options[@]}" >"$evidence/mongod.txt" 2>&1 &
 		process=$!
 		is_ready() { grep -qi 'waiting for connections' "$evidence/mongod.txt"; }
 		is_running() { kill -0 "$process" 2>/dev/null; }
 	elif command -v docker >/dev/null; then
-		docker run -d --rm --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 --setParameter ttlMonitorSleepSecs=1 >"$evidence/mongod.txt" 2>&1 || mongo_failed "$port"
+		docker run -d --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 "${mongo_options[@]}" >"$evidence/mongod.txt" 2>&1 || mongo_failed "$port"
 		is_ready() { docker exec "$mongo_container" mongosh --quiet --eval 'db.runCommand({ping: 1})' >/dev/null 2>&1; }
-		is_running() { docker logs "$mongo_container" >"$evidence/mongod.txt" 2>&1; }
+		is_running() {
+			docker logs "$mongo_container" >"$evidence/mongod.txt" 2>&1
+			[[ $(docker inspect -f '{{.State.Running}}' "$mongo_container" 2>/dev/null) == true ]]
+		}
 	else
 		return 1
 	fi
@@ -291,15 +295,29 @@ start_mongo() {
 }
 
 expect_mongo_failure() {
-	local port=$1 folder=$2
-	mkdir -p "$folder"
+	local port=$1 reason=$2 folder
+	folder=$(mktemp -d "$TMPDIR/mongo-XXXX")
 	if (
 		unset FIBRIL_TEST_MONGO_URI
-		work=$folder evidence=$folder mongo_container=$mongo_container-taken
+		work=$folder evidence=$folder mongo_container=$mongo_container-broken
 		start_mongo "$port"
-	) >"$folder/output.txt" 2>&1; then fail "MongoDB counts as started on a port that another program uses"; fi
+	) >"$folder/output.txt" 2>&1; then fail "a MongoDB that cannot start counts as started"; fi
+	docker rm -fv "$mongo_container-broken" >/dev/null 2>&1 || true
 	cat "$folder/output.txt"
-	grep -q "FAILED: MongoDB did not start on port $port: .*\(in use\|already allocated\)" "$folder/output.txt" || fail "the reason why MongoDB did not start is missing"
+	grep "FAILED: MongoDB did not start on port $port: " "$folder/output.txt" | grep -qi "$reason" || fail "the reason why MongoDB did not start is missing: $reason"
+}
+
+expect_mongo_failures() {
+	local taken=$1 free=$2
+	expect_mongo_failure "$taken" 'in use\|already allocated'
+	local mongo_options=(--no-such-option)
+	expect_mongo_failure "$free" 'unrecogni[sz]ed option'
+}
+
+expect_server_failure() {
+	if (wait_for "$1" /health '"ok"' "$TMPDIR/server.txt") >"$TMPDIR/stopped.txt" 2>&1; then fail "a server that stopped counts as started"; fi
+	cat "$TMPDIR/stopped.txt"
+	grep -qF "$(cat "$TMPDIR/server.txt")" "$TMPDIR/stopped.txt" && grep -q 'FAILED: the server stopped before it answered' "$TMPDIR/stopped.txt" || fail "the output of a server that stopped is missing"
 }
 
 taken_ports() {
@@ -315,16 +333,18 @@ taken_ports() {
 	until is_taken "$port"; do sleep 0.2; done
 	find_ports $(($$ + port_blocks / 2))
 	((base_port != block)) || fail "a block with a taken port was chosen"
-	if command -v "${FIBRIL_TEST_MONGOD:-mongod}" >/dev/null; then expect_mongo_failure "$port" "$TMPDIR/mongod"; fi
+	if command -v "${FIBRIL_TEST_MONGOD:-mongod}" >/dev/null; then expect_mongo_failures "$port" $((port + 1)); fi
 	if docker image inspect mongo:8.0 >/dev/null 2>&1; then
-		FIBRIL_TEST_MONGOD=no-such-mongod expect_mongo_failure "$port" "$TMPDIR/docker"
-		docker rm -fv "$mongo_container-taken" >/dev/null 2>&1 || true
+		FIBRIL_TEST_MONGOD=no-such-mongod expect_mongo_failures "$port" $((port + 1))
 	fi
-	echo 'the address is in use' >"$TMPDIR/server.txt"
+	echo 'panic: no settings' >"$TMPDIR/server.txt"
 	false &
 	server=$!
-	if (wait_for "$port" /health '"ok"' "$TMPDIR/server.txt") >"$TMPDIR/stopped.txt" 2>&1; then fail "a server that stopped counts as started"; fi
-	grep -q 'the address is in use' "$TMPDIR/stopped.txt" && grep -q 'FAILED: the server stopped before it answered' "$TMPDIR/stopped.txt" || fail "the output of a server that stopped is missing"
+	expect_server_failure "$port"
+	echo 'listen tcp4: bind: address already in use' >"$TMPDIR/server.txt"
+	sleep 60 &
+	server=$!
+	expect_server_failure "$port"
 	step "taken ports passed"
 }
 
@@ -688,19 +708,21 @@ hot_reload() {
 	create reload html,json
 	fibril doctor
 	step "fibril server restarts on changes"
-	ADDRESS=127.0.0.1:$port fibril server &
+	ADDRESS=127.0.0.1:$port fibril server >"$TMPDIR/server.txt" 2>&1 &
 	server=$!
-	wait_for "$port" /health '"ok"'
+	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
 	sed -i 's/Status: "ok"/Status: "changed"/' handlers/health/get_health.go
-	wait_for "$port" /health '"changed"'
+	wait_for "$port" /health '"changed"' "$TMPDIR/server.txt"
 	sed -i 's|<h1>Health</h1>|<h1>Reloaded</h1>|' views/health/html.templ
 	local deadline=$((SECONDS + patience))
-	until curl -s -H 'Accept: text/html' "http://127.0.0.1:$port/health" | grep -q Reloaded; do
+	until curl -s -m 10 -H 'Accept: text/html' "http://127.0.0.1:$port/health" | grep -q Reloaded; do
+		expect_server_running "$TMPDIR/server.txt"
 		((SECONDS < deadline)) || fail "the view change was never served"
 		sleep 0.2
 	done
 	kill -TERM "$server"
 	wait "$server" || fail "fibril server did not stop cleanly"
+	cat "$TMPDIR/server.txt"
 	step "hot reload passed"
 }
 
