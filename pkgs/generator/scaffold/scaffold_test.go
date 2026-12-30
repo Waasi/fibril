@@ -93,7 +93,7 @@ func TestOnlyComposeProjectsMentionDocker(t *testing.T) {
 		}
 		want := map[string]bool{}
 		if hasCompose {
-			want = map[string]bool{"compose.yaml": true, "README.md": true, "CLAUDE.md": true}
+			want = map[string]bool{"compose.yaml": true, "README.md": true, "AGENTS.md": true}
 		}
 		if !maps.Equal(mentions, want) {
 			t.Errorf("with compose %t: %v", hasCompose, mentions)
@@ -110,7 +110,7 @@ func TestTheGuideOnlyDescribesComponentsThatExist(t *testing.T) {
 		hasComponents, isDescribed := false, false
 		for _, file := range files {
 			hasComponents = hasComponents || strings.HasPrefix(file.Path, "views/components/")
-			isDescribed = isDescribed || file.Path == "CLAUDE.md" && strings.Contains(string(file.Content), "views/components/")
+			isDescribed = isDescribed || file.Path == "AGENTS.md" && strings.Contains(string(file.Content), "views/components/")
 		}
 		if hasComponents != isDescribed {
 			t.Errorf("%s: components exist: %t, described: %t", format, hasComponents, isDescribed)

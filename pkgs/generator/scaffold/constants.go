@@ -14,3 +14,11 @@ const (
 	maximumColumns      = 5
 	selectKind          = "Select"
 )
+
+const (
+	GuidePath       = "AGENTS.md"
+	ClaudePath      = "CLAUDE.md"
+	SkillPath       = ".agents/skills/fibril/SKILL.md"
+	ClaudeSkillPath = ".claude/skills/fibril/SKILL.md"
+	GuideImport     = "@" + GuidePath
+)

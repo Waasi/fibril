@@ -1,0 +1,37 @@
+# Working in this repo
+
+- Generate handlers, views and routes with `fibril g handler`, not by hand.
+- Run `make lint` after changes and fix every error.
+- Generate emails with `fibril g mailer` and send them through `deps.Mailer`.
+- Run `make verify` before saying work is done.
+
+## Layout
+
+- `cmd/server/`: builds `Deps` and serves the app. The only place that wires concrete types.
+- `types/`: the `Deps` struct and the interfaces it holds. `types/typestest/` builds them for tests.
+- `handlers/<resource>/`: `<Resource>Handler`, one `fiber.Handler` field and one file per action
+- `middlewares/<name>/`: `<Name>Middleware`, in the same shape
+- `routers/app.go`: builds the app with its error handler and shared middlewares. The server and the tests use it.
+- `routers/<resource>/`: `<Resource>Router`. Routes are in `routes.go`.
+- `views/<resource>/`: view data and one file per format. Views take data and return output; they never see Fiber or `Deps`.
+- `views/mailers/`: emails. Each has its data, its text and a `Send<Email>` function that takes a `mail.Mailer`, the one interface views may use.
+- `views/errorpages/`: what the app answers when a handler returns an error
+- `pkgs/`: implementations of the interfaces in `types/`, plus `pkgs/models` and `pkgs/utils`
+
+`types.go` and `new.go` directly under `handlers/`, `middlewares/` and `routers/` are generated from the subfolders. Never edit them; run `make generate`.
+
+## Dependency injection
+
+Constructors take `types.Deps` and return a value, never a pointer. To add a dependency, declare its interface in `types/types.go`, add it to `Deps`, implement it in `pkgs/<name>/`, set it in `cmd/server/main.go`, and set a fake one in `types/typestest/deps.go`.
+
+## Errors
+
+Return errors from handlers; don't render them. The app answers 404 for `models.ErrNotFound`, the status of a `fiber.Error`, and 500 for the rest, which it logs and never shows.
+
+## Tests
+
+Every action needs a test with its name, such as `TestGetOrder`; `make lint` checks it. `fibril g handler` writes a starting one. Send requests with `conventionstest.New(t, routers.NewApp(typestest.NewDeps()))`.
+
+## View formats
+
+This project renders: `json`. An action builds one data value and passes it to a view function per format; `conventions.Render` picks one from the `Accept` header. `conventions.Negotiate` in `routes.go` lists the formats of a route and answers 406 when none matches, before the handler runs.

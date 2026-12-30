@@ -95,6 +95,28 @@ check_formats() {
 	[[ $formats == *html* ]] || expect "$port" /health text/html 406 'Not Acceptable'
 }
 
+instruct_agents() {
+	local before
+	step "coding agents get instructions, in new and in older projects"
+	grep -q '^# Working in this repo$' AGENTS.md || fail "AGENTS.md has no instructions"
+	[[ $(cat CLAUDE.md) == @AGENTS.md ]] || fail "CLAUDE.md does not import AGENTS.md"
+	cmp .agents/skills/fibril/SKILL.md .claude/skills/fibril/SKILL.md || fail "the copies of the skill differ"
+	(
+		cp -r . "$TMPDIR/older"
+		cd "$TMPDIR/older"
+		before=$(snapshot)
+		mv AGENTS.md CLAUDE.md
+		rm -r .agents
+		sed -i '/AGENTS.md"\|skills/d' fibril.lock.json
+		fibril g handler orders index
+		fibril d handler orders --force
+		[[ $(snapshot | grep -v fibril.lock.json) == "$(grep -v fibril.lock.json <<<"$before")" ]] || fail "an older project does not end up like a new one"
+		echo '- Use tabs.' >>.agents/skills/fibril/SKILL.md
+		fibril g handler orders index | tee "$TMPDIR/skill.txt"
+		grep -q 'its copy\|differ' "$TMPDIR/skill.txt" || fail "nothing says that one copy of the skill was edited"
+	)
+}
+
 lifecycle() {
 	local name=$1 formats=$2 port=$3 before server
 	export TMPDIR=$work/tmp-$name
@@ -105,6 +127,7 @@ lifecycle() {
 	step "fibril lint on the fresh project"
 	fibril lint
 	reject_waasi_stack
+	instruct_agents
 
 	step "fibril g handler orders index show"
 	before=$(snapshot)
@@ -250,7 +273,7 @@ create_with_mongo() {
 	mkdir -p "$TMPDIR" "$work/$1-parent" && cd "$work/$1-parent"
 	step "fibril new $1 --db mongo --formats $2"
 	fibril new "$1" --db mongo --formats "$2" --fibril-source "$repo" | tee "$TMPDIR/new.txt"
-	if grep -qi docker "$TMPDIR/new.txt" "$1/README.md" "$1/CLAUDE.md" || [[ -e $1/compose.yaml ]]; then fail "the project assumes Docker"; fi
+	if grep -qi docker "$TMPDIR/new.txt" "$1/README.md" "$1/AGENTS.md" "$1/.agents/skills/fibril/SKILL.md" || [[ -e $1/compose.yaml ]]; then fail "the project assumes Docker"; fi
 	cd "$1"
 	git config user.name verify && git config user.email verify@example.com
 	git check-ignore .env || fail ".env is not ignored"

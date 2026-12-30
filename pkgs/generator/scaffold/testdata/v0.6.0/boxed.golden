@@ -1,0 +1,54 @@
+# Working in this repo
+
+- Generate handlers, views and routes with `fibril g handler`, not by hand.
+- Run `make lint` after changes and fix every error.
+- Generate resources with `fibril g resource`, models with `fibril g model` and migrations with `fibril g migration`, not by hand.
+- Generate emails with `fibril g mailer` and send them through `deps.Mailer`.
+- Generate sign-in with `fibril g auth --provider password` or `--provider clerk`, not by hand.
+- Run `make verify` before saying work is done. It needs the MongoDB at `MONGO_URI`, which `docker compose up -d --wait` starts.
+
+## Layout
+
+- `cmd/server/`: builds `Deps` and serves the app. The only place that wires concrete types.
+- `types/`: the `Deps` struct and the interfaces it holds. `types/typestest/` builds them for tests.
+- `cmd/migrate/`: applies, undoes and lists migrations for the `fibril db:` commands
+- `pkgs/models/<models>/`: plain structs, with no database imports
+- `pkgs/mongo/`: one store per model, with its queries and indexes
+- `pkgs/db/migrations/`: one file per migration
+- `handlers/<resource>/`: `<Resource>Handler`, one `fiber.Handler` field and one file per action
+- `middlewares/<name>/`: `<Name>Middleware`, in the same shape
+- `routers/app.go`: builds the app with its error handler and shared middlewares. The server and the tests use it.
+- `routers/<resource>/`: `<Resource>Router`. Routes are in `routes.go`.
+- `views/<resource>/`: view data and one file per format. Views take data and return output; they never see Fiber or `Deps`.
+- `views/mailers/`: emails. Each has its data, its text and a `Send<Email>` function that takes a `mail.Mailer`, the one interface views may use.
+- `views/errorpages/`: what the app answers when a handler returns an error
+- `views/components/`: the layout, form fields, pagination and messages that every resource uses. Change the look here.
+- `pkgs/`: implementations of the interfaces in `types/`, plus `pkgs/models` and `pkgs/utils`
+
+`types.go` and `new.go` directly under `handlers/`, `middlewares/` and `routers/` are generated from the subfolders. Never edit them; run `make generate`. The same goes for `types/models.go`, `types/typestest/models.go`, `pkgs/mongo/models.go` and `pkgs/db/migrations/all.go`.
+
+## Dependency injection
+
+Constructors take `types.Deps` and return a value, never a pointer. To add a dependency, declare its interface in `types/types.go`, add it to `Deps`, implement it in `pkgs/<name>/`, set it in `cmd/server/main.go`, and set a fake one in `types/typestest/deps.go`.
+
+## Errors
+
+Return errors from handlers; don't render them. The app answers 404 for `models.ErrNotFound`, which `data.ErrNotFound` is too, the status of a `fiber.Error`, and 500 for the rest, which it logs and never shows.
+
+## Tests
+
+Every action needs a test with its name, such as `TestGetOrder`; `make lint` checks it. `fibril g handler` writes a starting one. Send requests with `conventionstest.New(t, routers.NewApp(typestest.NewDeps()))`. Its models are in memory: add records with `datatest.Seed`.
+
+## Models
+
+Handlers read and write through `deps.Models`, such as `deps.Models.Invoices().Find(ctx, data.Where(data.Equal("title", "March")).Page(2))`. Never import `pkgs/mongo` or the MongoDB driver in a handler.
+
+To add a query of your own, declare `type Store interface` in `pkgs/models/<models>/`, embedding `data.Store[<Model>]` and listing the method. Implement the method on `<Model>Store` in `pkgs/mongo/<models>.go`, then run `make generate`: `deps.Models` then returns your interface.
+
+Forms go through `forms.Submit`, which keeps the stored value of every field that wasn't submitted, saves the record, and calls `Invalid` with the values and errors to show again or `Saved` with the result. Lists are replaced whole, so when you add a field to the rows of a list, add its input too. A request can hold up to 1000 rows and list values, and JSON up to 20 levels deep. `middlewares/crossorigin` rejects changes sent from other sites, so forms need no token.
+
+Index new queries in `CreateIndexes` in the same file. `fibril db:migrate` creates them.
+
+## View formats
+
+This project renders: `html`. An action builds one data value and passes it to a view function per format; `conventions.Render` picks one from the `Accept` header. `conventions.Negotiate` in `routes.go` lists the formats of a route and answers 406 when none matches, before the handler runs.

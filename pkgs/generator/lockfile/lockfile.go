@@ -47,10 +47,15 @@ func (lock Lock) Record(files []models.File, written []string) {
 		paths[path] = true
 	}
 	for _, file := range files {
-		if paths[file.Path] && isResourceFile(file.Path) {
+		if paths[file.Path] && isRecorded(file.Path) {
 			lock[file.Path] = checksum(file.Content)
 		}
 	}
+}
+
+func (lock Lock) Has(path string) bool {
+	_, isKnown := lock[path]
+	return isKnown
 }
 
 func (lock Lock) Forget(paths []string) {
@@ -59,8 +64,8 @@ func (lock Lock) Forget(paths []string) {
 	}
 }
 
-func isResourceFile(path string) bool {
-	for _, pattern := range resourcePatterns {
+func isRecorded(path string) bool {
+	for _, pattern := range recordedPatterns {
 		if matched, err := pathpkg.Match(pattern, path); err == nil && matched {
 			return true
 		}

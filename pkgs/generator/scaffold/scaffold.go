@@ -12,25 +12,16 @@ import (
 )
 
 func (project Project) Files() ([]models.File, error) {
-	values := projectValues{
-		formatValues:    formatValues{project.Formats},
-		Name:            project.Name,
-		Module:          project.Module,
-		FibrilVersion:   project.FibrilVersion,
-		FibrilSource:    project.FibrilSource,
-		GoVersion:       GoVersion,
-		FiberVersion:    FiberVersion,
-		FiberCLIVersion: FiberCLIVersion,
-		TemplVersion:    TemplVersion,
-		MongoVersion:    MongoVersion,
-		Mongo:           project.Database == models.Mongo,
-		Compose:         project.Compose,
-		DatabaseName:    databaseName(project.Name),
-	}
+	values := project.values()
 	files, err := render("templates/project", values)
 	if err != nil {
 		return nil, err
 	}
+	instructions, err := project.InstructionFiles()
+	if err != nil {
+		return nil, err
+	}
+	files = append(files, instructions...)
 	support := Support{Name: project.Name, Module: project.Module, Formats: project.Formats, Mongo: values.Mongo, CrossOrigin: values.Mongo, Components: values.Mongo && values.HTML(), Pinger: true}
 	shared, err := support.Files()
 	if err != nil {
@@ -51,6 +42,24 @@ func (project Project) Files() ([]models.File, error) {
 	}
 	components, err := project.ComponentFiles()
 	return append(files, components...), err
+}
+
+func (project Project) values() projectValues {
+	return projectValues{
+		formatValues:    formatValues{project.Formats},
+		Name:            project.Name,
+		Module:          project.Module,
+		FibrilVersion:   project.FibrilVersion,
+		FibrilSource:    project.FibrilSource,
+		GoVersion:       GoVersion,
+		FiberVersion:    FiberVersion,
+		FiberCLIVersion: FiberCLIVersion,
+		TemplVersion:    TemplVersion,
+		MongoVersion:    MongoVersion,
+		Mongo:           project.Database == models.Mongo,
+		Compose:         project.Compose,
+		DatabaseName:    databaseName(project.Name),
+	}
 }
 
 func (project Project) ComponentFiles() ([]models.File, error) {

@@ -12,7 +12,7 @@ import (
 	"github.com/waasi/fibril/pkgs/models"
 )
 
-func printReport(command *cobra.Command, report models.Report, dryRun bool) {
+func printPaths(command *cobra.Command, report models.Report) {
 	groups := []struct {
 		label string
 		paths []string
@@ -28,6 +28,10 @@ func printReport(command *cobra.Command, report models.Report, dryRun bool) {
 			printLine(command, fmt.Sprintf("%11s  %s", group.label, path))
 		}
 	}
+}
+
+func printReport(command *cobra.Command, report models.Report, dryRun bool) {
+	printPaths(command, report)
 	summary := fmt.Sprintf("\n%d created, %d updated, %d overwritten, %d skipped",
 		len(report.Created), len(report.Updated), len(report.Overwritten), len(report.Skipped))
 	if len(report.Deleted) > 0 {

@@ -27,7 +27,12 @@ type handlerOptions struct {
 }
 
 func newGenerateCommand(shared *engine.Options) *cobra.Command {
-	group := &cobra.Command{Use: "generate", Aliases: []string{"g"}, Short: "Generate code"}
+	group := &cobra.Command{
+		Use:                "generate",
+		Aliases:            []string{"g"},
+		Short:              "Generate code",
+		PersistentPostRunE: func(command *cobra.Command, _ []string) error { return addInstructions(command, shared.DryRun) },
+	}
 	options := handlerOptions{Options: shared, version: currentVersion()}
 	handler := &cobra.Command{
 		Use:     "handler <resource> <action>...",
