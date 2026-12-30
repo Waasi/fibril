@@ -28,6 +28,7 @@ var (
 	documentedSetting = regexp.MustCompile("(?m)^\\| `([A-Z_]+)`")
 	documentedFlag    = regexp.MustCompile("`(--[a-z-]+)")
 	shellBlock        = regexp.MustCompile("(?s)```sh\n(.*?)\n\\s*```")
+	layoutBlock       = regexp.MustCompile("\n```\n[^`]+\n```")
 	inlineCommand     = regexp.MustCompile("`(fibril [^`]+)`")
 	shellWord         = regexp.MustCompile(`'[^']*'|"[^"]*"|\S+`)
 	generalSection    = regexp.MustCompile(`(?s)## Flags every command has\n(.*?)\n## `)
@@ -89,7 +90,9 @@ func expectFlags(t *testing.T, command *cobra.Command, section string) {
 
 func TestDocsCommandsExist(t *testing.T) {
 	checked := 0
-	for name, page := range docsPages(t) {
+	pages := docsPages(t)
+	pages["README.md"] = readDocs(t, "../README.md")
+	for name, page := range pages {
 		var lines []string
 		for _, block := range shellBlock.FindAllStringSubmatch(page, -1) {
 			lines = append(lines, strings.Split(block[1], "\n")...)
@@ -109,6 +112,15 @@ func TestDocsCommandsExist(t *testing.T) {
 	}
 	if checked < 30 {
 		t.Errorf("only %d commands were checked", checked)
+	}
+}
+
+func TestDocsShowTheSameLayoutAsTheReadme(t *testing.T) {
+	_, section, _ := strings.Cut(readDocs(t, "../README.md"), "\n## Project layout\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	readme, page := layoutBlock.FindAllString(section, -1), layoutBlock.FindAllString(readDocs(t, "concepts/layout.md"), -1)
+	if len(readme) != 2 || !slices.Equal(readme, page) {
+		t.Errorf("README.md shows %d layouts:\n%s\nconcepts/layout.md shows %d:\n%s", len(readme), strings.Join(readme, "\n"), len(page), strings.Join(page, "\n"))
 	}
 }
 
