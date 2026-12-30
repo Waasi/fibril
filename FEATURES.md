@@ -11,6 +11,11 @@ One entry per feature. Update this file when a feature is added, changed or remo
 - **How to reach it**: `fibril new <name>`, with `--module`, `--formats`, `--db`, `--compose` and `--fibril-source`
 - **What it does**: writes a Fiber project that passes lint and serves a welcome page at `/` and a health check at `/health`. Refuses a non-empty folder unless `--force` is passed. `--db mongo` adds a data layer that connects to any MongoDB through `MONGO_URI`, and a health check that reports the database. `--compose` adds a file that runs MongoDB in Docker.
 
+## Instructions for coding agents
+
+- **How to reach it**: `fibril new`, or any `fibril g` command in an older project
+- **What it does**: writes the project's rules to `AGENTS.md`, which `CLAUDE.md` imports, and the fibril skill to `.agents/skills/fibril/` with a copy in `.claude/skills/fibril/`. In an older project it adds what's missing, copies a skill you edited, and turns a `CLAUDE.md` that v0.5.0 or v0.6.0 wrote into the import. It keeps any other `CLAUDE.md` and says what to move. Files you delete afterwards stay deleted. Every `fibril g` command says so when the two copies of the skill differ, and names the one you edited if it can tell.
+
 ## Welcome page
 
 - **How to reach it**: `GET /` in a new project
@@ -104,7 +109,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Upgrade check
 
 - **How to reach it**: `fibril g handler`, `g resource`, `g model`, `g mailer` or `g auth` in a project with an older fibril
-- **What it does**: refuses when the new code needs a newer library and prints the command that updates it. New routes need v0.5.0, for `conventions.Public`; password sign-in needs v0.6.0, for `Settings.Algorithm`; models need v0.4.0. Adds the shared files an older project is missing.
+- **What it does**: refuses when the new code needs a newer library and prints the command that updates it. New routes need v0.5.0, for `conventions.Public`; password sign-in needs v0.6.0, for `Settings.Algorithm`; models need v0.4.0. Adds the shared files an older project is missing, instructions for coding agents included.
 
 ## Runtime conventions
 

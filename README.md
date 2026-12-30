@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-A Rails-style command line for [Fiber](https://gofiber.io) v3 projects. It creates a project with a fixed structure, generates handlers, views, routes, models and migrations, and ships a linter that keeps the structure in place.
+A Rails-style command line for [Fiber](https://gofiber.io) v3 projects. It creates a project with a fixed structure, generates handlers, views, routes, models and migrations, and ships a linter that keeps the structure in place. It's built to work with coding agents as well as people.
 
 > [!WARNING]
 > fibril is in beta. Commands, generated code and the packages your project imports can still change between versions. Commit before you run or upgrade it, and test before you use it in production. [Sign-in with Clerk](#sign-in-with-clerk) has only been tested against a stand-in for Clerk, not a real account.
@@ -237,6 +237,18 @@ Everyone has to sign in again. Accounts stay:
 
 Settings are removed from `.env.example` if nothing reads them anymore. `.env` only gets new ones, so you can switch back without losing a key.
 
+### Working with coding agents
+
+Any coding agent that can run commands can use fibril the way you do:
+
+- **It generates code instead of writing it by hand.** `fibril g` adds handlers, resources, models, migrations, emails and sign-in, and `--dry-run` shows what a command would change.
+- **Every project comes with instructions for it.** `AGENTS.md` describes the project's structure and rules. `CLAUDE.md` only imports it, for Claude Code. A fibril skill explains the commands. It's in `.agents/skills/fibril/`, where Codex, Gemini CLI and OpenCode look, with a copy in `.claude/skills/fibril/` for Claude Code.
+- **It can correct itself.** `fibrillint` checks the structure, and its messages say how to fix the problem. `make lint` also fails when an action has no test.
+
+These checks only run when someone runs `make lint`. Generated projects have no git hooks and no CI, so add them if you want every commit checked.
+
+If you change the skill, change both copies. The next `fibril g` command says so if they differ.
+
 ### Routes
 
 | Action | Route |
@@ -276,6 +288,8 @@ routers/<resource>/     routes.go
 views/<resource>/       view data and one file per format
 views/errorpages/       the pages for errors, such as 404 and 500
 pkgs/                   implementations, models and utils
+AGENTS.md               instructions for coding agents; CLAUDE.md imports it
+.agents/skills/fibril/  how to use fibril, for coding agents; copied to .claude/skills/fibril/
 fibril.json             the project's view formats, database and public writes
 fibril.lock.json        checksums that show which generated files were edited
 ```
@@ -293,6 +307,8 @@ go get github.com/waasi/fibril@latest && go mod tidy
 ```
 
 Projects with password sign-in from v0.5.0 get the `PASSWORD_ALGORITHM` setting when you run `fibril g auth --provider password` again. If you changed `cmd/server/authentication.go`, the command shows what to add instead. Deleting a user removes their password as soon as you update fibril. If a model of your own has a method called `SignInEmail`, deleting one of its documents also removes the sign-in data with the same ID.
+
+Projects from v0.6.0 or earlier get `AGENTS.md` and `.agents/skills/fibril/` with the next `fibril g` command. If `CLAUDE.md` is still as v0.5.0 or v0.6.0 wrote it, it becomes the line `@AGENTS.md`. Otherwise it stays as it is, and the command says what to move. See [Working with coding agents](#working-with-coding-agents).
 
 Projects from v0.3.0 or earlier have two more steps:
 
