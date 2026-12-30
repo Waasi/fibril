@@ -5,7 +5,7 @@ const code = /^```[\s\S]*?^```|`[^`\n]+`/gm
 const readmeLinks = [
   /\]\(\s*<?([^)\s>]+)/g,
   /^\[[^\]]+\]:\s*<?([^\s>]+)/gm,
-  /<(https?:[^\s>]+)>/g,
+  /(https?:\/\/[^\s<>()[\]"']*[^\s<>()[\]"'.,;:!?*_~])/g,
   /\s(?:href|src)=["']([^"']+)["']/g,
 ]
 const imageSets = /\ssrcset=["']([^"']+)["']/g
@@ -34,7 +34,8 @@ export function readmeProblems(readme: string, files: string[], texts: Record<st
 function linksOf(markdown: string): string[] {
   const prose = markdown.replace(code, '')
   const sets = [...prose.matchAll(imageSets)].flatMap(([, set]) => set.split(',').map((image) => image.trim().split(/\s/)[0]))
-  return [...readmeLinks.flatMap((pattern) => [...prose.matchAll(pattern)].map(([, link]) => link)), ...sets]
+  const links = readmeLinks.flatMap((pattern) => [...prose.matchAll(pattern)].map(([, link]) => link))
+  return [...new Set([...links, ...sets])]
 }
 
 function isOnSite(link: string): boolean {

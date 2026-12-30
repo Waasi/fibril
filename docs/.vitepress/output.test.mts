@@ -72,7 +72,9 @@ test('every kind of link is checked', () => {
   for (const markdown of ['[a](gone.svg)', '![a](gone.svg "Title")', '[a][b]\n\n[b]: gone.svg', '<a href="gone.svg">a</a>', '<img src="gone.svg">', "<img src='gone.svg'>", '<source srcset="assets/logo.svg 1x, gone.svg 2x">']) {
     assert.deepEqual(readmeWith(markdown), gone, markdown)
   }
-  assert.deepEqual(readmeWith('<https://gofibril.dev/gone>'), ['README.md: no page or file at https://gofibril.dev/gone'])
+  for (const markdown of ['<https://gofibril.dev/gone>', 'See https://gofibril.dev/gone.', '**https://gofibril.dev/gone**, a', '(https://gofibril.dev/gone)', '[https://gofibril.dev/gone](https://gofibril.dev/gone)']) {
+    assert.deepEqual(readmeWith(markdown), ['README.md: no page or file at https://gofibril.dev/gone'], markdown)
+  }
 })
 
 test('a link to a heading of the README is a problem', () => {
