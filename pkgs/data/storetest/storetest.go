@@ -12,6 +12,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/models"
 )
 
 func Run(t *testing.T, open Open) {
@@ -238,6 +239,9 @@ func checkValidation(t *testing.T, store data.Store[Invoice]) {
 		for _, err := range []error{createErr, updateErr} {
 			if fields, ok := data.FieldErrorsOf(err); !ok || fields[test.field] == "" || test.cause != nil && !errors.Is(err, test.cause) {
 				t.Errorf("%s: got %v with fields %v", name, err, fields)
+			}
+			if !errors.Is(err, models.ErrRefused) {
+				t.Errorf("%s: nothing says that %v means it wasn't saved", name, err)
 			}
 		}
 	}

@@ -118,10 +118,14 @@ func decimal128(value data.Decimal) (bson.Decimal128, error) {
 }
 
 func Validate(document any) error {
-	if err := data.Validate(document); err != nil {
-		return err
+	err := data.Validate(document)
+	if err == nil {
+		err = data.CheckValues(document, checkValue)
 	}
-	return data.CheckValues(document, checkValue)
+	if err != nil {
+		return refusal{err}
+	}
+	return nil
 }
 
 func checkValue(value any) error {
