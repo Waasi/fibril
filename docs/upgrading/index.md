@@ -16,7 +16,7 @@ Some versions need more. Start with the one after yours and work up:
 
 | Your project is from | Read |
 |---|---|
-| v0.6.0 | [Next version](/upgrading/next) |
+| v0.6.0 | [v0.7.0](/upgrading/v0.7.0) |
 | v0.5.0 | [v0.6.0](/upgrading/v0.6.0) and up |
 | v0.4.0 | [v0.5.0](/upgrading/v0.5.0) and up |
 | v0.1.1 to v0.3.0 | [v0.4.0](/upgrading/v0.4.0) and up |

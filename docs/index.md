@@ -23,4 +23,4 @@ fibril new shop --db mongo
 - [Upgrade a project](/upgrading/)
 - [Use it with a coding agent](/guides/agents). For agents, this site is also [an index](https://gofibril.dev/llms.txt) and [one text file](https://gofibril.dev/llms-full.txt)
 
-These pages describe the `main` branch, which can be ahead of the last release. [Next version](/upgrading/next) lists what isn't released yet.
+These pages describe the `main` branch, which can be ahead of the last release.

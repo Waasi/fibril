@@ -50,7 +50,7 @@ export const sidebar: Section[] = [
     text: 'Upgrading',
     items: [
       { text: 'Upgrade a project', link: '/upgrading/' },
-      { text: 'Next version', link: '/upgrading/next' },
+      { text: 'v0.7.0', link: '/upgrading/v0.7.0' },
       { text: 'v0.6.0', link: '/upgrading/v0.6.0' },
       { text: 'v0.5.0', link: '/upgrading/v0.5.0' },
       { text: 'v0.4.0', link: '/upgrading/v0.4.0' },
