@@ -23,21 +23,24 @@ func Use(content []byte, middleware string) ([]byte, error) {
 	return parsed.insert(call.Args[len(call.Args)-1].End(), ", "+owner+"."+middleware)
 }
 
-func UseNext(content []byte, value string, imports ...string) ([]byte, error) {
+func ServeFiles(content []byte) ([]byte, error) {
 	parsed, err := newSource(content)
 	if err != nil {
 		return nil, err
 	}
-	function, _, _ := strings.Cut(value, "(")
-	isUsed := parsed.call(func(call *ast.CallExpr) bool { return parsed.text(call.Fun) == function }) != nil
-	if isUsed {
+	if parsed.method("ServeFiles", func(*ast.CallExpr) bool { return true }) != nil {
 		return content, nil
 	}
 	call := parsed.method("Use", isRecovering)
 	if call == nil {
 		return nil, fmt.Errorf("%w: there is no app.Use(conventions.Recover(), ...)", ErrUnexpectedShape)
 	}
-	return parsed.insert(call.End(), "\n"+parsed.text(call.Fun)+"("+value+")", imports...)
+	conventions, dependencies := parsed.importedAs(conventionsImport), parsed.parameterAround(call)
+	if conventions == "" || dependencies == "" {
+		return nil, fmt.Errorf("%w: app.Use(conventions.Recover(), ...) is not in a function that takes types.Deps", ErrUnexpectedShape)
+	}
+	served := "\n" + parsed.text(call.Fun) + "(" + conventions + ".ServeFiles(storage.NewLinks(" + dependencies + ".Storage)))"
+	return parsed.insert(call.End(), served, storageImport)
 }
 
 func Chain(content []byte, method, argument string) ([]byte, error) {
@@ -102,6 +105,30 @@ func (parsed source) middlewares() string {
 func (parsed source) isMiddlewares(expression ast.Expr) bool {
 	name, ok := expression.(*ast.Ident)
 	return ok && strings.HasSuffix(parsed.imported()[name.Name], "/middlewares")
+}
+
+func (parsed source) importedAs(location string) string {
+	for name, imported := range parsed.imported() {
+		if imported == location {
+			return name
+		}
+	}
+	return ""
+}
+
+func (parsed source) parameterAround(node ast.Node) string {
+	for _, declaration := range parsed.file.Decls {
+		function, ok := declaration.(*ast.FuncDecl)
+		if !ok || node.Pos() < function.Pos() || node.End() > function.End() {
+			continue
+		}
+		for _, parameter := range function.Type.Params.List {
+			if isContainer(parameter.Type) && len(parameter.Names) == 1 && parameter.Names[0].Name != "_" {
+				return parameter.Names[0].Name
+			}
+		}
+	}
+	return ""
 }
 
 func (parsed source) method(name string, matches func(call *ast.CallExpr) bool) *ast.CallExpr {

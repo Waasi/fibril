@@ -49,10 +49,6 @@ func chain(content []byte) ([]byte, error) {
 	return wiring.Chain(content, "AfterUp", "createAuthenticationIndexes")
 }
 
-func useNext(content []byte) ([]byte, error) {
-	return wiring.UseNext(content, "conventions.ServeFiles(storage.NewLinks(deps.Storage))", "github.com/waasi/fibril/pkgs/storage")
-}
-
 func wrap(content []byte) ([]byte, error) { return wiring.Wrap(content, "withAuthentication") }
 
 func TestCallsAreChangedOnce(t *testing.T) {
@@ -73,7 +69,11 @@ func TestCallsAreChangedOnce(t *testing.T) {
 			strings.Replace(freshApp, "conventions.Recover(), shared.CrossOrigin.Protect", "\n\t\tconventions.Recover(),\n\t\tshared.CrossOrigin.Protect,\n\t", 1),
 			"shared.CrossOrigin.Protect, shared.Authentication.Authenticate,\n", use,
 		},
-		"next middleware":  {freshApp, "shared.CrossOrigin.Protect)\n\tapp.Use(conventions.ServeFiles(storage.NewLinks(deps.Storage)))\n\treturn app", useNext},
+		"next middleware": {freshApp, "shared.CrossOrigin.Protect)\n\tapp.Use(conventions.ServeFiles(storage.NewLinks(deps.Storage)))\n\treturn app", wiring.ServeFiles},
+		"files with other names": {
+			strings.NewReplacer("deps", "own", "conventions.", "web.", `"github.com/waasi/fibril/pkgs/conventions"`, `web "github.com/waasi/fibril/pkgs/conventions"`).Replace(freshApp),
+			"\tapp.Use(web.ServeFiles(storage.NewLinks(own.Storage)))\n", wiring.ServeFiles,
+		},
 		"step":             {freshMigrate, "runner.AfterUp(stores.CreateIndexes).AfterUp(createAuthenticationIndexes).Execute(", chain},
 		"step after a run": {strings.Replace(freshMigrate, "AfterUp(stores.CreateIndexes)", "AfterUp(first).AfterUp(second)", 1), "AfterUp(second).AfterUp(createAuthenticationIndexes).Execute(", chain},
 		"dependencies":     {freshTestDeps, "return withAuthentication(types.Deps{\n\t\tModels: NewModels(),\n\t})", wrap},
@@ -95,6 +95,10 @@ func TestCallsOfAnotherShapeAreRefused(t *testing.T) {
 		"no middlewares":            {strings.Replace(freshApp, "shared := middlewares.New(deps)", "", 1), use},
 		"another package's New":     {strings.Replace(freshApp, "middlewares.New", "others.New", 1), use},
 		"nothing recovers":          {strings.Replace(freshApp, "conventions.Recover(), ", "", 1), use},
+		"files without Deps":        {strings.Replace(freshApp, "deps types.Deps", "", 1), wiring.ServeFiles},
+		"files with unused Deps":    {strings.Replace(freshApp, "deps types.Deps", "_ types.Deps", 1), wiring.ServeFiles},
+		"files of another recover":  {strings.Replace(freshApp, "waasi/fibril/pkgs/conventions", "demo/conventions", 1), wiring.ServeFiles},
+		"files and no recover":      {strings.Replace(freshApp, "conventions.Recover(), ", "", 1), wiring.ServeFiles},
 		"no step":                   {"package main\n\nfunc run() error { return runner.Execute() }\n", chain},
 		"dependencies built by you": {"package typestest\n\nfunc NewDeps() types.Deps { return build() }\n", wrap},
 	} {
@@ -109,7 +113,7 @@ func TestBrokenFilesAreRefused(t *testing.T) {
 		_, err := wiring.Fields(content, "User")
 		return nil, err
 	}
-	for name, apply := range map[string]change{"use": use, "chain": chain, "wrap": wrap, "fields": fields} {
+	for name, apply := range map[string]change{"use": use, "chain": chain, "wrap": wrap, "files": wiring.ServeFiles, "fields": fields} {
 		if _, err := apply([]byte("package main\n\nfunc {")); err == nil || errors.Is(err, wiring.ErrUnexpectedShape) {
 			t.Errorf("%s: got %v", name, err)
 		}

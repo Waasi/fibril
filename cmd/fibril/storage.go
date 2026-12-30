@@ -10,6 +10,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/generator/engine"
 	"github.com/waasi/fibril/pkgs/generator/project"
+	"github.com/waasi/fibril/pkgs/generator/resource"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/generator/wiring"
 	"github.com/waasi/fibril/pkgs/models"
@@ -73,12 +74,23 @@ func checkCleaning(root string) error {
 	if !isDeclared {
 		return errors.New("this project keeps no files: run fibril g storage first")
 	}
+	provided, err := providedValue(root, storageDependency)
+	if err != nil {
+		return err
+	}
 	server, err := readPackage(root, "cmd/server")
 	if err != nil {
 		return err
 	}
+	if provided != generatedStorage {
+		for index, file := range server {
+			if server[index].Content, err = resource.WithoutDeclarations(file.Path, file.Content, []string{"newStorage"}); err != nil {
+				return fmt.Errorf("%s: %w", file.Path, err)
+			}
+		}
+	}
 	if !mentions(server, cleaningCall) {
-		return errors.New("cmd/server doesn't clean the storage, so this would start the server. Call this before the server starts, and stop if it returns true:\n  storage." + cleaningCall + "context.Background(), store, os.Args[1:])")
+		return errors.New("cmd/server doesn't clean the storage it uses, so this would start the server. Set Storage: " + generatedStorage + " in types.Deps{...}, or call this with your own storage before the server starts, and stop if it returns true:\n  storage." + cleaningCall + "context.Background(), store, os.Args[1:])")
 	}
 	return nil
 }
@@ -125,10 +137,7 @@ func planStorage(found project.Project, skipTests bool) (storagePlan, error) {
 	if err := plan.connectServer(found, provided); err != nil {
 		return storagePlan{}, err
 	}
-	serve := func(content []byte) ([]byte, error) {
-		return wiring.UseNext(content, servedFiles, storageDependency.Import)
-	}
-	if err := plan.editOrExplain(found.Root, "routers", serve, "In routers/, import "+storageDependency.Import+" and add this after app.Use(conventions.Recover(), ...):\n  app.Use("+servedFiles+")"); err != nil {
+	if err := plan.editOrExplain(found.Root, "routers", wiring.ServeFiles, "In routers/, import "+storageDependency.Import+" and add this after app.Use(conventions.Recover(), ...):\n  app.Use("+servedFiles+")"); err != nil {
 		return storagePlan{}, err
 	}
 	if skipTests {

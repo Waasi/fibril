@@ -166,3 +166,31 @@ func TestCleaningNeedsAServerThatCleans(t *testing.T) {
 		t.Errorf("a server that doesn't clean: %v", err)
 	}
 }
+
+func TestCleaningNeedsAStorageThatIsUsed(t *testing.T) {
+	const ownStorage = "package main\n\nfunc main() { serve(types.Deps{Storage: dropbox.New()}) }\n"
+	for name, test := range map[string]struct {
+		files     map[string]string
+		isCleaned bool
+	}{
+		"as generated":  {nil, true},
+		"not connected": {map[string]string{"cmd/server/main.go": "package main\n\nfunc main() { serve(buildDeps()) }\n"}, false},
+		"replaced":      {map[string]string{"cmd/server/main.go": ownStorage}, false},
+		"replaced, and cleaned": {map[string]string{
+			"cmd/server/main.go": "package main\n\nfunc main() { store := dropbox.New(); storage.CleanUp(ctx, store, os.Args[1:]); serve(types.Deps{Storage: store}) }\n",
+		}, true},
+		"assigned": {map[string]string{"cmd/server/main.go": "package main\n\nfunc main() { var deps types.Deps; deps.Storage = newStorage(); serve(deps) }\n"}, true},
+	} {
+		root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+		if output, err := execute(t, "", "g", "storage"); err != nil {
+			t.Fatalf("%v\n%s", err, output)
+		}
+		for file, content := range test.files {
+			writeSeed(t, root, file, content)
+		}
+		output, err := execute(t, "", "storage:clean", "--dry-run")
+		if (err == nil) != test.isCleaned || err != nil && !strings.Contains(err.Error(), "would start the server") {
+			t.Errorf("%s: %v\n%s", name, err, output)
+		}
+	}
+}
