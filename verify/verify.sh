@@ -5,7 +5,8 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 evidence=$repo/evidence
 work=$(mktemp -d)
 bin=$work/bin
-base_port=$((20000 + $$ % 20000))
+port_blocks=750
+ports_per_block=16
 patience=300
 
 mongo_container=fibril-verify-$$
@@ -36,12 +37,37 @@ expect() {
 	[[ $answer == *"$text"* ]] || fail "$path [$accept] does not contain $text"
 }
 
+is_taken() {
+	(exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
+
+find_ports() {
+	local seed=$1 attempt offset
+	for ((attempt = 0; attempt < port_blocks; attempt++)); do
+		base_port=$((20000 + (seed + attempt) % port_blocks * ports_per_block))
+		for ((offset = 1; offset < ports_per_block; offset++)); do
+			if is_taken $((base_port + offset)); then continue 2; fi
+		done
+		return 0
+	done
+	fail "found no $((ports_per_block - 1)) free ports in a row between 20000 and 32000"
+}
+
+expect_server_running() {
+	local output=$1
+	kill -0 "$server" 2>/dev/null && return 0
+	[[ -z $output ]] || tail -n 25 "$output"
+	fail "the server stopped before it answered"
+}
+
 wait_for() {
-	local port=$1 path=$2 text=$3 deadline=$((SECONDS + patience))
-	until curl -s -H 'Accept: application/json' "http://127.0.0.1:$port$path" 2>/dev/null | grep -q "$text"; do
+	local port=$1 path=$2 text=$3 output=${4:-} deadline=$((SECONDS + patience))
+	until curl -s -m 10 -H 'Accept: application/json' "http://127.0.0.1:$port$path" 2>/dev/null | grep -q "$text"; do
+		expect_server_running "$output"
 		((SECONDS < deadline)) || fail "$path never answered $text"
 		sleep 0.2
 	done
+	expect_server_running "$output"
 }
 
 wait_for_file() {
@@ -234,25 +260,72 @@ violations() {
 	step "violations passed"
 }
 
+mongo_failed() {
+	local reason
+	reason=$(grep -o '"errmsg":"[^"]*"' "$evidence/mongod.txt" | tail -n 1 || true)
+	fail "MongoDB did not start on port $1: ${reason:-$(tail -n 5 "$evidence/mongod.txt" | tr '\n' ' ')}"
+}
+
 start_mongo() {
-	local port=$1 mongod=${FIBRIL_TEST_MONGOD:-mongod} deadline
+	local port=$1 mongod=${FIBRIL_TEST_MONGOD:-mongod} deadline process
 	[[ -z ${FIBRIL_TEST_MONGO_URI:-} ]] || return 0
 	if command -v "$mongod" >/dev/null; then
 		mkdir "$work/mongo"
 		"$mongod" --dbpath "$work/mongo" --port "$port" --bind_ip 127.0.0.1 --setParameter ttlMonitorSleepSecs=1 >"$evidence/mongod.txt" 2>&1 &
-		is_ready() { (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; }
+		process=$!
+		is_ready() { grep -qi 'waiting for connections' "$evidence/mongod.txt"; }
+		is_running() { kill -0 "$process" 2>/dev/null; }
 	elif command -v docker >/dev/null; then
-		docker run -d --rm --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 --setParameter ttlMonitorSleepSecs=1 >"$evidence/mongod.txt" 2>&1 || return 1
+		docker run -d --rm --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 --setParameter ttlMonitorSleepSecs=1 >"$evidence/mongod.txt" 2>&1 || mongo_failed "$port"
 		is_ready() { docker exec "$mongo_container" mongosh --quiet --eval 'db.runCommand({ping: 1})' >/dev/null 2>&1; }
+		is_running() { docker logs "$mongo_container" >"$evidence/mongod.txt" 2>&1; }
 	else
 		return 1
 	fi
 	deadline=$((SECONDS + patience))
 	until is_ready; do
-		((SECONDS < deadline)) || return 1
+		is_running && ((SECONDS < deadline)) || mongo_failed "$port"
 		sleep 0.2
 	done
 	export FIBRIL_TEST_MONGO_URI=mongodb://127.0.0.1:$port
+}
+
+expect_mongo_failure() {
+	local port=$1 folder=$2
+	mkdir -p "$folder"
+	if (
+		unset FIBRIL_TEST_MONGO_URI
+		work=$folder evidence=$folder mongo_container=$mongo_container-taken
+		start_mongo "$port"
+	) >"$folder/output.txt" 2>&1; then fail "MongoDB counts as started on a port that another program uses"; fi
+	cat "$folder/output.txt"
+	grep -q "FAILED: MongoDB did not start on port $port: .*\(in use\|already allocated\)" "$folder/output.txt" || fail "the reason why MongoDB did not start is missing"
+}
+
+taken_ports() {
+	local port block server patience=10
+	export TMPDIR=$work/tmp-ports
+	mkdir -p "$TMPDIR/listener"
+	step "ports that another program uses"
+	find_ports $(($$ + port_blocks / 2))
+	block=$base_port port=$((base_port + 7))
+	printf 'package main\n\nimport (\n\t"net"\n\t"os"\n)\n\nfunc main() {\n\tlistener, err := net.Listen("tcp", os.Args[1])\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tfor {\n\t\tif _, err := listener.Accept(); err != nil {\n\t\t\tpanic(err)\n\t\t}\n\t}\n}\n' >"$TMPDIR/listener/main.go"
+	go build -o "$TMPDIR/listen" "$TMPDIR/listener/main.go"
+	"$TMPDIR/listen" "127.0.0.1:$port" &
+	until is_taken "$port"; do sleep 0.2; done
+	find_ports $(($$ + port_blocks / 2))
+	((base_port != block)) || fail "a block with a taken port was chosen"
+	if command -v "${FIBRIL_TEST_MONGOD:-mongod}" >/dev/null; then expect_mongo_failure "$port" "$TMPDIR/mongod"; fi
+	if docker image inspect mongo:8.0 >/dev/null 2>&1; then
+		FIBRIL_TEST_MONGOD=no-such-mongod expect_mongo_failure "$port" "$TMPDIR/docker"
+		docker rm -fv "$mongo_container-taken" >/dev/null 2>&1 || true
+	fi
+	echo 'the address is in use' >"$TMPDIR/server.txt"
+	false &
+	server=$!
+	if (wait_for "$port" /health '"ok"' "$TMPDIR/server.txt") >"$TMPDIR/stopped.txt" 2>&1; then fail "a server that stopped counts as started"; fi
+	grep -q 'the address is in use' "$TMPDIR/stopped.txt" && grep -q 'FAILED: the server stopped before it answered' "$TMPDIR/stopped.txt" || fail "the output of a server that stopped is missing"
+	step "taken ports passed"
 }
 
 submit() {
@@ -651,7 +724,7 @@ mailers() {
 	go build -o "$TMPDIR/server" ./cmd/server
 	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/emails.txt" 2>&1 &
 	server=$!
-	wait_for "$port" /health '"ok"'
+	wait_for "$port" /health '"ok"' "$TMPDIR/emails.txt"
 	expect "$port" / application/json 200 ''
 	kill -TERM "$server"
 	wait "$server" || fail "the server did not shut down cleanly"
@@ -734,7 +807,7 @@ start_tokens() {
 	shift
 	env "$@" APP_URL="$app" ADDRESS="127.0.0.1:$port" "$TMPDIR/server" >"$TMPDIR/tokens.txt" 2>&1 &
 	server=$!
-	wait_for "$port" /health '"ok"'
+	wait_for "$port" /health '"ok"' "$TMPDIR/tokens.txt"
 }
 
 sign_in_tokens() {
@@ -855,7 +928,7 @@ clerk_pages() {
 	step "Clerk's pages and webhooks"
 	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
 	server=$!
-	wait_for "$port" /health '"ok"'
+	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
 	page "$app/accounts"
 	expect_page 303 "/sign-in?return_to="
 	expect "$port" /accounts application/json 401 ''
@@ -912,7 +985,7 @@ sign_in_pages() {
 	refuse_to_start "$port" TRUSTED_PROXIES TRUSTED_PROXIES=nope
 	APP_URL=$app ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
 	server=$!
-	wait_for "$port" /health '"ok"'
+	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
 	page "$app/accounts"
 	expect_page 303 "/sign-in?return_to="
 	expect "$port" /accounts application/json 401 ''
@@ -1085,7 +1158,7 @@ clerk_api() {
 	refuse_to_start "$port" CLERK_AUTHORIZED_PARTIES CLERK_AUTHORIZED_PARTIES=
 	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
 	server=$!
-	wait_for "$port" /health '"ok"'
+	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
 	expect_signed_out application/json
 	expect_signed_out "*/*"
 	expect "$port" /sign-in application/json 404 ''
@@ -1284,6 +1357,7 @@ scenario() {
 	pids+=($!)
 }
 
+find_ports $$
 has_mongo=yes
 start_mongo $((base_port + 7)) || has_mongo=
 if [[ -z $has_mongo && -n ${CI:-} ]]; then
@@ -1296,6 +1370,7 @@ scenario default lifecycle default html,json $((base_port + 1))
 scenario api lifecycle api json $((base_port + 2))
 scenario full lifecycle full html,json,xml $((base_port + 3))
 scenario violations violations
+scenario ports taken_ports
 scenario reload hot_reload $((base_port + 4))
 scenario mail-pages mail_pages $((base_port + 8))
 if [[ -n $has_mongo ]]; then
