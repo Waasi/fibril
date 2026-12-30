@@ -7,12 +7,16 @@ require (
 	github.com/gofiber/fiber/v3 v3.0.0
 	github.com/waasi/fibril v0.0.0
 	go.mongodb.org/mongo-driver/v2 v2.0.0
+	cloud.google.com/go/storage v1.0.0
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.0.0
 )
 
 replace (
 	github.com/gofiber/fiber/v3 => ./stubs/fiber
 	github.com/waasi/fibril => ./stubs/fibril
 	go.mongodb.org/mongo-driver/v2 => ./stubs/mongo
+	cloud.google.com/go/storage => ./stubs/gcs
+	github.com/aws/aws-sdk-go-v2/service/s3 => ./stubs/s3
 )
 -- stubs/fiber/go.mod --
 module github.com/gofiber/fiber/v3
@@ -76,6 +80,20 @@ type ID string
 type Decimal struct{}
 -- stubs/fibril/pkgs/data/mongo/mongo.go --
 package mongo
+-- stubs/fibril/pkgs/storage/disk/disk.go --
+package disk
+-- stubs/fibril/pkgs/storage/files/files.go --
+package files
+-- stubs/gcs/go.mod --
+module cloud.google.com/go/storage
+-- stubs/gcs/storage.go --
+package storage
+-- stubs/s3/go.mod --
+module github.com/aws/aws-sdk-go-v2/service/s3
+-- stubs/s3/s3.go --
+package s3
+-- stubs/s3/types/types.go --
+package types
 -- stubs/mongo/go.mod --
 module go.mongodb.org/mongo-driver/v2
 -- stubs/mongo/bson/bson.go --

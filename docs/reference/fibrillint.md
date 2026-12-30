@@ -106,6 +106,18 @@ Give the router the shape that the others have, here in `types.go` and `new.go`:
 
 <<< @/snippets/demo/routers/orders/new.go
 
+## storageimports
+
+Handlers, middlewares, routers and views don't import storage providers. They use `deps.Storage`, so `STORAGE` can switch providers without code changes.
+
+<<< @/snippets/rules/storageimports/wrong/handlers/orders/exports.go
+
+<<< @/snippets/rules/storageimports/message.txt
+
+Do this instead:
+
+<<< @/snippets/rules/storageimports/right/handlers/orders/exports.go
+
 ## tested
 
 Every action of a handler has a test with its name, such as `TestShow`. The name can go on, as in `TestShowAsJSON`.

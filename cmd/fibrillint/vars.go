@@ -11,6 +11,7 @@ import (
 	"github.com/waasi/fibril/pkgs/analyzers/pureviews"
 	"github.com/waasi/fibril/pkgs/analyzers/routed"
 	"github.com/waasi/fibril/pkgs/analyzers/routershape"
+	"github.com/waasi/fibril/pkgs/analyzers/storageimports"
 	"github.com/waasi/fibril/pkgs/analyzers/tested"
 	"github.com/waasi/fibril/pkgs/analyzers/values"
 	"github.com/waasi/fibril/pkgs/analyzers/viewformats"
@@ -25,6 +26,7 @@ var rules = []*analysis.Analyzer{
 	pureviews.Analyzer,
 	routed.Analyzer,
 	routershape.Analyzer,
+	storageimports.Analyzer,
 	tested.Analyzer,
 	values.Analyzer,
 	viewformats.Analyzer,

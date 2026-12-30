@@ -13,6 +13,7 @@ import (
 	"github.com/waasi/fibril/pkgs/analyzers/pureviews"
 	"github.com/waasi/fibril/pkgs/analyzers/routed"
 	"github.com/waasi/fibril/pkgs/analyzers/routershape"
+	"github.com/waasi/fibril/pkgs/analyzers/storageimports"
 	"github.com/waasi/fibril/pkgs/analyzers/tested"
 	"github.com/waasi/fibril/pkgs/analyzers/values"
 	"github.com/waasi/fibril/pkgs/analyzers/viewformats"
@@ -116,6 +117,16 @@ func TestAnalyzers(t *testing.T) {
 		{"pureviews allows the layout", pureviews.Analyzer, nil},
 		{"pureviews flags impure imports and Deps", pureviews.Analyzer, map[string]string{
 			"views/order/order.go": "package order\n\nimport (\n\t\"github.com/gofiber/fiber/v3\" // want `Views must not import Fiber`\n\n\t\"demo/pkgs/store\" // want `Views must not import implementations`\n\t\"demo/types\"\n)\n\nfunc Show(ctx fiber.Ctx, store store.Store, deps types.Deps) {} // want `Views must not use types.Deps`\n",
+		}},
+		{"storageimports allows adapters where they belong", storageimports.Analyzer, map[string]string{
+			"pkgs/dropbox/dropbox.go":    "package dropbox\n\nimport _ \"github.com/aws/aws-sdk-go-v2/service/s3\"\n",
+			"cmd/server/storage.go":      "package main\n\nimport _ \"github.com/waasi/fibril/pkgs/storage/disk\"\n\nfunc main() {}\n",
+			"handlers/order/order.go":    "package order\n\nimport _ \"github.com/waasi/fibril/pkgs/storage/files\"\n",
+			"handlers/order/old_test.go": "package order\n\nimport _ \"github.com/waasi/fibril/pkgs/storage/disk\"\n",
+		}},
+		{"storageimports flags providers", storageimports.Analyzer, map[string]string{
+			"handlers/order/order.go": "package order\n\nimport (\n\t_ \"cloud.google.com/go/storage\" // want `Only cmd/ and pkgs/ may import a storage provider.*deps.Storage`\n\t_ \"github.com/aws/aws-sdk-go-v2/service/s3/types\" // want `storage provider`\n)\n",
+			"views/order/order.go":    "package order\n\nimport _ \"github.com/waasi/fibril/pkgs/storage/disk\" // want `storage provider`\n",
 		}},
 		{"tested allows handlers with tests", tested.Analyzer, map[string]string{
 			"handlers/user/types.go":     "package user\n\n" + fiberImport + "type UserHandler struct {\n\tGetUser fiber.Handler\n\tArchive fiber.Handler\n}\n",
