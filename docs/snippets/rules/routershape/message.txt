@@ -1,0 +1,1 @@
+routers/status/routes.go:1:9: types.go must define the struct <Resource>Router for routers/status.

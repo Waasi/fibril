@@ -1,0 +1,1 @@
+types/types.go:15:2: Deps.Settings must be a value, not a pointer. Remove the * and return a value from its constructor.

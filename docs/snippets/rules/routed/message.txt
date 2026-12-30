@@ -1,0 +1,1 @@
+routers/app.go:1:9: OrdersHandler.Show has no route. Add to routers/orders/routes.go: app.Get("/orders/:id", conventions.Public, router.handlers.Orders.Show)

@@ -1,0 +1,15 @@
+{
+  "formats": [
+    "html",
+    "json"
+  ],
+  "db": "mongo",
+  "publicWrites": [
+    "POST /sign-up",
+    "POST /sign-in",
+    "POST /sign-out",
+    "POST /forgot-password",
+    "POST /reset-password",
+    "POST /refresh"
+  ]
+}

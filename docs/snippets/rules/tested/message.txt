@@ -1,0 +1,1 @@
+handlers/orders/index.go:1:9: OrdersHandler has no test for Show. Run fibril g handler orders show to generate a starting test, or add TestShow yourself with conventionstest.

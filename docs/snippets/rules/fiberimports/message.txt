@@ -1,0 +1,1 @@
+pkgs/pricing/total.go:3:8: Only handlers/, middlewares/, routers/ and cmd/ may import Fiber. Read what you need from fiber.Ctx in the handler and pass plain values to business logic.

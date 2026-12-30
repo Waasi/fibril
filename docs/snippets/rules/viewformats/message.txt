@@ -1,0 +1,1 @@
+handlers/orders/index.go:16:21: Render JSON from a view: define a function named <View>JSON in views/orders/json.go and pass its result here.

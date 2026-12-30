@@ -1,0 +1,8 @@
+package mailers
+
+templ welcomeHTML(data Welcome) {
+	@layout("Welcome") {
+		<p style="margin: 0 0 16px;">Hello { data.Name },</p>
+		@button("Continue", data.Link)
+	}
+}

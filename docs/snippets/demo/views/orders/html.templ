@@ -1,0 +1,28 @@
+package orders
+
+templ IndexHTML(data IndexData) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>{ data.Title }</title>
+		</head>
+		<body>
+			<h1>{ data.Title }</h1>
+		</body>
+	</html>
+}
+
+templ ShowHTML(data ShowData) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<title>{ data.Title }</title>
+		</head>
+		<body>
+			<h1>{ data.Title }</h1>
+			<p>{ data.ID }</p>
+		</body>
+	</html>
+}

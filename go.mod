@@ -2,6 +2,8 @@ module github.com/waasi/fibril
 
 go 1.27.5
 
+ignore ./docs
+
 require (
 	github.com/aws/aws-sdk-go-v2 v1.51.3
 	github.com/aws/aws-sdk-go-v2/config v1.34.4

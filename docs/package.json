@@ -1,0 +1,18 @@
+{
+  "name": "fibril-docs",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "dev": "vitepress dev",
+    "test": "node --test .vitepress/*.test.mts",
+    "build": "vitepress build && node .vitepress/check.mts",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  },
+  "overrides": {
+    "vite": "6.4.6"
+  }
+}

@@ -1,0 +1,99 @@
+:root {
+  --surface: #fbf8f6;
+  --surface-raised: #ffffff;
+  --line: #e6dad4;
+  --ink: #1f1714;
+  --ink-muted: #6b5d57;
+  --coral: #e8573f;
+  --coral-strong: #ba3a25;
+  --on-coral-strong: #ffffff;
+  --coral-soft: #fce1da;
+  --amber: #f2b544;
+  --danger: #b42318;
+
+  --vp-font-family-base: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --vp-font-family-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --vp-c-bg: var(--surface);
+  --vp-c-bg-alt: var(--surface);
+  --vp-c-bg-elv: var(--surface-raised);
+  --vp-c-bg-soft: var(--surface-raised);
+  --vp-c-divider: var(--line);
+  --vp-c-border: var(--line);
+  --vp-c-gutter: var(--line);
+  --vp-c-text-1: var(--ink);
+  --vp-c-text-2: var(--ink-muted);
+  --vp-c-text-3: var(--ink-muted);
+  --vp-c-brand-1: var(--coral-strong);
+  --vp-c-brand-2: var(--coral-strong);
+  --vp-c-brand-3: var(--coral-strong);
+  --vp-c-brand-soft: var(--coral-soft);
+  --vp-button-brand-text: var(--on-coral-strong);
+  --vp-button-brand-hover-text: var(--on-coral-strong);
+  --vp-button-brand-active-text: var(--on-coral-strong);
+
+  --vp-code-color: var(--ink);
+  --vp-code-bg: var(--coral-soft);
+  --vp-code-block-bg: var(--surface-raised);
+  --vp-code-line-highlight-color: var(--coral-soft);
+  --vp-code-copy-code-bg: var(--surface-raised);
+  --vp-code-copy-code-hover-bg: var(--coral-soft);
+  --vp-code-tab-text-color: var(--ink-muted);
+  --vp-code-tab-active-text-color: var(--ink);
+  --vp-code-tab-active-bar-color: var(--coral);
+  --vp-code-tab-divider: var(--line);
+
+  --vp-custom-block-warning-bg: var(--surface-raised);
+  --vp-custom-block-warning-border: var(--amber);
+  --vp-custom-block-warning-text: var(--ink);
+  --vp-custom-block-caution-bg: var(--surface-raised);
+  --vp-custom-block-caution-border: var(--danger);
+  --vp-custom-block-caution-text: var(--ink);
+  --vp-custom-block-note-bg: var(--surface-raised);
+  --vp-custom-block-note-border: var(--line);
+  --vp-custom-block-note-text: var(--ink);
+}
+
+.dark {
+  --surface: #171312;
+  --surface-raised: #221c1a;
+  --line: #3a302c;
+  --ink: #f5eeea;
+  --ink-muted: #b3a49e;
+  --coral: #f2664d;
+  --coral-strong: #ff8f7a;
+  --on-coral-strong: #1f1714;
+  --coral-soft: #3d231d;
+  --danger: #ff8a80;
+}
+
+:focus-visible {
+  outline: 2px solid var(--coral-strong);
+  outline-offset: 2px;
+}
+
+.vp-doc div[class*='language-'] {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.VPNavBarTitle .logo {
+  height: 32px;
+}
+
+.vp-doc td code {
+  white-space: nowrap;
+}
+
+.vp-doc td:first-child code {
+  overflow-wrap: anywhere;
+}
+
+.vp-doc .language-txt code {
+  width: auto;
+  white-space: pre-wrap;
+}
+
+.vp-doc .custom-block a {
+  color: var(--coral-strong);
+}

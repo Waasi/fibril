@@ -1,0 +1,1 @@
+handlers/orders/new.go:6:9: Set every field of OrdersHandler. Missing: Show.

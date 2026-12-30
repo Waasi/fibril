@@ -1,0 +1,1 @@
+views/orders/link.go:3:8: Views must not import Fiber. Take the data as an argument and let the handler render the result.

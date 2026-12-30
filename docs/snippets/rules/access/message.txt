@@ -1,0 +1,2 @@
+routers/orders/routes.go:6:6: This route doesn't say who may use it. Before its handler, add router.middlewares.Authentication.RequireUser for signed-in people, or conventions.Public for everyone.
+routers/orders/routes.go:7:6: This route doesn't say who may use it. Before its handler, add router.middlewares.Authentication.RequireUser for signed-in people, or conventions.Public for everyone.
