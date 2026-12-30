@@ -72,3 +72,10 @@ type jsonReader struct {
 }
 
 type scalarDecoder func(value reflect.Value, text string) error
+
+type savedFiles map[savedFile]data.File
+
+type savedFile struct {
+	field string
+	key   string
+}

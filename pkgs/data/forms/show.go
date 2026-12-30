@@ -1,6 +1,7 @@
 package forms
 
 import (
+	"cmp"
 	"reflect"
 	"strconv"
 	"time"
@@ -27,6 +28,8 @@ func Text(value any) string {
 			return nothing
 		}
 		return known.UTC().Format(timeTextLayout)
+	case data.File:
+		return cmp.Or(known.Name, nothing)
 	case float64:
 		return strconv.FormatFloat(known, 'f', -1, 64)
 	}

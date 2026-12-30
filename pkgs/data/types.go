@@ -32,6 +32,8 @@ type Record struct {
 
 type ID = models.ID
 
+type File = models.StoredFile
+
 type Decimal struct {
 	value decimal.Decimal
 }

@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/gofiber/fiber/v3"
+
+	"github.com/waasi/fibril/pkgs/models"
 )
 
 type Component interface {
@@ -43,4 +45,8 @@ type ErrorResponse struct {
 
 type errorPage struct {
 	response ErrorResponse
+}
+
+type FileServer interface {
+	Answer(ctx context.Context, request models.FileRequest) (models.FileAnswer, error)
 }

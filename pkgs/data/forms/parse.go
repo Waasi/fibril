@@ -77,6 +77,9 @@ func fieldsOf(shape reflect.Type) []field {
 		if name == "" {
 			name = candidate.Name
 		}
+		if shape == fileType && !sentFileFields[name] {
+			continue
+		}
 		fields = append(fields, field{name: name, index: candidate.Index})
 	}
 	return fields

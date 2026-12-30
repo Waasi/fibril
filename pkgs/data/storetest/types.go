@@ -36,4 +36,5 @@ type Invoice struct {
 	Tags        []string       `json:"tags" bson:"tags,omitempty"`
 	Lines       []Line         `json:"lines" bson:"lines,omitempty" validate:"dive"`
 	Extra       map[string]any `json:"extra" bson:"extra,omitempty"`
+	Receipt     *data.File     `json:"receipt" bson:"receipt,omitempty"`
 }

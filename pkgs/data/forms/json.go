@@ -18,7 +18,9 @@ func readJSON(body []byte, document any) (State, error) {
 	}
 	target := reflect.ValueOf(document).Elem()
 	reader := jsonReader{errors: data.FieldErrors{}}
+	saved := filesOf(target)
 	reader.readGroup(target, "", present)
+	saved.settle(target, "")
 	if reader.rows > maximumRows {
 		return State{}, ErrTooManyRows
 	}
@@ -49,6 +51,7 @@ func (reader *jsonReader) read(stored reflect.Value, name string, content json.R
 		return
 	}
 	if !isOptional {
+		clearFile(stored)
 		reader.readGroup(stored, name+".", present)
 		return
 	}

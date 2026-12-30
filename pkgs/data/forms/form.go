@@ -30,7 +30,9 @@ func readForm(body []byte, document any) (State, error) {
 		unchanged: encode(target),
 		present:   presentNames(submitted),
 	}
+	saved := filesOf(target)
 	form.readGroup(target, "")
+	saved.settle(target, "")
 	if form.rows > maximumRows {
 		return State{}, ErrTooManyRows
 	}
@@ -47,7 +49,7 @@ func (form *formReader) readGroup(group reflect.Value, prefix string) {
 
 func (form *formReader) read(stored reflect.Value, name string) {
 	switch {
-	case isOptionalGroup(stored.Type()):
+	case isOptionalGroup(stored.Type()) && !holdsFile(stored.Type()):
 		merged := copyGroup(stored)
 		form.readGroup(merged.Elem(), name+".")
 		if !form.decoder.values.filled[name] && isEmpty(merged.Elem()) {
@@ -55,7 +57,7 @@ func (form *formReader) read(stored reflect.Value, name string) {
 			return
 		}
 		stored.Set(merged)
-	case isGroup(stored.Type()):
+	case isGroup(stored.Type()) && !holdsFile(stored.Type()):
 		form.readGroup(stored, name+".")
 	default:
 		received := reflect.New(stored.Type()).Elem()
@@ -108,7 +110,7 @@ func isOptionalGroup(target reflect.Type) bool {
 
 func copyGroup(stored reflect.Value) reflect.Value {
 	copied := reflect.New(stored.Type().Elem())
-	if !stored.IsNil() {
+	if !stored.IsNil() && copied.Type().Elem() != fileType {
 		copied.Elem().Set(stored.Elem())
 	}
 	return copied

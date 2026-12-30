@@ -141,6 +141,11 @@ One entry per feature. Update this file when a feature is added, changed or remo
 - **How to reach it**: import `github.com/waasi/fibril/pkgs/data`, and `data/mongo`, `data/migrate` or `data/forms` under it
 - **What it does**: gives every model one `Store` interface with a query builder, pages, validation messages and timestamps, whatever the database. `forms` reads, saves and refills HTML forms. A repeated ID or a repeated value in a unique index is a `data.ErrDuplicate`. Unique indexes ignore missing and empty values, so many records can have none.
 
+## File storage
+
+- **How to reach it**: `github.com/waasi/fibril/pkgs/storage`, with `storage/files`, `storage/disk` and `storage/memory` under it, and `conventions.ServeFiles`. Model fields have the type `data.File` and a `file` tag.
+- **What it does**: `files.New` reads the limits in a model's `file` tags. `Link` gives an upload link for a field, after checking the size and type. `Create`, `Update` and `Delete` save a record together with its files: they check each upload's size and real type, keep it under a new random key, and delete replaced files once the record is saved. `Show` adds links to view the files, which expire, except for public fields. `forms` reads only the key and name of a file, and keeps the details of files that didn't change.
+
 ## Documentation site
 
 - **How to reach it**: https://gofibril.dev, from the pages in `docs/`

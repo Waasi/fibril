@@ -12,6 +12,9 @@ var (
 	recordType  = reflect.TypeFor[data.Record]()
 	decimalType = reflect.TypeFor[data.Decimal]()
 	timeType    = reflect.TypeFor[time.Time]()
+	fileType    = reflect.TypeFor[data.File]()
+
+	sentFileFields = map[string]bool{"key": true, "name": true}
 
 	listItem       = regexp.MustCompile(`^([^\[]*)\[(\d{1,9})\](.*)$`)
 	listIndex      = regexp.MustCompile(`\[\d+\]`)

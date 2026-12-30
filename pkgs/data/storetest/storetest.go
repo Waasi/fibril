@@ -36,7 +36,11 @@ func checkRoundTrip(t *testing.T, store data.Store[Invoice]) {
 		Tags:   []string{"a", "b"},
 		Lines:  []Line{{ProductID: company, Price: datatest.Decimal("9.90")}},
 		Extra:  map[string]any{"nested": map[string]any{"product": company, "price": discount}},
+		Receipt: &data.File{
+			Key: "files/receipt", Name: "receipt.pdf", Size: 3 << 30, Type: "application/pdf", UploadedAt: due, URL: "https://storage.example/expires",
+		},
 	})[0]
+	created.Receipt.URL = ""
 	if created.ID.IsZero() || created.CreatedAt.IsZero() || !created.CreatedAt.Equal(created.UpdatedAt) {
 		t.Errorf("missing id or timestamps: %+v", created.Record)
 	}
