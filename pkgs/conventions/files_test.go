@@ -37,10 +37,10 @@ func TestServeFiles(t *testing.T) {
 	}))
 	server.Use(func(ctx fiber.Ctx) error { return ctx.SendString("the app") })
 	app := conventionstest.New(t, server)
-	app.Get("/file", conventionstest.JSON).Expect(200).Shows("content")
+	app.Get("/file", "text/csv").Expect(200).Shows("content")
 	app.Get("/refused", conventionstest.JSON).Expect(403).Shows("This link has expired")
 	app.Get("/moved", conventionstest.JSON).Expect(302)
 	app.Get("/saved?part=7", conventionstest.JSON).Expect(204)
 	app.Get("/broken", conventionstest.JSON).Expect(500).Hides("secret detail")
-	app.Get("/elsewhere", conventionstest.JSON).Expect(200).Shows("the app")
+	app.Get("/elsewhere", "text/plain").Expect(200).Shows("the app")
 }
