@@ -179,7 +179,9 @@ func TestCleaningNeedsAStorageThatIsUsed(t *testing.T) {
 		"replaced, and cleaned": {map[string]string{
 			"cmd/server/main.go": "package main\n\nfunc main() { store := dropbox.New(); storage.CleanUp(ctx, store, os.Args[1:]); serve(types.Deps{Storage: store}) }\n",
 		}, true},
-		"assigned": {map[string]string{"cmd/server/main.go": "package main\n\nfunc main() { var deps types.Deps; deps.Storage = newStorage(); serve(deps) }\n"}, true},
+		"in a variable": {map[string]string{"cmd/server/main.go": "package main\n\nfunc main() { store := newStorage(); serve(types.Deps{Storage: store}) }\n"}, true},
+		"wrapped":       {map[string]string{"cmd/server/main.go": "package main\n\nfunc main() { serve(types.Deps{Storage: logged(newStorage())}) }\n"}, true},
+		"assigned":      {map[string]string{"cmd/server/main.go": "package main\n\nfunc main() { var deps types.Deps; deps.Storage = newStorage(); serve(deps) }\n"}, true},
 	} {
 		root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
 		if output, err := execute(t, "", "g", "storage"); err != nil {

@@ -38,7 +38,8 @@ const (
 	diskAdapter      = "disk"
 	diskSetting      = "STORAGE=" + diskAdapter
 	diskFolder       = "/storage/"
-	generatedStorage = "newStorage()"
+	storageFunction  = "newStorage"
+	generatedStorage = storageFunction + "()"
 	storageFile      = "cmd/server/storage.go"
 	memoryImport     = "github.com/waasi/fibril/pkgs/storage/memory"
 	servedFiles      = "conventions.ServeFiles(storage.NewLinks(deps.Storage))"

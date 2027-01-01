@@ -74,22 +74,18 @@ func checkCleaning(root string) error {
 	if !isDeclared {
 		return errors.New("this project keeps no files: run fibril g storage first")
 	}
-	provided, err := providedValue(root, storageDependency)
-	if err != nil {
-		return err
-	}
 	server, err := readPackage(root, "cmd/server")
 	if err != nil {
 		return err
 	}
-	if provided != generatedStorage {
-		for index, file := range server {
-			if server[index].Content, err = resource.WithoutDeclarations(file.Path, file.Content, []string{"newStorage"}); err != nil {
-				return fmt.Errorf("%s: %w", file.Path, err)
-			}
+	users := slices.Clone(server)
+	for index, file := range users {
+		if users[index].Content, err = resource.WithoutDeclarations(file.Path, file.Content, []string{storageFunction}); err != nil {
+			return fmt.Errorf("%s: %w", file.Path, err)
 		}
 	}
-	if !mentions(server, cleaningCall) {
+	usesGenerated := mentions(users, storageFunction) && mentions(server, cleaningCall)
+	if !usesGenerated && !mentions(users, cleaningCall) {
 		return errors.New("cmd/server doesn't clean the storage it uses, so this would start the server. Set Storage: " + generatedStorage + " in types.Deps{...}, or call this with your own storage before the server starts, and stop if it returns true:\n  storage." + cleaningCall + "context.Background(), store, os.Args[1:])")
 	}
 	return nil
@@ -162,7 +158,7 @@ func (plan *storagePlan) connectServer(found project.Project, provided string) e
 	if err != nil {
 		return err
 	}
-	if !slices.Contains(known, "newStorage") {
+	if !slices.Contains(known, storageFunction) {
 		if isFile(found.Root, storageFile) {
 			return errors.New(storageFile + " exists but doesn't declare newStorage: rename it first")
 		}
