@@ -88,14 +88,14 @@ func WithoutLinks[T any](document T) T {
 
 func expectAnswers[T any](t testing.TB, store storage.Storage, document T, want int) {
 	t.Helper()
-	shown, err := files.New[T](store).Show(t.Context(), document)
-	if err != nil {
-		t.Fatal(err)
-	}
 	count := 0
-	walk.Map(shown, func(at walk.Place, file models.StoredFile) models.StoredFile {
+	walk.Map(document, func(at walk.Place, file models.StoredFile) models.StoredFile {
 		count++
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, file.URL, nil)
+		address, err := store.Download(t.Context(), file.Key, linkLifetime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, address, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

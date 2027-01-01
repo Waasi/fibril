@@ -16,11 +16,12 @@ import (
 )
 
 type everyKind struct {
-	Image models.StoredFile  `json:"image" file:"image"`
-	Audio models.StoredFile  `json:"audio" file:"audio"`
-	Video *models.StoredFile `json:"video" file:"video"`
-	File  models.StoredFile  `json:"file" file:"file"`
-	Rows  []struct {
+	Poster models.StoredFile  `json:"poster" file:"image,public"`
+	Image  models.StoredFile  `json:"image" file:"image"`
+	Audio  models.StoredFile  `json:"audio" file:"audio"`
+	Video  *models.StoredFile `json:"video" file:"video"`
+	File   models.StoredFile  `json:"file" file:"file"`
+	Rows   []struct {
 		Scan models.StoredFile `json:"scan" file:"file,types=image/webp|application/pdf,max=1KB"`
 	} `json:"rows"`
 }
@@ -44,7 +45,7 @@ func (store *lastSaved) DeleteByID(context.Context, models.ID) error { return ni
 
 func sample() everyKind {
 	file := models.StoredFile{Key: "files/anything", Name: "sample"}
-	document := everyKind{Image: file, Audio: file, Video: &file, File: file}
+	document := everyKind{Poster: file, Image: file, Audio: file, Video: &file, File: file}
 	document.Rows = append(document.Rows, struct {
 		Scan models.StoredFile `json:"scan" file:"file,types=image/webp|application/pdf,max=1KB"`
 	}{file})
@@ -109,14 +110,14 @@ func TestSavedSamplesAreInStorageUntilTheyAreDeleted(t *testing.T) {
 			t.Errorf("%s: %+v, %+v", name, saved.Rows[0].Scan, saved.Video)
 		}
 		filestest.ExpectStored(t, store, saved)
-		if problems := problemsOf(t, func(t testing.TB) { filestest.ExpectGone(t, store, saved) }); len(problems) != 5 {
+		if problems := problemsOf(t, func(t testing.TB) { filestest.ExpectGone(t, store, saved) }); len(problems) != 6 {
 			t.Errorf("%s: files that are still there: %q", name, problems)
 		}
 		if err := files.New[everyKind](store).Delete(t.Context(), records, "1"); err != nil {
 			t.Fatal(err)
 		}
 		filestest.ExpectGone(t, store, saved)
-		if problems := problemsOf(t, func(t testing.TB) { filestest.ExpectStored(t, store, saved) }); len(problems) != 5 || !strings.HasPrefix(problems[4], "rows[0].scan: ") {
+		if problems := problemsOf(t, func(t testing.TB) { filestest.ExpectStored(t, store, saved) }); len(problems) != 6 || !strings.HasPrefix(problems[5], "rows[0].scan: ") {
 			t.Errorf("%s: files that are gone: %q", name, problems)
 		}
 	}

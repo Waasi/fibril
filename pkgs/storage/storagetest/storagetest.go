@@ -45,6 +45,9 @@ func uploadLink(t *testing.T, store storage.Storage, mediaType string, size int)
 		if part.Offset != next || part.Size < 1 {
 			t.Fatalf("part at %d of %d bytes, want it at %d", part.Offset, part.Size, next)
 		}
+		if part.Method == "" || part.URL == "" || part.Headers == nil {
+			t.Errorf("part at %d has the method %q, the link %q and the headers %v", part.Offset, part.Method, part.URL, part.Headers)
+		}
 		next += part.Size
 	}
 	if next != int64(size) {
