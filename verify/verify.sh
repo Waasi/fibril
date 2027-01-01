@@ -8,6 +8,7 @@ bin=$work/bin
 port_blocks=600
 ports_per_block=20
 patience=300
+export GOFLAGS="${GOFLAGS:-} -trimpath"
 
 mongo_container=fibril-verify-$$
 mongo_options=(--setParameter ttlMonitorSleepSecs=1)
