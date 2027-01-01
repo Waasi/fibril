@@ -1452,6 +1452,93 @@ docs_examples() {
 	step "examples passed"
 }
 
+stored_files() {
+	find "storage/$1" -type f ! -name '*.json' | wc -l
+}
+
+file_resource() {
+	fibril g resource episode title:string! 'cover:image?' audio:audio! 'clips:[]video' 'tracks:[]{name:string!,notes:file?}' | tee "$TMPDIR/episode.txt"
+	grep -q 'create  cmd/server/storage.go' "$TMPDIR/episode.txt" || fail "a resource with files did not bring its storage"
+	make verify
+}
+
+file_pages() {
+	local port=$1 app=http://127.0.0.1:$1 server video cover audio notes id peak
+	create_with_mongo media html,json
+	step "a resource with every type of file"
+	file_resource
+	if ! command -v node >/dev/null; then
+		[[ -z ${CI:-} ]] || fail "CI needs Node.js to upload files"
+		drop_database
+		return
+	fi
+	node "$repo/verify/upload_form.mjs" views/components/files.templ
+	upload() { node "$repo/verify/upload.mjs" "$app" /episodes/uploads "$@"; }
+	field_of() { node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))$2" "$1"; }
+
+	step "pages upload, show, play and delete files"
+	fibril db:migrate
+	go build -o "$TMPDIR/server" ./cmd/server
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
+	submit "$port" /episodes 422 'Audio is required' -d 'title=One&audio.key='
+	expect "$port" /episodes/new text/html 200 'data-upload="/episodes/uploads"'
+	cover=$(upload cover 'my cover.png' image/png 2000)
+	audio=$(upload audio intro.mp3 audio/mpeg 5000)
+	video=$(upload 'clips[0]' clip.mp4 video/mp4 5000000)
+	notes=$(upload 'tracks[0].notes' notes.pdf application/pdf 3000)
+	submit "$port" /episodes 303 /episodes/ -d title=One --data-urlencode "cover.key=$cover" --data-urlencode 'cover.name=my cover.png' \
+		--data-urlencode "audio.key=$audio" -d audio.name=intro.mp3 -d clips= --data-urlencode "clips[0].key=$video" -d 'clips[0].name=clip.mp4' \
+		-d tracks= -d 'tracks[0].name=First' --data-urlencode "tracks[0].notes.key=$notes" -d 'tracks[0].notes.name=notes.pdf'
+	id=${location##*/}
+	for text in '<img src="/storage/files/' 'alt="my cover.png"' '<audio controls' '<video controls' 'notes.pdf</a>'; do
+		expect "$port" "/episodes/$id" text/html 200 "$text" >/dev/null
+	done
+	[[ $(stored_files uploads) == 0 && $(stored_files files) == 4 ]] || fail "the uploads were not kept: $(find storage -type f)"
+	curl -sS -H 'Accept: application/json' "$app/episodes/$id" >"$TMPDIR/episode.json"
+	curl -sS -r 4999990-4999999 -o "$TMPDIR/range" -w '%{http_code} %{content_type} %{size_download}\n' "$app$(field_of "$TMPDIR/episode.json" '.clips[0].url')" | tee "$TMPDIR/range.txt"
+	grep -qx '206 video/mp4 10' "$TMPDIR/range.txt" || fail "the video can't be played from the middle"
+	curl -sS -o /dev/null -D - "$app$(field_of "$TMPDIR/episode.json" '.tracks[0].notes.url')" | tee "$TMPDIR/headers.txt"
+	grep -qi 'content-disposition: attachment; filename=notes.pdf' "$TMPDIR/headers.txt" || fail "a file is not downloaded with its name"
+	curl -sS -o /dev/null -w '%{http_code}\n' "$app/storage/$(field_of "$TMPDIR/episode.json" .cover.key)" | grep 404 || fail "a private file can be opened without a signed link"
+
+	step "files that don't fit are refused and not stored"
+	upload cover big.png image/png 10485761 | tee "$TMPDIR/refused.txt"
+	grep -q '^422 .*Cover must be at most 10 MB' "$TMPDIR/refused.txt" || fail "a file over the limit got a link"
+	cover=$(CONTENT_TYPE=application/pdf upload cover fake.png image/png 2000)
+	submit "$port" "/episodes/$id" 422 'its content is something else' -d title=One --data-urlencode "cover.key=$cover" -d cover.name=fake.png
+	[[ $(stored_files uploads) == 0 && $(stored_files files) == 4 ]] || fail "a refused file stayed"
+
+	step "JSON replaces a file, and a 2 GB video uses little memory"
+	cover=$(upload cover new.png image/png 2000)
+	curl -sS -X PUT -H 'Accept: application/json' -H 'Content-Type: application/json' -d "{\"cover\": {\"key\": \"$cover\", \"name\": \"new.png\"}}" "$app/episodes/$id" >"$TMPDIR/episode.json"
+	[[ $(field_of "$TMPDIR/episode.json" .cover.name) == new.png && $(stored_files files) == 4 ]] || fail "the cover was not replaced: $(cat "$TMPDIR/episode.json")"
+	video=$(upload 'clips[0]' large.mp4 video/mp4 2147483648)
+	curl -sS -X PUT -H 'Accept: application/json' -H 'Content-Type: application/json' -d "{\"clips\": [{\"key\": \"$video\", \"name\": \"large.mp4\"}]}" "$app/episodes/$id" >"$TMPDIR/episode.json"
+	[[ $(field_of "$TMPDIR/episode.json" '.clips[0].size') == 2147483648 && $(stored_files files) == 4 ]] || fail "the large video was not saved: $(cat "$TMPDIR/episode.json")"
+	curl -sS -r 2147483640- -o /dev/null -w '%{http_code} %{size_download}\n' "$app$(field_of "$TMPDIR/episode.json" '.clips[0].url')" | grep '206 8' || fail "the end of the large video can't be read"
+	if [[ -r /proc/$server/status ]]; then
+		peak=$(awk '/^VmHWM/ { print int($2 / 1024) }' "/proc/$server/status")
+		echo "most memory used: $peak MB"
+		((peak < 100)) || fail "the server used $peak MB"
+	fi
+	submit "$port" "/episodes/$id/delete" 303 /episodes -d ''
+	[[ $(stored_files files) == 0 ]] || fail "deleting the record left its files"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	drop_database
+	step "files passed"
+}
+
+file_formats() {
+	local format=$1
+	create_with_mongo "media$format" "$format"
+	step "a resource with files in $format only"
+	file_resource
+	step "files in $format passed"
+}
+
 scenario() {
 	local name=$1
 	shift
@@ -1500,6 +1587,9 @@ if [[ -n $has_mongo ]]; then
 	scenario switch-pages switch_pages $((base_port + 14))
 	scenario switch-api switch_api $((base_port + 15))
 	scenario storage storage $((base_port + 16))
+	scenario files file_pages $((base_port + 17))
+	scenario files-html file_formats html
+	scenario files-json file_formats json
 fi
 
 annotate() {
