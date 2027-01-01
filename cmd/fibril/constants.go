@@ -43,5 +43,5 @@ const (
 	storageFile      = "cmd/server/storage.go"
 	memoryImport     = "github.com/waasi/fibril/pkgs/storage/memory"
 	servedFiles      = "conventions.ServeFiles(storage.NewLinks(deps.Storage))"
-	cleaningCall     = "CleanUp("
+	cleaningFunction = "CleanUp"
 )

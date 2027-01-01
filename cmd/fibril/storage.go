@@ -3,6 +3,9 @@ package main
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"slices"
 	"strings"
 
@@ -84,11 +87,39 @@ func checkCleaning(root string) error {
 			return fmt.Errorf("%s: %w", file.Path, err)
 		}
 	}
-	usesGenerated := mentions(users, storageFunction) && mentions(server, cleaningCall)
-	if !usesGenerated && !mentions(users, cleaningCall) {
-		return errors.New("cmd/server doesn't clean the storage it uses, so this would start the server. Set Storage: " + generatedStorage + " in types.Deps{...}, or call this with your own storage before the server starts, and stop if it returns true:\n  storage." + cleaningCall + "context.Background(), store, os.Args[1:])")
+	used, err := identifiersIn(users)
+	if err != nil {
+		return err
+	}
+	all, err := identifiersIn(server)
+	if err != nil {
+		return err
+	}
+	usesGenerated := used[storageFunction] && all[cleaningFunction]
+	if !usesGenerated && !used[cleaningFunction] {
+		return errors.New("cmd/server doesn't clean the storage it uses, so this would start the server. Set Storage: " + generatedStorage + " in types.Deps{...}, or call this with your own storage before the server starts, and stop if it returns true:\n  storage." + cleaningFunction + "(context.Background(), store, os.Args[1:])")
 	}
 	return nil
+}
+
+func identifiersIn(sources []models.File) (map[string]bool, error) {
+	names := map[string]bool{}
+	for _, source := range sources {
+		if source.Content == nil {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), source.Path, source.Content, parser.SkipObjectResolution)
+		if err != nil {
+			return nil, err
+		}
+		ast.Inspect(parsed, func(node ast.Node) bool {
+			if name, isName := node.(*ast.Ident); isName {
+				names[name.Name] = true
+			}
+			return true
+		})
+	}
+	return names, nil
 }
 
 func generateStorage(command *cobra.Command, request storageRequest, options engine.Options) error {
