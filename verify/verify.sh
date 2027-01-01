@@ -4,6 +4,7 @@ set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 evidence=$repo/evidence
 work=$(mktemp -d)
+memory=$(mktemp -d /dev/shm/fibril-verify-XXXX 2>/dev/null || mktemp -d)
 bin=$work/bin
 port_blocks=600
 ports_per_block=20
@@ -16,7 +17,8 @@ mongo_options=(--setParameter ttlMonitorSleepSecs=1)
 cleanup() {
 	docker rm -fv "$mongo_container" >/dev/null 2>&1 || true
 	jobs -p | xargs -r kill 2>/dev/null || true
-	rm -rf "$work"
+	[[ -z ${mongo_process:-} ]] || wait "$mongo_process" 2>/dev/null || true
+	rm -rf "$work" "$memory"
 }
 trap cleanup EXIT
 
@@ -138,7 +140,8 @@ instruct_agents() {
 		cp -r . "$TMPDIR/older"
 		cd "$TMPDIR/older"
 		before=$(snapshot)
-		mv AGENTS.md CLAUDE.md
+		cp "$repo/pkgs/generator/scaffold/testdata/v0.6.0/plain.golden" CLAUDE.md
+		rm AGENTS.md
 		rm -r .agents
 		sed -i '/AGENTS.md"\|skills/d' fibril.lock.json
 		fibril g handler orders index
@@ -274,16 +277,16 @@ mongo_failed() {
 }
 
 start_mongo() {
-	local port=$1 mongod=${FIBRIL_TEST_MONGOD:-mongod} deadline process
+	local port=$1 mongod=${FIBRIL_TEST_MONGOD:-mongod} deadline mongo_data
 	[[ -z ${FIBRIL_TEST_MONGO_URI:-} ]] || return 0
 	if command -v "$mongod" >/dev/null; then
-		mkdir "$work/mongo"
-		"$mongod" --dbpath "$work/mongo" --port "$port" --bind_ip 127.0.0.1 "${mongo_options[@]}" >"$evidence/mongod.txt" 2>&1 &
-		process=$!
+		mongo_data=$(mktemp -d "$memory/mongo-XXXX")
+		"$mongod" --dbpath "$mongo_data" --port "$port" --bind_ip 127.0.0.1 "${mongo_options[@]}" >"$evidence/mongod.txt" 2>&1 &
+		mongo_process=$!
 		is_ready() { grep -qi 'waiting for connections' "$evidence/mongod.txt"; }
-		is_running() { kill -0 "$process" 2>/dev/null; }
+		is_running() { kill -0 "$mongo_process" 2>/dev/null; }
 	elif command -v docker >/dev/null; then
-		docker run -d --name "$mongo_container" -p "127.0.0.1:$port:27017" mongo:8.0 "${mongo_options[@]}" >"$evidence/mongod.txt" 2>&1 || mongo_failed "$port"
+		docker run -d --name "$mongo_container" --tmpfs /data/db -p "127.0.0.1:$port:27017" mongo:8.0 "${mongo_options[@]}" >"$evidence/mongod.txt" 2>&1 || mongo_failed "$port"
 		is_ready() { docker exec "$mongo_container" mongosh --quiet --eval 'db.runCommand({ping: 1})' >/dev/null 2>&1; }
 		is_running() {
 			local state
