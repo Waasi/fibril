@@ -76,6 +76,12 @@ var (
 	}
 	sesSettings     = []string{"MAIL_FROM=shop@example.com", "AWS_REGION=us-east-1"}
 	storageAdapters = map[string]storageAdapter{
+		gcsAdapter: {
+			source:   "github.com/waasi/fibril/pkgs/storage/gcs",
+			body:     "return gcs.New(context.Background())",
+			settings: []string{"STORAGE_BUCKET=my-bucket", "GOOGLE_APPLICATION_CREDENTIALS="},
+			advice:   "GOOGLE_APPLICATION_CREDENTIALS is the path to the key file of a service account. On Google Cloud, leave it out and give the app's own service account the role Service Account Token Creator on itself.",
+		},
 		s3Adapter: {
 			source: "github.com/waasi/fibril/pkgs/storage/s3",
 			body:   "return s3.New(context.Background())",

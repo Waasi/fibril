@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/storage"
 	"github.com/waasi/fibril/pkgs/storage/files/internal/walk"
@@ -108,13 +110,18 @@ func (files Files[T]) Show(ctx context.Context, document T) (T, error) {
 }
 
 func (files Files[T]) ShowAll(ctx context.Context, documents []T) ([]T, error) {
-	shown := make([]T, 0, len(documents))
-	for _, document := range documents {
-		linked, err := files.Show(ctx, document)
-		if err != nil {
-			return nil, err
-		}
-		shown = append(shown, linked)
+	shown := make([]T, len(documents))
+	signing, ctx := errgroup.WithContext(ctx)
+	signing.SetLimit(shownAtOnce)
+	for index, document := range documents {
+		signing.Go(func() error {
+			linked, err := files.Show(ctx, document)
+			shown[index] = linked
+			return err
+		})
+	}
+	if err := signing.Wait(); err != nil {
+		return nil, err
 	}
 	return shown, nil
 }

@@ -103,16 +103,17 @@ fibril g mailer --adapter ses
 
 ## fibril generate storage
 
-Sets up where the app keeps files, and writes `STORAGE=disk` to `.env` and `.env.example`. Running it again changes nothing.
+Sets up [where the app keeps files](/guides/storage), and writes `STORAGE=disk` to `.env` and `.env.example`. Running it again changes nothing.
 
 ```sh
 fibril g storage
 fibril g storage --adapter s3
+fibril g storage --adapter gcs
 ```
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--adapter` | `disk` | Sets up an adapter: `disk` keeps files in the folder `storage/`, for development, `s3` in Amazon S3, Cloudflare R2, Backblaze B2, MinIO or another service with the same API |
+| `--adapter` | `disk` | Sets up an adapter: `disk` keeps files in the folder `storage/`, for development, `s3` in Amazon S3, Cloudflare R2, Backblaze B2, MinIO or another service with the same API, `gcs` in Google Cloud Storage |
 | `--skip-tests` | off | Doesn't give tests a storage |
 
 ## fibril generate auth

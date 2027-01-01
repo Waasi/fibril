@@ -29,11 +29,11 @@ Projects with a database have a `.env` file, which isn't committed, and a `.env.
 
 ## Files
 
-Only projects with a storage, from `fibril g storage`, read these.
+Only projects with a [storage](/guides/storage), from `fibril g storage`, read these.
 
 | Variable | What it is |
 |---|---|
-| `STORAGE` | The adapter that keeps files: `disk` keeps them in the folder `storage/`, `s3` in a bucket. Without it, the server doesn't start |
+| `STORAGE` | The adapter that keeps files: `disk` keeps them in the folder `storage/`, `s3` and `gcs` in a bucket. Without it, the server doesn't start |
 | `STORAGE_UPLOAD_LIFETIME` | How long a link to upload a file works. By default, `15m`. Large files get longer |
 | `STORAGE_VIEW_LIFETIME` | How long a link to view a file works. By default, `6h` |
 | `STORAGE_CLEAN_AFTER` | When `fibril storage:clean` removes an upload that was never saved. By default, `24h` |
@@ -45,10 +45,16 @@ With `STORAGE=s3`, the app also reads these:
 |---|---|
 | `STORAGE_BUCKET` | The name of the bucket |
 | `STORAGE_REGION` | The region of the bucket, or `auto` for Cloudflare R2. By default, `AWS_REGION` |
-| `STORAGE_ENDPOINT` | The provider's address, such as `https://<account>.r2.cloudflarestorage.com`. Leave it out for AWS |
+| `STORAGE_ENDPOINT` | The provider's address, such as `https://<account>.r2.cloudflarestorage.com`. Leave it out for AWS and Google Cloud |
 | `STORAGE_ACCESS_KEY_ID` | The provider's access key. Without it, credentials come from the usual places of AWS, such as `AWS_PROFILE` or the role of the machine |
 | `STORAGE_SECRET_ACCESS_KEY` | The secret that belongs to that key |
 | `STORAGE_PUBLIC_BUCKET` | Another bucket for the files of public fields. Without it, they go in `STORAGE_BUCKET` |
+
+With `STORAGE=gcs`, the app reads `STORAGE_BUCKET`, `STORAGE_PUBLIC_BUCKET` and these:
+
+| Variable | What it is |
+|---|---|
+| `GOOGLE_APPLICATION_CREDENTIALS` | The path to the key file of a service account. Leave it out on Google Cloud, where the app uses its own service account |
 
 ## Sign-in with a password
 

@@ -7,6 +7,7 @@ const (
 	unknownType    = "application/octet-stream"
 	longestName    = 200
 	cleanupTimeout = 30 * time.Second
+	shownAtOnce    = 16
 
 	docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"

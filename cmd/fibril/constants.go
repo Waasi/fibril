@@ -38,6 +38,7 @@ const (
 	storageGuide     = "https://gofibril.dev/guides/storage"
 	diskAdapter      = "disk"
 	s3Adapter        = "s3"
+	gcsAdapter       = "gcs"
 	diskSetting      = "STORAGE=" + diskAdapter
 	diskFolder       = "/storage/"
 	storageFunction  = "newStorage"

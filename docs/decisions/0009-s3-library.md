@@ -10,7 +10,7 @@
 
 **Choice**: AWS's SDK, imported only by `pkgs/storage/s3`. Files over 16 MB are uploaded in signed parts. CI and `make verify` test the adapter against a fixed version of `versity/versitygw`.
 
-**Why**: fibril already sends emails with this SDK, and AWS maintains its sign-in. An app grows by about 4 MB, and only if it adds the adapter. Signed `PUT` links work with every provider above.
+**Why**: fibril already sends emails with this SDK, and AWS maintains its sign-in. An app grows by about 8 MB, and only if it adds the adapter. Signed `PUT` links work with every provider above.
 
 **What to know**: a link works more than once until it expires. The app keeps exactly the version it checked, so a later upload can't replace it. Providers differ in details that the test server can't show, so try a new provider with a real bucket first.
 

@@ -45,13 +45,13 @@ func newGenerateStorageCommand(shared *engine.Options) *cobra.Command {
 	command := &cobra.Command{
 		Use:     "storage",
 		Short:   "Set up where the app keeps files",
-		Example: "  fibril g storage\n  fibril g storage --adapter s3",
+		Example: "  fibril g storage\n  fibril g storage --adapter s3\n  fibril g storage --adapter gcs",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			return generateStorage(command, request, *shared)
 		},
 	}
-	command.Flags().StringVar(&request.adapter, "adapter", diskAdapter, "set up an adapter: disk (a folder, for development) or s3 (S3, R2, B2, MinIO and others like them)")
+	command.Flags().StringVar(&request.adapter, "adapter", diskAdapter, "set up an adapter: disk (a folder, for development), s3 (S3, R2, B2, MinIO and others like them) or gcs (Google Cloud Storage)")
 	command.Flags().BoolVar(&request.skipTests, "skip-tests", false, skipTestsHelp)
 	return command
 }
@@ -134,7 +134,7 @@ func identifiersIn(sources []models.File) (map[string]bool, error) {
 func generateStorage(command *cobra.Command, request storageRequest, options engine.Options) error {
 	adapter, isKnown := storageAdapters[request.adapter]
 	if !isKnown && request.adapter != diskAdapter {
-		return fmt.Errorf("unknown adapter %q: choose %s or %s", request.adapter, diskAdapter, strings.Join(slices.Sorted(maps.Keys(storageAdapters)), " or "))
+		return fmt.Errorf("unknown adapter %q: choose %s, %s", request.adapter, diskAdapter, strings.Join(slices.Sorted(maps.Keys(storageAdapters)), " or "))
 	}
 	found, err := project.Find(".")
 	if err != nil {

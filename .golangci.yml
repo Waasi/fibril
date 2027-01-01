@@ -19,6 +19,14 @@ linters:
           deny:
             - pkg: github.com/gabriel-vasile/mimetype
               desc: "Only pkgs/storage/files recognizes files by their content. Call it instead. See docs/decisions/0006."
+        gcs-in-one-place:
+          files:
+            - "!**/pkgs/storage/gcs/*.go"
+          deny:
+            - pkg: cloud.google.com/go
+              desc: "Only pkgs/storage/gcs talks to Google Cloud Storage. Its library adds about 30 MB to an app. See docs/decisions/0010."
+            - pkg: google.golang.org/api
+              desc: "Only pkgs/storage/gcs talks to Google Cloud Storage. Its library adds about 30 MB to an app. See docs/decisions/0010."
         s3-in-one-place:
           files:
             - "!**/pkgs/storage/s3/*.go"

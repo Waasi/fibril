@@ -445,6 +445,47 @@ func TestDeletedRecordsTakeTheirFiles(t *testing.T) {
 	}
 }
 
+type slowToSign struct {
+	*memory.Storage
+	arrived chan struct{}
+	open    chan struct{}
+}
+
+func (store slowToSign) Download(ctx context.Context, key string, _ time.Duration) (string, error) {
+	store.arrived <- struct{}{}
+	select {
+	case <-store.open:
+		return "https://storage.test/" + key, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+func TestLinksOfAListAreMadeAtTheSameTime(t *testing.T) {
+	store := slowToSign{memory.New(), make(chan struct{}), make(chan struct{})}
+	var documents []episode
+	for _, key := range []string{"files/one", "files/two", "files/three"} {
+		documents = append(documents, episode{Cover: &models.StoredFile{Key: key}})
+	}
+	go func() {
+		for range documents {
+			<-store.arrived
+		}
+		close(store.open)
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	shown, err := files.New[episode](store).ShowAll(ctx, documents)
+	if err != nil || len(shown) != len(documents) {
+		t.Fatalf("got %+v, %v", shown, err)
+	}
+	for index, document := range shown {
+		if document.Cover.URL != "https://storage.test/"+documents[index].Cover.Key {
+			t.Errorf("%d is %+v", index, document.Cover)
+		}
+	}
+}
+
 type stuck struct {
 	*memory.Storage
 	failure error
