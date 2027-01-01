@@ -1,0 +1,44 @@
+package episode
+
+import (
+	"context"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+	"github.com/waasi/fibril/pkgs/storage/files"
+
+	"demo/pkgs/models/episodes"
+	"demo/types"
+	views "demo/views/episode"
+)
+
+func updateEpisode(deps types.Deps) fiber.Handler {
+	recordFiles := files.New[episodes.Episode](deps.Storage)
+	return func(ctx fiber.Ctx) error {
+		current, err := deps.Models.Episodes().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
+		if err != nil {
+			return err
+		}
+		return forms.Submit(ctx.Context(), forms.Submission[episodes.Episode]{
+			ContentType: ctx.Get(fiber.HeaderContentType),
+			Body:        ctx.Body(),
+			Document:    current,
+			Save: func(ctx context.Context, changed episodes.Episode) (episodes.Episode, error) {
+				return recordFiles.Update(ctx, deps.Models.Episodes(), current.ID, current, changed)
+			},
+			Invalid: renderInvalid(ctx, deps),
+			Saved: func(updated episodes.Episode) error {
+				shown, err := recordFiles.Show(ctx.Context(), updated)
+				if err != nil {
+					return err
+				}
+				return conventions.Render(ctx,
+					conventions.Redirect("/episodes/"+updated.ID.String(), "Episode saved."),
+					conventions.JSON(views.ShowJSON(views.ShowData{Document: shown})),
+				)
+			},
+		})
+	}
+}

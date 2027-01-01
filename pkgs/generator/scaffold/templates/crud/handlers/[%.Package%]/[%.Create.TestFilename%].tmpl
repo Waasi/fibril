@@ -12,6 +12,9 @@ import (
 [%- if .HTML%]
 	"github.com/waasi/fibril/pkgs/data/forms"
 [%- end%]
+[%- if .HasFiles%]
+	[%.FileTestImport%]
+[%- end%]
 
 [% if .JSON%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
@@ -23,8 +26,13 @@ import (
 [%- if .HTML%]
 
 func Test[%.Create.Field%](t *testing.T) {
+[%- if .HasFiles%]
+	deps := [%.Deps%]
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
+[%- else%]
 	app := conventionstest.New(t, [%.Routers%].NewApp([%.Deps%]))
-	created := app.SubmitForm("[%.Path%]", forms.Fill([%.Model.Package%]test.New()).Form()).Expect(303)
+[%- end%]
+	created := app.SubmitForm("[%.Path%]", forms.Fill([%.Unsaved%]).Form()).Expect(303)
 	app.Follow(created).Expect(200).Shows("[%.Title%] created.", [%.ShownTexts%])
 	app.Follow(created).Expect(200).Hides("[%.Title%] created.")
 }
@@ -35,12 +43,12 @@ func Test[%.Create.Field%]AsJSON(t *testing.T) {
 	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 	var created [%.Document%]
-	app.SendJSON("POST", "[%.Path%]", [%.Model.Package%]test.New()).Expect(201).Decode(&created)
+	app.SendJSON("POST", "[%.Path%]", [%.Unsaved%]).Expect(201).Decode(&created)
 	saved, err := deps.Models.[%.Model.Plural%]().FindByID(t.Context(), created.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	datatest.Same(t, created, saved)
+	datatest.Same(t, [%.Unlinked "created"%], saved)
 [%- if $required%]
 	app.SendJSON("POST", "[%.Path%]", map[string]any{}).Expect(422).Shows("[%$required.Label%] is required")
 [%- end%]
@@ -51,14 +59,14 @@ func Test[%.Create.Field%]RefusesWhatItCannotSave(t *testing.T) {
 	deps := [%.Deps%]
 	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
 [%- if .HTML%]
-	form := forms.Fill([%.Model.Package%]test.New()).Form()
+	form := forms.Fill([%.Unsaved%]).Form()
 	app.From("https://elsewhere.example").SubmitForm("[%.Path%]", form).Expect(403)
 [%- if $required%]
-	form.Set("[%$required.Name%]", "")
+	form.Set("[%.RequiredInput%]", "")
 	app.SubmitForm("[%.Path%]", form).Expect(422).Shows("[%$required.Label%] is required")[%if not .IsPartial%].Keeps(form)[%end%]
 [%- end%]
 [%- else%]
-	app.From("https://elsewhere.example").SendJSON("POST", "[%.Path%]", [%.Model.Package%]test.New()).Expect(403)
+	app.From("https://elsewhere.example").SendJSON("POST", "[%.Path%]", [%.Unsaved%]).Expect(403)
 [%- end%]
 	app.Send("POST", "[%.Path%]", "image/png").Expect(406)
 	if count, err := deps.Models.[%.Model.Plural%]().Count(t.Context(), data.Query{}); err != nil || count != 0 {

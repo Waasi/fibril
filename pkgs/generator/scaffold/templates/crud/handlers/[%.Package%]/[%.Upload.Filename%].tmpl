@@ -1,0 +1,32 @@
+package [%.Package%]
+
+import (
+	"encoding/json"
+
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+	[%.FilesImport%]
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	"[%.Module%]/types"
+	views "[%.Module%]/views/[%.Package%]"
+)
+
+func [%.Upload.Function%](deps types.Deps) fiber.Handler {
+	recordFiles := [%.FilesPackage%].New[[%.Document%]](deps.Storage)
+	return func(ctx fiber.Ctx) error {
+		var request [%.FilesPackage%].Request
+		if err := json.Unmarshal(ctx.Body(), &request); err != nil {
+			return fiber.NewError(fiber.StatusBadRequest, "Send the field, name, type and size of the file as JSON")
+		}
+		link, err := recordFiles.Link(ctx.Context(), request)
+		if problems, isRefused := data.FieldErrorsOf(err); isRefused {
+			return conventions.Render(ctx.Status(fiber.StatusUnprocessableEntity), conventions.JSON(views.RefusedUploadJSON(problems)))
+		}
+		if err != nil {
+			return err
+		}
+		return conventions.Render(ctx.Status(fiber.StatusCreated), conventions.JSON(views.UploadJSON(link)))
+	}
+}

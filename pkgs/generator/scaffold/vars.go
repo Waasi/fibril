@@ -38,5 +38,8 @@ var (
 		"views/authentication/types.go":                        true,
 		"views/components/clerk.templ":                         true,
 	}
+	sampleFiles = map[string]sampleFile{
+		"image": {".png", "image/png"}, "audio": {".mp3", "audio/mpeg"}, "video": {".mp4", "video/mp4"}, "file": {".pdf", "application/pdf"},
+	}
 	systemDatabases = map[string]bool{"admin": true, "config": true, "local": true}
 )

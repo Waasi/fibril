@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/waasi/fibril/pkgs/generator/lockfile"
+	"github.com/waasi/fibril/pkgs/generator/scaffold"
 	"github.com/waasi/fibril/pkgs/models"
 )
 
@@ -19,6 +20,29 @@ const (
 	importsGuide = "@AGENTS.md\n"
 	movesText    = "replace all of its text with this line"
 )
+
+var oldGuide = func() string {
+	written, err := os.ReadFile("../../pkgs/generator/scaffold/testdata/v0.6.0/shop.golden")
+	if err != nil {
+		panic(err)
+	}
+	return string(written)
+}()
+
+func currentGuide(t *testing.T) string {
+	t.Helper()
+	files, err := scaffold.Project{Formats: []models.Format{models.JSON}, Database: models.Mongo}.InstructionFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		if file.Path == guideFile {
+			return string(file.Content)
+		}
+	}
+	t.Fatal("there is no guide")
+	return ""
+}
 
 func removeSeed(t *testing.T, root string, names ...string) {
 	t.Helper()
@@ -32,7 +56,7 @@ func removeSeed(t *testing.T, root string, names ...string) {
 func seedOlderProject(t *testing.T) string {
 	t.Helper()
 	root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
-	writeSeed(t, root, claudeFile, readSeed(t, root, guideFile))
+	writeSeed(t, root, claudeFile, oldGuide)
 	removeSeed(t, root, guideFile, sharedSkill)
 	return root
 }
@@ -86,7 +110,7 @@ func TestEveryGeneratorAddsInstructionsToOlderProjects(t *testing.T) {
 		{"mailer", "welcome"},
 	} {
 		root := seedOlderProject(t)
-		guide, skill := readSeed(t, root, claudeFile), readSeed(t, root, claudeSkill)
+		guide, skill := currentGuide(t), readSeed(t, root, claudeSkill)
 		output := mustGenerate(t, args...)
 		expectSeed(t, root, guideFile, guide)
 		expectSeed(t, root, claudeFile, importsGuide)
@@ -190,12 +214,12 @@ func TestALinkToAnotherFileIsNotWrittenThrough(t *testing.T) {
 		t.Errorf("nothing says what to do with the link:\n%s", output)
 	}
 	expectSeed(t, root, "docs/rules.md", text)
-	expectSeed(t, root, guideFile, text)
+	expectSeed(t, root, guideFile, currentGuide(t))
 }
 
 func TestAnInterruptedRunIsFinishedByTheNext(t *testing.T) {
 	root := seedOlderProject(t)
-	writeSeed(t, root, guideFile, readSeed(t, root, claudeFile))
+	writeSeed(t, root, guideFile, currentGuide(t))
 	mustGenerate(t)
 	expectSeed(t, root, claudeFile, importsGuide)
 }

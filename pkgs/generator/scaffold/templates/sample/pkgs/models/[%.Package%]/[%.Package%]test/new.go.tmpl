@@ -4,10 +4,10 @@ import (
 [%- if .Uses "time."%]
 	"time"
 [% end%]
-[%- if .Uses "data.ID"%]
+[%- if .SampleUses "data."%]
 	"github.com/waasi/fibril/pkgs/data"
 [%- end%]
-[%- if .Uses "data.Decimal"%]
+[%- if .SampleUses "datatest."%]
 	"github.com/waasi/fibril/pkgs/data/datatest"
 [%- end%]
 

@@ -4,13 +4,26 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data"
+[%- if .HasFiles%]
+	[%.FilesImport%]
+[%- end%]
 
+[% if .HasFiles%]
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+[%- end%]
 	"[%.Module%]/types"
 )
 
 func [%.Delete.Function%](deps types.Deps) fiber.Handler {
+[%- if .HasFiles%]
+	recordFiles := [%.FilesPackage%].New[[%.Document%]](deps.Storage)
+[%- end%]
 	return func(ctx fiber.Ctx) error {
+[%- if .HasFiles%]
+		if err := recordFiles.Delete(ctx.Context(), deps.Models.[%.Model.Plural%](), data.ID(ctx.Params("id"))); err != nil {
+[%- else%]
 		if err := deps.Models.[%.Model.Plural%]().DeleteByID(ctx.Context(), data.ID(ctx.Params("id"))); err != nil {
+[%- end%]
 			return err
 		}
 		return conventions.Render(ctx,

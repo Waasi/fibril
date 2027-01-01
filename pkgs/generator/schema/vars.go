@@ -12,6 +12,7 @@ var scalars = map[string]scalar{
 	"time": {Time, "time.Time"}, "datetime": {Time, "time.Time"},
 	"id": {ID, "data.ID"}, "objectid": {ID, "data.ID"},
 	"map": {Map, "map[string]any"}, "json": {Map, "map[string]any"}, "any": {Any, "any"},
+	"image": {File, "data.File"}, "audio": {File, "data.File"}, "video": {File, "data.File"}, "file": {File, "data.File"},
 }
 
 var referenceNames = map[string]bool{"ref": true, "references": true, "belongs_to": true}

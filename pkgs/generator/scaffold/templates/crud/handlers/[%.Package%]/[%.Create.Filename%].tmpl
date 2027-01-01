@@ -1,9 +1,15 @@
 package [%.Package%]
 
 import (
+[%- if .HasFiles%]
+	"context"
+[% end%]
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data/forms"
+[%- if .HasFiles%]
+	[%.FilesImport%]
+[%- end%]
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 	"[%.Module%]/types"
@@ -13,19 +19,35 @@ import (
 )
 
 func [%.Create.Function%](deps types.Deps) fiber.Handler {
+[%- if .HasFiles%]
+	recordFiles := [%.FilesPackage%].New[[%.Document%]](deps.Storage)
+[%- end%]
 	return func(ctx fiber.Ctx) error {
 		return forms.Submit(ctx.Context(), forms.Submission[[%.Document%]]{
 			ContentType: ctx.Get(fiber.HeaderContentType),
 			Body:        ctx.Body(),
+[%- if .HasFiles%]
+			Save: func(ctx context.Context, document [%.Document%]) ([%.Document%], error) {
+				return recordFiles.Create(ctx, deps.Models.[%.Model.Plural%](), document)
+			},
+			Invalid: renderInvalid(ctx, deps),
+[%- else%]
 			Save:        deps.Models.[%.Model.Plural%]().Create,
 			Invalid:     renderInvalid(ctx, deps),
+[%- end%]
 			Saved: func(created [%.Document%]) error {
+[%- if and .HasFiles .JSON%]
+				shown, err := recordFiles.Show(ctx.Context(), created)
+				if err != nil {
+					return err
+				}
+[%- end%]
 				return conventions.Render(ctx.Status(fiber.StatusCreated),
 [%- if .HTML%]
 					conventions.Redirect("[%.Path%]/"+created.ID.String(), "[%.Title%] created."),
 [%- end%]
 [%- if .JSON%]
-					conventions.JSON(views.ShowJSON(views.ShowData{Document: created})),
+					conventions.JSON(views.ShowJSON(views.ShowData{Document: [%if .HasFiles%]shown[%else%]created[%end%]})),
 [%- end%]
 				)
 			},

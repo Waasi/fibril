@@ -1,0 +1,132 @@
+package episode
+
+import (
+	"github.com/waasi/fibril/pkgs/storage/files"
+
+	"demo/pkgs/models/episodes"
+	"demo/views/components"
+)
+
+templ IndexHTML(content IndexData) {
+	@components.Page("Episodes") {
+		<div class="title">
+			<h1>Episodes</h1>
+			<a class="button primary" href="/episodes/new">New episode</a>
+		</div>
+		if content.Page.Total == 0 {
+			@components.EmptyState("No episodes yet", "Create the first one to see it here.")
+		} else {
+			<div class="table">
+				<table>
+					<thead>
+						<tr>
+							<th scope="col">Title</th>
+						</tr>
+					</thead>
+					<tbody>
+						for _, item := range content.Page.Items {
+							<tr>
+								<td>
+									<a href={ "/episodes/" + item.ID.String() }>
+										@components.Value(item.Title)
+									</a>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
+			@components.Pagination(components.Paging{
+				Path:    "/episodes",
+				Number:  content.Page.Page,
+				Size:    content.Page.PageSize,
+				Shown:   len(content.Page.Items),
+				Total:   content.Page.Total,
+				HasMore: content.Page.HasMore,
+			})
+		}
+	}
+}
+
+templ ShowHTML(content ShowData) {
+	@components.Page("Episode") {
+		<div class="title">
+			<h1>Episode</h1>
+			<div class="actions">
+				<a class="button primary" href={ "/episodes/" + content.Document.ID.String() + "/edit" }>Edit</a>
+				@components.DeleteButton("/episodes/"+content.Document.ID.String()+"/delete", "episode")
+			</div>
+		</div>
+		@documentDetails(content, content.Document)
+		<p class="actions"><a href="/episodes">All episodes</a></p>
+	}
+}
+
+templ FormHTML(content FormData) {
+	if content.Document.ID.IsZero() {
+		@formPage(content, "New episode", "/episodes", "Create episode", "/episodes")
+	} else {
+		@formPage(content, "Edit episode", "/episodes/"+content.Document.ID.String(), "Save episode", "/episodes/"+content.Document.ID.String())
+	}
+}
+
+templ formPage(content FormData, title, action, submit, cancel string) {
+	@components.Page(title) {
+		<div class="title">
+			<h1>{ title }</h1>
+		</div>
+		@components.ErrorSummary(content.State)
+		<form method="post" action={ action }>
+			@documentFields(content)
+			<div class="actions">
+				<button type="submit" class="button primary">{ submit }</button>
+				<a href={ cancel }>Cancel</a>
+			</div>
+		</form>
+	}
+}
+
+templ documentDetails(content ShowData, document episodes.Episode) {
+	@components.Details() {
+		@components.Detail("Title", document.Title)
+		@components.FileDetail("Cover", document.Cover)
+		@components.FileDetail("Audio", document.Audio)
+		@components.FileDetail("Clips", document.Clips)
+	}
+	@components.Section("Tracks") {
+		for _, item := range document.Tracks {
+			<div class="card">
+				@episodeTrackDetails(content, item)
+			</div>
+		}
+		if len(document.Tracks) == 0 {
+			@components.Nothing()
+		}
+	}
+	@components.Section("Record") {
+		@components.Details() {
+			@components.Detail("Created", document.CreatedAt)
+			@components.Detail("Updated", document.UpdatedAt)
+		}
+	}
+}
+
+templ documentFields(content FormData) {
+	@components.Field(content.State, components.Input{Name: "title", Label: "Title", Required: true})
+	@components.FileField(content.State, components.FileInput{Name: "cover", Label: "Cover", Uploads: "/episodes/uploads", Accepted: files.Accepts[episodes.Episode]("cover")})
+	@components.FileField(content.State, components.FileInput{Name: "audio", Label: "Audio", Required: true, Uploads: "/episodes/uploads", Accepted: files.Accepts[episodes.Episode]("audio")})
+	@components.FileListField(content.State, components.FileInput{Name: "clips", Label: "Clips", Uploads: "/episodes/uploads", Accepted: files.Accepts[episodes.Episode]("clips")}, "clip")
+	@components.Rows(content.State, components.Input{Name: "tracks", Label: "Tracks"}, "track", func(path string) templ.Component { return episodeTrackFields(content, path) })
+}
+
+templ episodeTrackDetails(content ShowData, document episodes.EpisodeTrack) {
+	@components.Details() {
+		@components.Detail("Name", document.Name)
+		@components.FileDetail("Notes", document.Notes)
+	}
+}
+
+templ episodeTrackFields(content FormData, path string) {
+	@components.Field(content.State, components.Input{Name: path + ".name", Label: "Name", Required: true})
+	@components.FileField(content.State, components.FileInput{Name: path + ".notes", Label: "Notes", Uploads: "/episodes/uploads", Accepted: files.Accepts[episodes.Episode](path + ".notes")})
+}

@@ -15,6 +15,7 @@ import (
 	"github.com/waasi/fibril/pkgs/generator/project"
 	"github.com/waasi/fibril/pkgs/generator/resource"
 	"github.com/waasi/fibril/pkgs/generator/scaffold"
+	"github.com/waasi/fibril/pkgs/generator/schema"
 	"github.com/waasi/fibril/pkgs/generator/wiring"
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/storage"
@@ -142,13 +143,28 @@ func generateStorage(command *cobra.Command, request storageRequest, options eng
 		return err
 	}
 	printReport(command, report, options.DryRun)
+	plan.explain(command, found.Root)
+	return nil
+}
+
+func (plan *storagePlan) explain(command *cobra.Command, root string) {
 	for _, step := range plan.manual {
 		printLine(command, "\n"+step)
 	}
-	if !plan.hasOwnStorage && !isFile(found.Root, localSettings) {
+	if !plan.hasOwnStorage && !isFile(root, localSettings) {
 		printLine(command, "\nThe server doesn't start without STORAGE. Set it in the environment:\n  "+diskSetting)
 	}
-	return nil
+}
+
+func storageForModel(found project.Project, model schema.Model, version string, skipTests bool) (*storagePlan, error) {
+	if !model.HasFiles() {
+		return nil, nil
+	}
+	if err := found.CheckStorageVersion(version); err != nil {
+		return nil, err
+	}
+	plan, err := planStorage(found, skipTests)
+	return &plan, err
 }
 
 func planStorage(found project.Project, skipTests bool) (storagePlan, error) {

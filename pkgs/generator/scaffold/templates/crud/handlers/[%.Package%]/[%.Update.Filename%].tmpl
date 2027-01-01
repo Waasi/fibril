@@ -7,6 +7,9 @@ import (
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data"
 	"github.com/waasi/fibril/pkgs/data/forms"
+[%- if .HasFiles%]
+	[%.FilesImport%]
+[%- end%]
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 	"[%.Module%]/types"
@@ -16,6 +19,9 @@ import (
 )
 
 func [%.Update.Function%](deps types.Deps) fiber.Handler {
+[%- if .HasFiles%]
+	recordFiles := [%.FilesPackage%].New[[%.Document%]](deps.Storage)
+[%- end%]
 	return func(ctx fiber.Ctx) error {
 		current, err := deps.Models.[%.Model.Plural%]().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
 		if err != nil {
@@ -26,16 +32,26 @@ func [%.Update.Function%](deps types.Deps) fiber.Handler {
 			Body:        ctx.Body(),
 			Document:    current,
 			Save: func(ctx context.Context, changed [%.Document%]) ([%.Document%], error) {
+[%- if .HasFiles%]
+				return recordFiles.Update(ctx, deps.Models.[%.Model.Plural%](), current.ID, current, changed)
+[%- else%]
 				return deps.Models.[%.Model.Plural%]().UpdateByID(ctx, current.ID, changed)
+[%- end%]
 			},
 			Invalid: renderInvalid(ctx, deps),
 			Saved: func(updated [%.Document%]) error {
+[%- if and .HasFiles .JSON%]
+				shown, err := recordFiles.Show(ctx.Context(), updated)
+				if err != nil {
+					return err
+				}
+[%- end%]
 				return conventions.Render(ctx,
 [%- if .HTML%]
 					conventions.Redirect("[%.Path%]/"+updated.ID.String(), "[%.Title%] saved."),
 [%- end%]
 [%- if .JSON%]
-					conventions.JSON(views.ShowJSON(views.ShowData{Document: updated})),
+					conventions.JSON(views.ShowJSON(views.ShowData{Document: [%if .HasFiles%]shown[%else%]updated[%end%]})),
 [%- end%]
 				)
 			},

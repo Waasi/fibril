@@ -66,6 +66,10 @@ func (project Project) ComponentFiles() ([]models.File, error) {
 	return render("templates/components", project)
 }
 
+func (FileComponents) Files() ([]models.File, error) {
+	return render("templates/filecomponents", nil)
+}
+
 func (support Support) Files() ([]models.File, error) {
 	files, err := render("templates/support", support)
 	return withFormats(files, support.Formats), err
@@ -291,7 +295,7 @@ func withTempl(files []models.File, hasTempl bool) []models.File {
 }
 
 func isWanted(filename string, formats []models.Format) bool {
-	if filename == "types.go" {
+	if filename == "types.go" || filename == uploadViews {
 		return len(formats) > 0
 	}
 	return slices.ContainsFunc(formats, func(format models.Format) bool {

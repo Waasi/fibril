@@ -4,17 +4,31 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/waasi/fibril/pkgs/conventions"
 	"github.com/waasi/fibril/pkgs/data"
+[%- if .HasFiles%]
+	[%.FilesImport%]
+[%- end%]
 
+[% if .HasFiles%]
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+[%- end%]
 	"[%.Module%]/types"
 	views "[%.Module%]/views/[%.Package%]"
 )
 
 func [%.Show.Function%](deps types.Deps) fiber.Handler {
+[%- if .HasFiles%]
+	recordFiles := [%.FilesPackage%].New[[%.Document%]](deps.Storage)
+[%- end%]
 	return func(ctx fiber.Ctx) error {
 		document, err := deps.Models.[%.Model.Plural%]().FindByID(ctx.Context(), data.ID(ctx.Params("id")))
 		if err != nil {
 			return err
 		}
+[%- if .HasFiles%]
+		if document, err = recordFiles.Show(ctx.Context(), document); err != nil {
+			return err
+		}
+[%- end%]
 [%- if and .HTML .References%]
 		names, err := findNames(ctx.Context(), deps, document)
 		if err != nil {

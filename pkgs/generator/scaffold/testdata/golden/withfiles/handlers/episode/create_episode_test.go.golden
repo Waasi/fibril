@@ -1,0 +1,56 @@
+package episode_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/data/forms"
+	"github.com/waasi/fibril/pkgs/storage/files/filestest"
+
+	"demo/pkgs/models/episodes"
+	"demo/pkgs/models/episodes/episodestest"
+	"demo/routers"
+	"demo/types/typestest"
+)
+
+func TestCreateEpisode(t *testing.T) {
+	deps := typestest.NewSignedInDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	created := app.SubmitForm("/episodes", forms.Fill(filestest.Upload(t, deps.Storage, episodestest.New())).Form()).Expect(303)
+	app.Follow(created).Expect(200).Shows("Episode created.", "Episode", "Sample title", "cover.png", "audio.mp3", "clips.mp4", "Sample name", "notes.pdf")
+	app.Follow(created).Expect(200).Hides("Episode created.")
+}
+
+func TestCreateEpisodeAsJSON(t *testing.T) {
+	deps := typestest.NewSignedInDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	var created episodes.Episode
+	app.SendJSON("POST", "/episodes", filestest.Upload(t, deps.Storage, episodestest.New())).Expect(201).Decode(&created)
+	saved, err := deps.Models.Episodes().FindByID(t.Context(), created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	datatest.Same(t, filestest.WithoutLinks(created), saved)
+	app.SendJSON("POST", "/episodes", map[string]any{}).Expect(422).Shows("Title is required")
+}
+
+func TestCreateEpisodeRefusesWhatItCannotSave(t *testing.T) {
+	deps := typestest.NewSignedInDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	form := forms.Fill(filestest.Upload(t, deps.Storage, episodestest.New())).Form()
+	app.From("https://elsewhere.example").SubmitForm("/episodes", form).Expect(403)
+	form.Set("title", "")
+	app.SubmitForm("/episodes", form).Expect(422).Shows("Title is required").Keeps(form)
+	app.Send("POST", "/episodes", "image/png").Expect(406)
+	if count, err := deps.Models.Episodes().Count(t.Context(), data.Query{}); err != nil || count != 0 {
+		t.Errorf("%d were saved, %v", count, err)
+	}
+}
+
+func TestCreateEpisodeUnauthenticated(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app.Send("POST", "/episodes", conventionstest.HTML).AsksToSignIn("/sign-in")
+	app.Send("POST", "/episodes", conventionstest.JSON).AsksToSignIn("/sign-in")
+}

@@ -1,0 +1,55 @@
+package components
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/a-h/templ"
+	"github.com/waasi/fibril/pkgs/data/forms"
+	"github.com/waasi/fibril/pkgs/storage/files"
+)
+
+var (
+	fileStyles   = templ.NewOnceHandle()
+	uploadScript = templ.NewOnceHandle()
+)
+
+type FileInput struct {
+	Name     string
+	Label    string
+	Required bool
+	Uploads  string
+	Accepted files.Accepted
+}
+
+func (input FileInput) row(index string) FileInput {
+	input.Name += "[" + index + "]"
+	input.Required = false
+	return input
+}
+
+func (input FileInput) placeholder() string {
+	return fmt.Sprintf("*%d", strings.Count(input.Name, "[*"))
+}
+
+func (input FileInput) attributes(state forms.State, isRow bool) templ.Attributes {
+	attributes := templ.Attributes{"accept": input.Accepted.Types, "required": input.Required && state.Value(input.Name+".key") == ""}
+	if isRow {
+		attributes["aria-label"] = input.Label
+		return attributes
+	}
+	attributes["id"] = input.Name
+	attributes["aria-describedby"] = input.Name + "-hint"
+	if state.Error(input.Name) != "" {
+		attributes["aria-describedby"] = input.Name + "-hint " + input.Name + "-error"
+		attributes["aria-invalid"] = "true"
+	}
+	return attributes
+}
+
+func (input FileInput) status(state forms.State) string {
+	if state.Value(input.Name+".key") == "" {
+		return ""
+	}
+	return "Current: " + state.Value(input.Name+".name")
+}

@@ -26,11 +26,11 @@ func (project Project) HasWritten(guide []byte) (bool, error) {
 			}
 		}
 		for _, project.Compose = range []bool{false, true} {
-			files, err := project.InstructionFiles()
+			files, err := render("templates/earlier", project.values())
 			if err != nil {
 				return false, err
 			}
-			if slices.ContainsFunc(files, func(file models.File) bool { return file.Path == GuidePath && bytes.Equal(file.Content, guide) }) {
+			if slices.ContainsFunc(files, func(file models.File) bool { return file.Path == ClaudePath && bytes.Equal(file.Content, guide) }) {
 				return true, nil
 			}
 		}

@@ -1,0 +1,21 @@
+package episodestest
+
+import (
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/episodes"
+)
+
+func New() episodes.Episode {
+	return episodes.Episode{
+		Title: "Sample title",
+		Cover: new(datatest.File("cover.png", "image/png")),
+		Audio: datatest.File("audio.mp3", "audio/mpeg"),
+		Clips: []data.File{datatest.File("clips.mp4", "video/mp4")},
+		Tracks: []episodes.EpisodeTrack{{
+			Name:  "Sample name",
+			Notes: datatest.File("notes.pdf", "application/pdf"),
+		}},
+	}
+}

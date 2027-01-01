@@ -50,6 +50,10 @@ func TestFields(t *testing.T) {
 		"lines:[]{sku}":     "Lines []OrderLine `json:\"lines\" bson:\"lines,omitempty\" validate:\"omitempty,dive\"`",
 		"lines:[]{sku}!":    "Lines []OrderLine `json:\"lines\" bson:\"lines,omitempty\" validate:\"required,min=1,dive\"`",
 		"extra:map!":        "Extra map[string]any `json:\"extra\" bson:\"extra,omitempty\" validate:\"required,min=1\"`",
+		"cover:image?":      "Cover *data.File `json:\"cover\" bson:\"cover,omitempty\" file:\"image\"`",
+		"audio:audio!":      "Audio data.File `json:\"audio\" bson:\"audio\" file:\"audio\" validate:\"required\"`",
+		"clips:[]video":     "Clips []data.File `json:\"clips\" bson:\"clips,omitempty\" file:\"video\"`",
+		"papers:[]FILE!":    "Papers []data.File `json:\"papers\" bson:\"papers,omitempty\" file:\"file\" validate:\"required,min=1\"`",
 		"address:{street}?": "Address *OrderAddress `json:\"address\" bson:\"address,omitempty\"`",
 	} {
 		model, err := NewModel("order", "", []string{spec})
@@ -153,5 +157,33 @@ func TestFieldsFollowTheEmailRulesOfAKeptModel(t *testing.T) {
 	}
 	if model.Fields[0].Kind != String {
 		t.Error("the model it started from changed")
+	}
+}
+
+func TestFilesFollowTheRulesOfAKeptModel(t *testing.T) {
+	const source = "package episodes\n\ntype Episode struct {\n\tCover *data.File `json:\"cover\" bson:\"cover,omitempty\" file:\"image,max=5MB,public\"`\n" +
+		"\tSlides data.File `file:\"file,types=application/pdf\"`\n\tOther string `file:\"image\"`\n\tTracks []EpisodeTrack `json:\"tracks\"`\n}\n\n" +
+		"type EpisodeTrack struct {\n\tAudio data.File `json:\"audio\" file:\"audio,max=1GB\"`\n\tIntro data.File\n}\n"
+	model, err := NewModel("episode", "", []string{"cover:image?", "slides:image", "other:string", "tracks:[]{audio:audio,intro:audio}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := model.WithRulesOf([]byte(source))
+	tracks := kept.Fields[3].Group.Fields
+	for index, field := range []Field{kept.Fields[0], kept.Fields[1], kept.Fields[2], tracks[0], tracks[1]} {
+		if want := []string{"image,max=5MB,public", "file,types=application/pdf", "", "audio,max=1GB", "audio"}[index]; field.Files != want {
+			t.Errorf("%s: %q, want %q", field.Name, field.Files, want)
+		}
+	}
+	if model.Fields[3].Group.Fields[0].Files != "audio" {
+		t.Error("the model it started from changed")
+	}
+}
+
+func TestModelsKnowWhetherTheyHaveFiles(t *testing.T) {
+	for spec, want := range map[string]bool{"title:string": false, "cover:image?": true, "clips:[]video": true, "rows:[]{at:time,scan:file}": true} {
+		if model, err := NewModel("episode", "", []string{spec}); err != nil || model.HasFiles() != want {
+			t.Errorf("%s: %t, %v", spec, model.HasFiles(), err)
+		}
 	}
 }

@@ -20,6 +20,8 @@ func NewCrud(module string, model schema.Model, formats []models.Format, referen
 		"edit_" + resource.Name():       &crud.Edit,
 		"update_" + resource.Name():     &crud.Update,
 		"delete_" + resource.Name():     &crud.Delete,
+
+		"create_" + resource.Name() + "_upload": &crud.Upload,
 	} {
 		if *action, err = models.ParseAction(resource, name); err != nil {
 			return Crud{}, err

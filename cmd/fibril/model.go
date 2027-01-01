@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -21,7 +22,7 @@ import (
 const fieldHelp = `Fields look like name:type. Without a type, a field is a string.
 
 Types: string, text, int, int32, int64, float, decimal, bool, time, id, map, any,
-ref (another model), []type (a list), {...} (a subdocument), []{...} (a list of subdocuments).
+image, audio, video, file (uploads), ref (another model), []type (a list), {...} (a subdocument), []{...} (a list of subdocuments).
 End a field with ! if it's required, or ? if it's optional.
 Put fields that contain ?, [] or {} in single quotes, or the shell changes them.`
 
@@ -87,6 +88,11 @@ func generateModel(command *cobra.Command, name string, fields []string, options
 	if err != nil {
 		return err
 	}
+	if model.HasFiles() {
+		if err := found.CheckStorageVersion(options.version); err != nil {
+			return err
+		}
+	}
 	files, err := scaffold.Model{Model: model, Module: found.Module}.Files()
 	if err != nil {
 		return err
@@ -116,6 +122,9 @@ func generateModel(command *cobra.Command, name string, fields []string, options
 		printLine(command, "\nThe model already exists with other fields, so it was kept and got no tests. Edit it, or pass --force to replace it.")
 	case len(report.Skipped) > 0:
 		printLine(command, "\nThe model already exists. Edit it, or pass --force to replace it.")
+	}
+	if model.HasFiles() {
+		printLine(command, fmt.Sprintf("\nThe model has files. Run fibril g storage, then save and delete its records with files.New[%s.%s](deps.Storage), which checks their files and deletes the ones you replace. The package is %s.", model.Package, model.Name, filesPackage))
 	}
 	return warnAboutChangedModel(command, found, model, report, nil)
 }

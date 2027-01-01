@@ -67,10 +67,13 @@ func (field *Field) setScalar(name, kind string) error {
 		if strings.Contains(kind, ":") {
 			hint = shellHint
 		}
-		return fmt.Errorf("has the unknown type %q, choose string, text, int, int32, int64, float, decimal, bool, time, id, map, any, ref or {...}%s", kind, hint)
+		return fmt.Errorf("has the unknown type %q, choose string, text, int, int32, int64, float, decimal, bool, time, id, map, any, image, audio, video, file, ref or {...}%s", kind, hint)
 	}
 	field.Name, field.Key = inflect.Pascal(name), inflect.Camel(name)
 	field.Kind, field.Type = known.kind, known.name
+	if known.kind == File {
+		field.Files = strings.ToLower(kind)
+	}
 	return nil
 }
 

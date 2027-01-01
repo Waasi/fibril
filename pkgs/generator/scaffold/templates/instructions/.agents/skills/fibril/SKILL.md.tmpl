@@ -14,6 +14,7 @@ Generate code with fibril instead of creating or copying handler, view and route
 [%- if .Mongo%]
 - To add a model with its own [%if .HTML%]pages[%else%]endpoints[%end%], run `fibril g resource <name> <field>:<type>...`. It takes the same fields as `fibril g model`. Generate the models it refers to first, so its forms can list them.
 - To add only a model, run `fibril g model <name> <field>:<type>...`, such as `fibril g model invoice title:string! total:int company:ref 'notes:text?' 'lines:[]{product:ref,qty:int!}'`. End a field with `!` if it's required and `?` if it's optional. Put fields that contain `?`, `[]` or `{}` in single quotes.
+- For uploads, use the field types `image`, `audio`, `video` and `file`, such as `'cover:image?'` or `'clips:[]video'`. The first one sets up the storage. Change a field's limits in its `file` tag. In tests, upload with `filestest.Upload` from `github.com/waasi/fibril/pkgs/storage/files/filestest`.
 - To change stored data, run `fibril g migration <name>`, fill in `Up` and `Down`, then run `fibril db:migrate`. Remove `Down` if the change can't be undone.
 - Check migrations with `fibril db:status`. Undo the last one with `fibril db:rollback`.
 [%- end%]

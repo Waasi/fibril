@@ -6,6 +6,7 @@
 - Generate resources with `fibril g resource`, models with `fibril g model` and migrations with `fibril g migration`, not by hand.
 [%- end%]
 - Generate emails with `fibril g mailer` and send them through `deps.Mailer`.
+- Set up file storage with `fibril g storage` and use it through `deps.Storage`. Never import a storage provider in a handler or a view.
 [%- if and .Mongo (or .HTML .JSON)%]
 - Generate sign-in with `fibril g auth --provider password` or `--provider clerk`, not by hand.
 [%- end%]
@@ -55,6 +56,8 @@ Handlers read and write through `deps.Models`, such as `deps.Models.Invoices().F
 To add a query of your own, declare `type Store interface` in `pkgs/models/<models>/`, embedding `data.Store[<Model>]` and listing the method. Implement the method on `<Model>Store` in `pkgs/mongo/<models>.go`, then run `make generate`: `deps.Models` then returns your interface.
 
 Forms go through `forms.Submit`, which keeps the stored value of every field that wasn't submitted, saves the record, and calls `Invalid` with the values and errors to show again or `Saved` with the result. Lists are replaced whole, so when you add a field to the rows of a list, add its input too. A request can hold up to 1000 rows and list values, and JSON up to 20 levels deep. `middlewares/crossorigin` rejects changes sent from other sites, so forms need no token.
+
+Fields of type `image`, `audio`, `video` and `file` hold a `data.File`. Set their limits in the `file` tag of the model, such as `file:"image,max=5MB,types=image/png|image/webp,public"`. Create, update and delete records with files through `files.New[<Model>](deps.Storage)`, as the generated handlers do: it checks uploads, keeps them, and deletes files that were replaced. Records deleted directly through `deps.Models` leave their files in the storage.
 
 Index new queries in `CreateIndexes` in the same file. `fibril db:migrate` creates them.
 [%- end%]

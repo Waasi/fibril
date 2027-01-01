@@ -18,7 +18,8 @@ func (crud Crud) Files() ([]models.File, error) {
 	}
 	files = slices.DeleteFunc(files, func(file models.File) bool {
 		folder, name := path.Split(file.Path)
-		return strings.HasPrefix(folder, "handlers/") && !crud.needsHandlerFile(name)
+		isUnusedView := strings.HasPrefix(folder, "views/") && name == uploadViews && !crud.HasFiles()
+		return isUnusedView || strings.HasPrefix(folder, "handlers/") && !crud.needsHandlerFile(name)
 	})
 	return withFormats(files, crud.Formats), nil
 }
@@ -42,6 +43,8 @@ func (crud Crud) needsHandlerFile(name string) bool {
 		return crud.HTML()
 	case "references.go":
 		return crud.HTML() && len(crud.References) > 0
+	case crud.Upload.Filename(), crud.Upload.TestFilename():
+		return crud.HasFiles()
 	}
 	return true
 }
@@ -94,10 +97,44 @@ func (crud Crud) PluralTitle() string {
 }
 
 func (crud Crud) Actions() []models.Action {
+	actions := []models.Action{crud.List, crud.Show, crud.New, crud.Create, crud.Edit, crud.Update, crud.Delete}
 	if !crud.HTML() {
-		return []models.Action{crud.List, crud.Show, crud.Create, crud.Update, crud.Delete}
+		actions = []models.Action{crud.List, crud.Show, crud.Create, crud.Update, crud.Delete}
 	}
-	return []models.Action{crud.List, crud.Show, crud.New, crud.Create, crud.Edit, crud.Update, crud.Delete}
+	if crud.HasFiles() {
+		actions = append(actions, crud.Upload)
+	}
+	return actions
+}
+
+func (crud Crud) HasFiles() bool {
+	return crud.Model.HasFiles()
+}
+
+func (crud Crud) FilesPackage() string {
+	if crud.Model.Package == "files" {
+		return "storedfiles"
+	}
+	return "files"
+}
+
+func (crud Crud) FileTestPackage() string {
+	return crud.FilesPackage() + "test"
+}
+
+func (crud Crud) FilesImport() string {
+	return crud.filesImport(crud.FilesPackage(), filesPath)
+}
+
+func (crud Crud) FileTestImport() string {
+	return crud.filesImport(crud.FileTestPackage(), filesPath+"/filestest")
+}
+
+func (crud Crud) filesImport(name, source string) string {
+	if name == path.Base(source) {
+		return fmt.Sprintf("%q", source)
+	}
+	return fmt.Sprintf("%s %q", name, source)
 }
 
 func (crud Crud) HTML() bool {
@@ -137,7 +174,7 @@ func (crud Crud) Columns() []crudField {
 	var columns []crudField
 	for _, field := range crud.Model.Fields {
 		isLong := field.Kind == schema.Text || field.Kind == schema.Map || field.Kind == schema.Any
-		if field.List || field.Group != nil || isLong || len(columns) == maximumColumns {
+		if field.List || field.Group != nil || field.Kind == schema.File || isLong || len(columns) == maximumColumns {
 			continue
 		}
 		columns = append(columns, crudField{Field: field, crud: crud, document: "item"})
@@ -215,6 +252,21 @@ func (field crudField) Path() string {
 		return fmt.Sprintf("path + %q", "."+field.Field.Key)
 	}
 	return fmt.Sprintf("%q", field.Field.Key)
+}
+
+func (field crudField) IsFile() bool {
+	return field.Field.Kind == schema.File
+}
+
+func (field crudField) FileInput() string {
+	parts := []string{"Name: " + field.Path(), fmt.Sprintf("Label: %q", field.Label())}
+	if field.Field.Required && !field.isOptional {
+		parts = append(parts, "Required: true")
+	}
+	parts = append(parts,
+		fmt.Sprintf("Uploads: %q", field.crud.Path()+"/uploads"),
+		fmt.Sprintf("Accepted: %s.Accepts[%s](%s)", field.crud.FilesPackage(), field.crud.Document(), field.Path()))
+	return "components.FileInput{" + strings.Join(parts, ", ") + "}"
 }
 
 func (field crudField) Input() string {

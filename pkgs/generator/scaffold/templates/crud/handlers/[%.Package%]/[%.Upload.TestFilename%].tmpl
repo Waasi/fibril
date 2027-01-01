@@ -1,0 +1,46 @@
+package [%.Package%]_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/storage"
+	[%.FileTestImport%]
+
+	"[%.Module%]/pkgs/models/[%.Model.Package%]"
+	[%.RoutersImport%]
+	"[%.Module%]/types/typestest"
+)
+
+func Test[%.Upload.Field%](t *testing.T) {
+	deps := [%.Deps%]
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
+	for _, field := range []string{[%.FilePaths%]} {
+		request, content := [%.FileTestPackage%].Sample[[%.Document%]](t, field)
+		var link storage.Link
+		app.SendJSON("POST", "[%.Path%]/uploads", request).Expect(201).Decode(&link)
+		[%.FileTestPackage%].Send(t, deps.Storage, link, content)
+
+		tooLarge := request
+		tooLarge.Size = storage.MaximumSize + 1
+		app.SendJSON("POST", "[%.Path%]/uploads", tooLarge).Expect(422).Shows("must be at most")
+		unknown := request
+		unknown.Name, unknown.Type = "sample.exe", "application/x-msdownload"
+		app.SendJSON("POST", "[%.Path%]/uploads", unknown).Expect(422).Shows("must be")
+	}
+}
+
+func Test[%.Upload.Field%]RefusesOtherRequests(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp([%.Deps%]))
+	app.SendJSON("POST", "[%.Path%]/uploads", map[string]any{"field": "other", "size": 1}).Expect(422).Shows("There is no field for files called other.")
+	app.SendJSON("POST", "[%.Path%]/uploads", "nothing").Expect(400)
+	app.From("https://elsewhere.example").SendJSON("POST", "[%.Path%]/uploads", map[string]any{}).Expect(403)
+	app.Send("POST", "[%.Path%]/uploads", "image/png").Expect(406)
+}
+[%- if .RequiresUser%]
+
+func Test[%.Upload.Field%]Unauthenticated(t *testing.T) {
+	app := conventionstest.New(t, [%.Routers%].NewApp(typestest.NewDeps()))
+	app.Send("POST", "[%.Path%]/uploads", conventionstest.JSON).AsksToSignIn("/sign-in")
+}
+[%- end%]

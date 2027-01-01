@@ -2,7 +2,11 @@
 [%- if .Details%]
 	@components.Details() {
 [%- range .Details%]
+[%- if .IsFile%]
+		@components.FileDetail("[%.Label%]", [%.Value%])
+[%- else%]
 		@components.Detail("[%.Label%]", [%.Value%])
+[%- end%]
 [%- end%]
 	}
 [%- end%]
@@ -37,6 +41,10 @@
 	@components.Group(content.State, [%.Input%]) {
 		@[%.Function%]Fields(content, [%.Path%])
 	}
+[%- else if and .IsFile .Field.List%]
+	@components.FileListField(content.State, [%.FileInput%], "[%.Item%]")
+[%- else if .IsFile%]
+	@components.FileField(content.State, [%.FileInput%])
 [%- else if .Field.List%]
 	@components.ListField(content.State, [%.Input%], "[%.Item%]")
 [%- else%]
@@ -49,6 +57,11 @@ package [%.Package%]
 import (
 [%- if .UsesForms%]
 	"github.com/waasi/fibril/pkgs/data/forms"
+[%- end%]
+[%- if .HasFiles%]
+	[%.FilesImport%]
+[%- end%]
+[%- if or .UsesForms .HasFiles%]
 [% end%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 	"[%.Module%]/views/components"

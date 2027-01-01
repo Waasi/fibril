@@ -1,0 +1,17 @@
+package episodes
+
+import "github.com/waasi/fibril/pkgs/data"
+
+type Episode struct {
+	data.Record `bson:",inline"`
+	Title       string         `json:"title" bson:"title" validate:"required"`
+	Cover       *data.File     `json:"cover" bson:"cover,omitempty" file:"image"`
+	Audio       data.File      `json:"audio" bson:"audio" file:"audio" validate:"required"`
+	Clips       []data.File    `json:"clips" bson:"clips,omitempty" file:"video"`
+	Tracks      []EpisodeTrack `json:"tracks" bson:"tracks,omitempty" validate:"omitempty,dive"`
+}
+
+type EpisodeTrack struct {
+	Name  string    `json:"name" bson:"name" validate:"required"`
+	Notes data.File `json:"notes" bson:"notes" file:"file"`
+}

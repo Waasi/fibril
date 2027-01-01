@@ -5,6 +5,9 @@ import (
 
 	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
 	"github.com/waasi/fibril/pkgs/data/datatest"
+[%- if and .HasFiles .JSON%]
+	[%.FileTestImport%]
+[%- end%]
 
 [% if .JSON%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
@@ -25,7 +28,7 @@ func Test[%.Show.Field%](t *testing.T) {
 [%- if .JSON%]
 	var shown [%.Document%]
 	app.Get(path, conventionstest.JSON).Expect(200).Decode(&shown)
-	datatest.Same(t, shown, saved)
+	datatest.Same(t, [%.Unlinked "shown"%], saved)
 [%- end%]
 	app.Get(path, "image/png").Expect(406)
 }

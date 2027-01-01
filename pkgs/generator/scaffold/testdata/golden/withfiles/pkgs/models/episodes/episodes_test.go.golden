@@ -1,0 +1,35 @@
+package episodes_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+
+	"demo/pkgs/models/episodes"
+	"demo/pkgs/models/episodes/episodestest"
+)
+
+func TestEpisodeAcceptsValidFields(t *testing.T) {
+	datatest.Seed(t, datatest.NewStore[episodes.Episode](), episodestest.New())
+}
+
+func TestEpisodeRequiresFields(t *testing.T) {
+	for field, empty := range map[string]func(document *episodes.Episode){
+		"title":          func(document *episodes.Episode) { document.Title = "" },
+		"audio":          func(document *episodes.Episode) { document.Audio = data.File{} },
+		"tracks[0].name": func(document *episodes.Episode) { document.Tracks[0].Name = "" },
+	} {
+		expectProblem(t, field, empty)
+	}
+}
+
+func expectProblem(t *testing.T, field string, change func(document *episodes.Episode)) {
+	t.Helper()
+	document := episodestest.New()
+	change(&document)
+	_, err := datatest.NewStore[episodes.Episode]().Create(t.Context(), document)
+	if errors, _ := data.FieldErrorsOf(err); errors[field] == "" {
+		t.Errorf("%s: got %v", field, err)
+	}
+}

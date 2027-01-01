@@ -1,0 +1,254 @@
+package components
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/data/forms"
+)
+
+templ FileDetail(label string, value any) {
+	<div>
+		<dt>{ label }</dt>
+		<dd>
+			for _, file := range forms.Files(value) {
+				@storedFile(file)
+			}
+			if len(forms.Files(value)) == 0 {
+				{ forms.Text(nil) }
+			}
+		</dd>
+	</div>
+	@fileLook()
+}
+
+templ FileField(state forms.State, input FileInput) {
+	<div class="field">
+		<label for={ input.Name }>
+			{ input.Label }
+			@fileRequirement(input)
+		</label>
+		@fileUpload(state, input, false)
+		@fileNotes(state, input)
+	</div>
+	@fileLook()
+	@uploads()
+}
+
+templ FileListField(state forms.State, input FileInput, item string) {
+	<fieldset class="field list" id={ input.Name } data-list data-placeholder={ "[" + input.placeholder() + "]" } data-next={ strconv.Itoa(state.Count(input.Name)) }>
+		<legend>
+			{ input.Label }
+			@fileRequirement(input)
+		</legend>
+		<input type="hidden" name={ input.Name } value=""/>
+		<div data-rows>
+			for index := range state.Count(input.Name) {
+				@fileRow(state, input.row(strconv.Itoa(index)), item)
+			}
+		</div>
+		<template>
+			@fileRow(state, input.row(input.placeholder()), item)
+		</template>
+		<button type="button" class="button" data-add>Add { item }</button>
+		@fileNotes(state, input)
+	</fieldset>
+	@fileLook()
+	@uploads()
+}
+
+templ fileRow(state forms.State, input FileInput, item string) {
+	<div class="row" data-row>
+		@fileUpload(state, input, true)
+		<button type="button" class="button" data-remove aria-label={ "Remove " + item }>Remove</button>
+	</div>
+}
+
+templ fileUpload(state forms.State, input FileInput, isRow bool) {
+	<div class="upload" data-upload={ input.Uploads } data-field={ input.Name }>
+		<input type="hidden" name={ input.Name + ".key" } value={ state.Value(input.Name + ".key") } data-key/>
+		<input type="hidden" name={ input.Name + ".name" } value={ state.Value(input.Name + ".name") } data-name/>
+		<input type="file" { input.attributes(state, isRow)... }/>
+		<progress max="1" value="0" aria-label={ "Upload of " + input.Label } hidden></progress>
+		<p class="muted" role="status" data-status>{ input.status(state) }</p>
+		if !isRow && !input.Required {
+			<button type="button" class="button" data-clear hidden?={ input.status(state) == "" }>Remove file</button>
+		}
+		<noscript>
+			<p class="error">Turn on JavaScript to upload files.</p>
+		</noscript>
+	</div>
+}
+
+templ fileRequirement(input FileInput) {
+	if input.Required {
+		{ " " }
+		<span class="muted">(required)</span>
+	}
+}
+
+templ fileNotes(state forms.State, input FileInput) {
+	<p class="muted" id={ input.Name + "-hint" }>{ input.Accepted.Hint }</p>
+	if message := state.Error(input.Name); message != "" {
+		<p class="error" id={ input.Name + "-error" }>{ "Error: " + message }</p>
+	}
+}
+
+templ storedFile(file data.File) {
+	<figure class="stored">
+		if file.URL == "" {
+			<figcaption>{ file.Name }</figcaption>
+		} else {
+			switch {
+				case strings.HasPrefix(file.Type, "image/"):
+					<img src={ file.URL } alt={ file.Name } loading="lazy"/>
+				case strings.HasPrefix(file.Type, "audio/"):
+					<audio controls preload="metadata" src={ file.URL } aria-label={ file.Name }></audio>
+				case strings.HasPrefix(file.Type, "video/"):
+					<video controls playsinline preload="metadata" src={ file.URL } aria-label={ file.Name }></video>
+			}
+			<figcaption>
+				<a href={ file.URL }>{ file.Name }</a>
+				<span class="muted">{ file.SizeText() }</span>
+			</figcaption>
+		}
+	</figure>
+}
+
+templ fileLook() {
+	@fileStyles.Once() {
+		<style>
+			.stored { margin: 0 0 12px; white-space: normal; }
+			.stored img, .stored video { display: block; max-width: 100%; max-height: 480px; border-radius: 8px; }
+			.stored audio { display: block; width: 100%; }
+			.upload { flex: 1; min-width: 0; }
+			.upload progress { width: 100%; margin-top: 8px; accent-color: var(--coral-strong); }
+			.upload [data-clear] { margin-top: 8px; }
+			.upload [hidden] { display: none; }
+		</style>
+	}
+}
+
+templ uploads() {
+	@uploadScript.Once() {
+		<script>
+			(() => {
+				const running = new WeakMap();
+				const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
+				const say = (upload, text, isProblem) => {
+					const status = upload.querySelector("[data-status]");
+					status.textContent = text;
+					status.classList.toggle("error", Boolean(isProblem));
+				};
+				const problem = (text, isFinal) => Object.assign(new Error(text), { isFinal });
+				const failed = "The upload failed. Check your connection and choose the file again.";
+				const ask = async (upload, file, signal) => {
+					const answer = await fetch(upload.dataset.upload, {
+						method: "POST",
+						headers: { "Accept": "application/json", "Content-Type": "application/json" },
+						body: JSON.stringify({ field: upload.dataset.field, name: file.name, type: file.type, size: file.size }),
+						signal,
+					}).catch(() => { throw problem(failed); });
+					const content = await answer.json().catch(() => ({}));
+					if (answer.ok && content.parts) return content;
+					if (answer.status === 401) throw problem("You're signed out. Sign in again in another tab, then choose the file again.");
+					throw problem(Object.values(content.errors || {})[0] || failed);
+				};
+				const put = (part, content, signal, onProgress) => new Promise((resolve, reject) => {
+					const request = new XMLHttpRequest();
+					request.open(part.method, part.url);
+					Object.entries(part.headers || {}).forEach(([name, value]) => request.setRequestHeader(name, value));
+					request.upload.addEventListener("progress", (event) => onProgress(event.loaded));
+					request.addEventListener("load", () => request.status < 300 ? resolve() : reject(problem(failed, request.status < 500)));
+					["error", "timeout", "abort"].forEach((name) => request.addEventListener(name, () => reject(problem(failed))));
+					signal.addEventListener("abort", () => request.abort(), { once: true });
+					request.send(content);
+				});
+				const putWithRetries = async (part, content, signal, onProgress) => {
+					for (let attempt = 1; ; attempt++) {
+						try {
+							return await put(part, content, signal, onProgress);
+						} catch (reason) {
+							if (signal.aborted || reason.isFinal || attempt > 3) throw reason;
+							await pause(1000 * 2 ** (attempt - 1));
+							if (signal.aborted) throw reason;
+						}
+					}
+				};
+				const stop = (upload) => {
+					running.get(upload)?.abort();
+					running.delete(upload);
+					upload.removeAttribute("data-uploading");
+					upload.querySelector("progress").hidden = true;
+				};
+				const sendWaitingForm = (form, isComplete) => {
+					if (!form || !form.hasAttribute("data-waiting")) return;
+					if (isComplete && form.querySelector("[data-uploading]")) return;
+					form.removeAttribute("data-waiting");
+					if (isComplete) form.requestSubmit();
+				};
+				const send = async (upload, file) => {
+					stop(upload);
+					const controller = new AbortController();
+					const progress = upload.querySelector("progress");
+					const form = upload.closest("form");
+					running.set(upload, controller);
+					upload.setAttribute("data-uploading", "");
+					progress.value = 0;
+					progress.hidden = false;
+					say(upload, "Uploading " + file.name);
+					let reason;
+					try {
+						const link = await ask(upload, file, controller.signal);
+						for (const part of link.parts) {
+							await putWithRetries(part, file.slice(part.offset, part.offset + part.size), controller.signal, (sent) => {
+								progress.value = (part.offset + Math.min(sent, part.size)) / file.size;
+							});
+						}
+						if (controller.signal.aborted) return;
+						upload.querySelector("[data-key]").value = link.key;
+						upload.querySelector("[data-name]").value = file.name;
+						upload.querySelector("input[type=file]").required = false;
+						upload.querySelector("[data-clear]")?.removeAttribute("hidden");
+						say(upload, "Uploaded: " + file.name);
+					} catch (caught) {
+						if (controller.signal.aborted) return;
+						reason = caught;
+						upload.querySelector("input[type=file]").value = "";
+						say(upload, caught.message, true);
+					}
+					stop(upload);
+					sendWaitingForm(form, !reason);
+				};
+				document.addEventListener("change", (event) => {
+					const upload = event.target.closest("[data-upload]");
+					if (upload && event.target.type === "file" && event.target.files[0]) send(upload, event.target.files[0]);
+				});
+				document.addEventListener("click", (event) => {
+					const form = event.target.closest("form");
+					if (event.target.closest("[data-remove]")) {
+						event.target.closest("[data-row]").querySelectorAll("[data-upload]").forEach(stop);
+						sendWaitingForm(form, false);
+						return;
+					}
+					const button = event.target.closest("[data-clear]");
+					if (!button) return;
+					const upload = button.closest("[data-upload]");
+					stop(upload);
+					upload.querySelectorAll("input").forEach((input) => { input.value = ""; });
+					button.hidden = true;
+					say(upload, "No file. The old one is deleted when you save.");
+					sendWaitingForm(form, false);
+				});
+				document.addEventListener("submit", (event) => {
+					const uploading = event.target.querySelectorAll("[data-uploading]");
+					if (uploading.length === 0) return;
+					event.preventDefault();
+					event.target.setAttribute("data-waiting", "");
+					uploading.forEach((upload) => say(upload, "Still uploading. The form is sent as soon as it's done."));
+				});
+			})();
+		</script>
+	}
+}

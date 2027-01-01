@@ -1,0 +1,18 @@
+package [%.Package%]
+
+import (
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/storage"
+)
+
+type RefusedUpload struct {
+	Errors data.FieldErrors `json:"errors"`
+}
+
+func UploadJSON(link storage.Link) storage.Link {
+	return link
+}
+
+func RefusedUploadJSON(errors data.FieldErrors) RefusedUpload {
+	return RefusedUpload{Errors: errors}
+}

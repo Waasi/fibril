@@ -10,6 +10,9 @@ import (
 [%- if .HTML%]
 	"github.com/waasi/fibril/pkgs/data/forms"
 [%- end%]
+[%- if .HasFiles%]
+	[%.FileTestImport%]
+[%- end%]
 
 [% if .JSON%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
@@ -32,7 +35,7 @@ func Test[%.Update.Field%](t *testing.T) {
 	app.Follow(app.SubmitForm(path, form).Expect(303)).Expect(200).Shows("[%.Title%] saved."[%if $text%], "Changed"[%end%])
 	app.SubmitForm("[%.Path%]/65a0000000000000000000ff", form).Expect(404)
 [%- if $required%]
-	form.Set("[%$required.Name%]", "")
+	form.Set("[%.RequiredInput%]", "")
 	app.SubmitForm(path, form).Expect(422).Shows("[%$required.Label%] is required")[%if not .IsPartial%].Keeps(form)[%end%]
 [%- end%]
 }
@@ -47,8 +50,28 @@ func Test[%.Update.Field%]AsJSON(t *testing.T) {
 	var updated [%.Document%]
 	app.SendJSON("PUT", path, saved).Expect(200).Decode(&updated)
 	updated.UpdatedAt = saved.UpdatedAt
-	datatest.Same(t, updated, saved)
+	datatest.Same(t, [%.Unlinked "updated"%], saved)
 	app.SendJSON("PUT", "[%.Path%]/65a0000000000000000000ff", saved).Expect(404)
+}
+[%- end%]
+[%- if .HasFiles%]
+
+func Test[%.Update.Field%]ReplacesFiles(t *testing.T) {
+	deps := [%.Deps%]
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
+	saved := [%.FileTestPackage%].Save(t, deps.Storage, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())
+	path := "[%.Path%]/" + saved.ID.String()
+[%- if .HTML%]
+	app.SubmitForm(path, forms.Fill([%.Unsaved%]).Form()).Expect(303)
+[%- else%]
+	app.SendJSON("PUT", path, [%.Unsaved%]).Expect(200)
+[%- end%]
+	updated, err := deps.Models.[%.Model.Plural%]().FindByID(t.Context(), saved.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	[%.FileTestPackage%].ExpectStored(t, deps.Storage, updated)
+	[%.FileTestPackage%].ExpectGone(t, deps.Storage, saved)
 }
 [%- end%]
 [%- if .RequiresUser%]

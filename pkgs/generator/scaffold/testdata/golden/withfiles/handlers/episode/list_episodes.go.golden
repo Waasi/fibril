@@ -1,0 +1,31 @@
+package episode
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/storage/files"
+
+	"demo/pkgs/models/episodes"
+	"demo/types"
+	views "demo/views/episode"
+)
+
+func listEpisodes(deps types.Deps) fiber.Handler {
+	recordFiles := files.New[episodes.Episode](deps.Storage)
+	return func(ctx fiber.Ctx) error {
+		query := data.Query{}.SortByDescending("createdAt").Page(fiber.Query(ctx, "page", 1))
+		page, err := deps.Models.Episodes().Find(ctx.Context(), query)
+		if err != nil {
+			return err
+		}
+		if page.Items, err = recordFiles.ShowAll(ctx.Context(), page.Items); err != nil {
+			return err
+		}
+		content := views.IndexData{Page: page}
+		return conventions.Render(ctx,
+			conventions.HTML(views.IndexHTML(content)),
+			conventions.JSON(views.IndexJSON(content)),
+		)
+	}
+}

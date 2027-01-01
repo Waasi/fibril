@@ -13,6 +13,8 @@ const (
 	maximumDatabaseName = 50
 	maximumColumns      = 5
 	selectKind          = "Select"
+	uploadViews         = "uploads.go"
+	filesPath           = "github.com/waasi/fibril/pkgs/storage/files"
 )
 
 const (

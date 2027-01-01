@@ -41,6 +41,7 @@ const (
 	storageFunction  = "newStorage"
 	generatedStorage = storageFunction + "()"
 	storageFile      = "cmd/server/storage.go"
+	filesPackage     = "github.com/waasi/fibril/pkgs/storage/files"
 	memoryImport     = "github.com/waasi/fibril/pkgs/storage/memory"
 	servedFiles      = "conventions.ServeFiles(storage.NewLinks(deps.Storage))"
 	cleaningFunction = "CleanUp"

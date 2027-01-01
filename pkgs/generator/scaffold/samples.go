@@ -46,6 +46,10 @@ func (model Model) Invalid() []change {
 	})
 }
 
+func (model Model) SampleUses(name string) bool {
+	return strings.Contains(model.Sample(), name)
+}
+
 func (model Model) UsesInChanges(name string, changes []change) bool {
 	return slices.ContainsFunc(changes, func(change change) bool { return strings.Contains(change.Statement, name) })
 }
@@ -133,6 +137,8 @@ func sampleScalar(field schema.Field) string {
 		return `data.ID("65a000000000000000000001")`
 	case schema.Email:
 		return `"sample@example.com"`
+	case schema.File:
+		return fmt.Sprintf("datatest.File(%q, %q)", sampleFileName(field), sampleFiles[field.Media()].mediaType)
 	case schema.Map:
 		return fmt.Sprintf(`map[string]any{"sample": %q}`, sampleText(field))
 	}
@@ -149,6 +155,10 @@ func wrapped(field schema.Field, typeName, value string) string {
 	return value
 }
 
+func sampleFileName(field schema.Field) string {
+	return field.Key + sampleFiles[field.Media()].ending
+}
+
 func sampleText(field schema.Field) string {
 	return "Sample " + strings.ToLower(inflect.Label(field.Key))
 }
@@ -161,6 +171,8 @@ func sampleTexts(fields []schema.Field) []string {
 			texts = append(texts, sampleTexts(field.Group.Fields)...)
 		case field.Kind == schema.String || field.Kind == schema.Text:
 			texts = append(texts, sampleText(field))
+		case field.Kind == schema.File:
+			texts = append(texts, sampleFileName(field))
 		}
 	}
 	return texts
@@ -172,6 +184,42 @@ func quoted(texts []string) string {
 		arguments = append(arguments, fmt.Sprintf("%q", text))
 	}
 	return strings.Join(arguments, ", ")
+}
+
+func (crud Crud) Unsaved() string {
+	sample := crud.Model.Package + "test.New()"
+	if !crud.HasFiles() {
+		return sample
+	}
+	return fmt.Sprintf("%s.Upload(t, deps.Storage, %s)", crud.FileTestPackage(), sample)
+}
+
+func (crud Crud) Unlinked(document string) string {
+	if !crud.HasFiles() {
+		return document
+	}
+	return fmt.Sprintf("%s.WithoutLinks(%s)", crud.FileTestPackage(), document)
+}
+
+func (crud Crud) FilePaths() string {
+	return quoted(filePaths(crud.Model.Fields, ""))
+}
+
+func filePaths(fields []schema.Field, prefix string) []string {
+	var found []string
+	for _, field := range fields {
+		place := prefix + field.Key
+		if field.List {
+			place += "[0]"
+		}
+		switch {
+		case field.Kind == schema.File:
+			found = append(found, place)
+		case field.Group != nil:
+			found = append(found, filePaths(field.Group.Fields, place+".")...)
+		}
+	}
+	return found
 }
 
 func (crud Crud) ShownTexts() string {
@@ -190,6 +238,16 @@ func (crud Crud) ListedTexts() string {
 
 func (crud Crud) RequiredField() *changedField {
 	return crud.firstField(func(field schema.Field) bool { return field.Required })
+}
+
+func (crud Crud) RequiredInput() string {
+	required := crud.RequiredField()
+	for _, field := range crud.Model.Fields {
+		if field.Key == required.Name && field.Kind == schema.File {
+			return field.Key + ".key"
+		}
+	}
+	return required.Name
 }
 
 func (crud Crud) TextField() *changedField {

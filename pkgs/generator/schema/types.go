@@ -12,6 +12,7 @@ type Field struct {
 	List     bool
 	Unique   bool
 	Target   string
+	Files    string
 	Group    *Subdocument
 }
 

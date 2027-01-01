@@ -1,0 +1,44 @@
+package episode_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/storage"
+	"github.com/waasi/fibril/pkgs/storage/files/filestest"
+
+	"demo/pkgs/models/episodes"
+	"demo/routers"
+	"demo/types/typestest"
+)
+
+func TestCreateEpisodeUpload(t *testing.T) {
+	deps := typestest.NewSignedInDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	for _, field := range []string{"cover", "audio", "clips[0]", "tracks[0].notes"} {
+		request, content := filestest.Sample[episodes.Episode](t, field)
+		var link storage.Link
+		app.SendJSON("POST", "/episodes/uploads", request).Expect(201).Decode(&link)
+		filestest.Send(t, deps.Storage, link, content)
+
+		tooLarge := request
+		tooLarge.Size = storage.MaximumSize + 1
+		app.SendJSON("POST", "/episodes/uploads", tooLarge).Expect(422).Shows("must be at most")
+		unknown := request
+		unknown.Name, unknown.Type = "sample.exe", "application/x-msdownload"
+		app.SendJSON("POST", "/episodes/uploads", unknown).Expect(422).Shows("must be")
+	}
+}
+
+func TestCreateEpisodeUploadRefusesOtherRequests(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewSignedInDeps()))
+	app.SendJSON("POST", "/episodes/uploads", map[string]any{"field": "other", "size": 1}).Expect(422).Shows("There is no field for files called other.")
+	app.SendJSON("POST", "/episodes/uploads", "nothing").Expect(400)
+	app.From("https://elsewhere.example").SendJSON("POST", "/episodes/uploads", map[string]any{}).Expect(403)
+	app.Send("POST", "/episodes/uploads", "image/png").Expect(406)
+}
+
+func TestCreateEpisodeUploadUnauthenticated(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app.Send("POST", "/episodes/uploads", conventionstest.JSON).AsksToSignIn("/sign-in")
+}

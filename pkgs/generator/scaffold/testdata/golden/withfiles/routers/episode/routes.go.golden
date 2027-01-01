@@ -1,0 +1,20 @@
+package episode
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+)
+
+func (router EpisodeRouter) Register(app fiber.Router) {
+	app.Post("/episodes/uploads", conventions.Negotiate(fiber.MIMEApplicationJSON), router.middlewares.Authentication.RequireUser, router.handlers.Episode.CreateEpisodeUpload)
+	app.Use("/episodes", conventions.Negotiate(fiber.MIMETextHTML, fiber.MIMEApplicationJSON), router.middlewares.Authentication.RequireUser)
+	app.Get("/episodes", router.handlers.Episode.ListEpisodes)
+	app.Get("/episodes/new", router.handlers.Episode.NewEpisode)
+	app.Post("/episodes", router.handlers.Episode.CreateEpisode)
+	app.Get("/episodes/:id", router.handlers.Episode.GetEpisode)
+	app.Get("/episodes/:id/edit", router.handlers.Episode.EditEpisode)
+	app.Post("/episodes/:id", router.handlers.Episode.UpdateEpisode)
+	app.Post("/episodes/:id/delete", router.handlers.Episode.DeleteEpisode)
+	app.Put("/episodes/:id", router.handlers.Episode.UpdateEpisode)
+	app.Delete("/episodes/:id", router.handlers.Episode.DeleteEpisode)
+}

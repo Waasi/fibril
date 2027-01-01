@@ -5,6 +5,9 @@ import (
 
 	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
 	"github.com/waasi/fibril/pkgs/data/datatest"
+[%- if .HasFiles%]
+	[%.FileTestImport%]
+[%- end%]
 
 	"[%.Module%]/pkgs/models/[%.Model.Package%]/[%.Model.Package%]test"
 	[%.RoutersImport%]
@@ -33,6 +36,21 @@ func Test[%.Delete.Field%]AsJSON(t *testing.T) {
 	path := "[%.Path%]/" + saved.ID.String()
 	app.Send("DELETE", path, conventionstest.JSON).Expect(204)
 	app.Send("DELETE", path, conventionstest.JSON).Expect(404)
+}
+[%- end%]
+[%- if .HasFiles%]
+
+func Test[%.Delete.Field%]DeletesItsFiles(t *testing.T) {
+	deps := [%.Deps%]
+	app := conventionstest.New(t, [%.Routers%].NewApp(deps))
+	saved := [%.FileTestPackage%].Save(t, deps.Storage, deps.Models.[%.Model.Plural%](), [%.Model.Package%]test.New())
+	[%.FileTestPackage%].ExpectStored(t, deps.Storage, saved)
+[%- if .HTML%]
+	app.SubmitForm("[%.Path%]/"+saved.ID.String()+"/delete", nil).Expect(303)
+[%- else%]
+	app.Send("DELETE", "[%.Path%]/"+saved.ID.String(), conventionstest.JSON).Expect(204)
+[%- end%]
+	[%.FileTestPackage%].ExpectGone(t, deps.Storage, saved)
 }
 [%- end%]
 [%- if .RequiresUser%]

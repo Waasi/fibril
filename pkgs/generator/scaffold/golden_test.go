@@ -208,6 +208,66 @@ func TestGeneratedResourcesMatchTheGoldenFiles(t *testing.T) {
 	compare(t, files)
 }
 
+func crudWithFiles(t *testing.T, name string, formats ...models.Format) Crud {
+	t.Helper()
+	model, err := schema.NewModel(name, "", []string{"title:string!", "cover:image?", "audio:audio!", "clips:[]video", "tracks:[]{name:string!,notes:file}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	crud, err := NewCrud("demo", model, formats, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return crud
+}
+
+func TestResourcesWithFilesMatchTheGoldenFiles(t *testing.T) {
+	crud := crudWithFiles(t, "episode", models.HTML, models.JSON)
+	crud.RequiresUser = true
+	files, err := crud.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	described, err := Model{Model: crud.Model, Module: "demo"}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	components, err := FileComponents{}.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(append(files, described...), components...)
+	files = slices.DeleteFunc(files, func(file models.File) bool {
+		return !strings.Contains(string(file.Content), "ile") && path.Base(file.Path) != "routes.go" && path.Base(file.Path) != "uploads.go" || strings.HasPrefix(file.Path, "pkgs/mongo/")
+	})
+	if len(files) != 19 {
+		t.Errorf("%d files", len(files))
+	}
+	for index := range files {
+		files[index].Path = "withfiles/" + files[index].Path
+	}
+	compare(t, files)
+}
+
+func TestAModelCalledFileCanHaveFiles(t *testing.T) {
+	crud := crudWithFiles(t, "file", models.HTML, models.JSON)
+	files, err := crud.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		imported := importsOf(t, file)
+		slices.Sort(imported)
+		if len(slices.Compact(slices.Clone(imported))) != len(imported) {
+			t.Errorf("%s: %v", file.Path, imported)
+		}
+		if strings.Contains(string(file.Content), " files.New[") {
+			t.Errorf("%s uses the package of the model:\n%s", file.Path, file.Content)
+		}
+	}
+	checkImports(t, crud.Files)
+}
+
 func TestResourcesForSignedInPeopleMatchTheGoldenFiles(t *testing.T) {
 	model, err := schema.NewModel("order_line", "", []string{"title:string!"})
 	if err != nil {
@@ -321,6 +381,7 @@ func TestGeneratedFilesUseEveryImport(t *testing.T) {
 	fieldSets := [][]string{
 		nil, {"title:string!"}, {"note:text?"}, {"total:int!"}, {"price:decimal"}, {"due_at:time?"}, {"paid:bool!"}, {"token:id!"}, {"extra:map!"}, {"raw:any"}, {"tags:[]string!"},
 		{"owner:ref!"}, {"owners:[]ref"}, {"address:{street:string!}?"}, {"rows:[]{at:time!,price:decimal!}!"}, {"title:string!", "owner:ref!", "price:decimal!", "at:time!"},
+		{"cover:image!"}, {"cover:image?"}, {"clips:[]video"}, {"rows:[]{scan:file!}", "owner:ref"},
 	}
 	for _, formats := range [][]models.Format{nil, {models.HTML}, {models.JSON}, {models.XML}, {models.HTML, models.JSON}, {models.HTML, models.XML}, {models.JSON, models.XML}, {models.HTML, models.JSON, models.XML}} {
 		resource := Resource{Module: "demo", Resource: order, Formats: formats, Actions: actions}

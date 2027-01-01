@@ -6,6 +6,9 @@ import (
 )
 
 func (router [%.Type%]Router) Register(app fiber.Router) {
+[%- if .HasFiles%]
+	app.Post("[%.Path%]/uploads", conventions.Negotiate(fiber.MIMEApplicationJSON), [%.Access%], router.handlers.[%.Type%].[%.Upload.Field%])
+[%- end%]
 	app.Use("[%.Path%]", conventions.Negotiate([%.MediaTypes%]), [%.Access%])
 	app.Get("[%.Path%]", router.handlers.[%.Type%].[%.List.Field%])
 [%- if .HTML%]

@@ -1,0 +1,40 @@
+package episode_test
+
+import (
+	"testing"
+
+	"github.com/waasi/fibril/pkgs/conventions/conventionstest"
+	"github.com/waasi/fibril/pkgs/data/datatest"
+	"github.com/waasi/fibril/pkgs/storage/files/filestest"
+
+	"demo/pkgs/models/episodes"
+	"demo/pkgs/models/episodes/episodestest"
+	"demo/routers"
+	"demo/types/typestest"
+)
+
+func TestGetEpisode(t *testing.T) {
+	deps := typestest.NewSignedInDeps()
+	app := conventionstest.New(t, routers.NewApp(deps))
+	saved := datatest.Seed(t, deps.Models.Episodes(), episodestest.New())[0]
+	path := "/episodes/" + saved.ID.String()
+	app.Get(path, conventionstest.HTML).Expect(200).Shows("Episode", "Sample title", "cover.png", "audio.mp3", "clips.mp4", "Sample name", "notes.pdf")
+	var shown episodes.Episode
+	app.Get(path, conventionstest.JSON).Expect(200).Decode(&shown)
+	datatest.Same(t, filestest.WithoutLinks(shown), saved)
+	app.Get(path, "image/png").Expect(406)
+}
+
+func TestGetEpisodeThatDoesNotExist(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewSignedInDeps()))
+	for _, id := range []string{"65a0000000000000000000ff", "nope"} {
+		app.Get("/episodes/"+id, conventionstest.HTML).Expect(404).Shows("not found")
+		app.Get("/episodes/"+id, conventionstest.JSON).Expect(404).Shows(`"status":404`)
+	}
+}
+
+func TestGetEpisodeUnauthenticated(t *testing.T) {
+	app := conventionstest.New(t, routers.NewApp(typestest.NewDeps()))
+	app.Send("GET", "/episodes/65a0000000000000000000ff", conventionstest.HTML).AsksToSignIn("/sign-in")
+	app.Send("GET", "/episodes/65a0000000000000000000ff", conventionstest.JSON).AsksToSignIn("/sign-in")
+}

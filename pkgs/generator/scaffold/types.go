@@ -104,6 +104,7 @@ type Crud struct {
 	Edit       models.Action
 	Update     models.Action
 	Delete     models.Action
+	Upload     models.Action
 }
 
 type Reference struct {
@@ -143,6 +144,11 @@ type change struct {
 type changedField struct {
 	Name  string
 	Label string
+}
+
+type sampleFile struct {
+	ending    string
+	mediaType string
 }
 
 type formatValues struct {
@@ -186,3 +192,5 @@ type actionValues struct {
 }
 
 type StorageSupport struct{}
+
+type FileComponents struct{}

@@ -1,0 +1,24 @@
+package episode
+
+import (
+	"github.com/gofiber/fiber/v3"
+	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data"
+	"github.com/waasi/fibril/pkgs/storage/files"
+
+	"demo/pkgs/models/episodes"
+	"demo/types"
+)
+
+func deleteEpisode(deps types.Deps) fiber.Handler {
+	recordFiles := files.New[episodes.Episode](deps.Storage)
+	return func(ctx fiber.Ctx) error {
+		if err := recordFiles.Delete(ctx.Context(), deps.Models.Episodes(), data.ID(ctx.Params("id"))); err != nil {
+			return err
+		}
+		return conventions.Render(ctx,
+			conventions.Redirect("/episodes", "Episode deleted."),
+			conventions.NoContent(),
+		)
+	}
+}

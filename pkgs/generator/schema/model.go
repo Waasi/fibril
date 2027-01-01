@@ -10,24 +10,20 @@ import (
 )
 
 func (model Model) WithRulesOf(source []byte) Model {
-	_, body, _ := strings.Cut(string(source), "\ntype "+model.Name+" struct {\n")
-	body, _, _ = strings.Cut(body, "\n}")
-	model.Fields = slices.Clone(model.Fields)
-	for line := range strings.Lines(body) {
-		declaration, tag, _ := strings.Cut(line, "`")
-		tag, _, _ = strings.Cut(tag, "`")
-		rules := strings.Split(reflect.StructTag(tag).Get("validate"), ",")
-		if !slices.Contains(rules, "email") {
-			continue
-		}
-		for index, field := range model.Fields {
-			if field.Kind == String && !field.List && slices.Equal(strings.Fields(declaration), []string{field.Name, field.Type}) {
-				model.Fields[index].Kind = Email
-				model.Fields[index].Required = slices.Contains(rules, "required")
-			}
+	declared := tagsOf(source, model.Name)
+	model.Fields = withFileRules(source, model.Name, model.Fields)
+	for index, field := range model.Fields {
+		rules := strings.Split(declared[field.Name+" "+field.Type].Get("validate"), ",")
+		if field.Kind == String && !field.List && slices.Contains(rules, "email") {
+			model.Fields[index].Kind = Email
+			model.Fields[index].Required = slices.Contains(rules, "required")
 		}
 	}
 	return model
+}
+
+func (model Model) HasFiles() bool {
+	return model.Uses("data.File")
 }
 
 func (model Model) Subdocuments() []Subdocument {
@@ -66,6 +62,9 @@ func (field Field) Tag() string {
 		stored += ",omitempty"
 	}
 	tag := fmt.Sprintf(`json:"%s" bson:"%s"`, field.Key, stored)
+	if field.Kind == File {
+		tag += fmt.Sprintf(` file:"%s"`, field.Files)
+	}
 	var rules []string
 	if field.Required {
 		rules = append(rules, "required")
@@ -95,6 +94,11 @@ func (field Field) IsPointer() bool {
 	return strings.HasPrefix(field.Type, "*")
 }
 
+func (field Field) Media() string {
+	media, _, _ := strings.Cut(field.Files, ",")
+	return media
+}
+
 func (field Field) Element() string {
 	return strings.TrimPrefix(strings.TrimPrefix(field.Type, "[]"), "*")
 }
@@ -109,6 +113,34 @@ func (model Model) checkNames() error {
 		taken[name] = true
 	}
 	return nil
+}
+
+func tagsOf(source []byte, typeName string) map[string]reflect.StructTag {
+	_, body, _ := strings.Cut(string(source), "\ntype "+typeName+" struct {\n")
+	body, _, _ = strings.Cut(body, "\n}")
+	tags := map[string]reflect.StructTag{}
+	for line := range strings.Lines(body) {
+		declaration, tag, _ := strings.Cut(line, "`")
+		tag, _, _ = strings.Cut(tag, "`")
+		tags[strings.Join(strings.Fields(declaration), " ")] = reflect.StructTag(tag)
+	}
+	return tags
+}
+
+func withFileRules(source []byte, typeName string, fields []Field) []Field {
+	declared := tagsOf(source, typeName)
+	fields = slices.Clone(fields)
+	for index, field := range fields {
+		if field.Group != nil {
+			group := *field.Group
+			group.Fields = withFileRules(source, group.Name, group.Fields)
+			fields[index].Group = &group
+		}
+		if rules := declared[field.Name+" "+field.Type].Get("file"); field.Kind == File && rules != "" {
+			fields[index].Files = rules
+		}
+	}
+	return fields
 }
 
 func subdocuments(fields []Field) []Subdocument {

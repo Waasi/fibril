@@ -295,3 +295,23 @@ func missingComponents(found project.Project) ([]models.File, error) {
 	}
 	return slices.DeleteFunc(files, func(file models.File) bool { return path.Base(file.Path) != "page.templ" }), nil
 }
+
+func missingFileComponents(found project.Project, crud scaffold.Crud) ([]models.File, error) {
+	if !crud.HTML() {
+		return nil, nil
+	}
+	known, err := declaredIn(found.Root, "views/components")
+	if err != nil || slices.Contains(known, "FileField") {
+		return nil, err
+	}
+	files, err := scaffold.FileComponents{}.Files()
+	if err != nil {
+		return nil, err
+	}
+	for _, file := range files {
+		if isFile(found.Root, file.Path) {
+			return nil, errors.New(file.Path + " exists but doesn't declare FileField: rename it first")
+		}
+	}
+	return files, nil
+}

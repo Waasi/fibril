@@ -134,7 +134,11 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 		}
 	}
 	isUntested := crud.IsPartial && !hasSample(found, model)
-	files, err := resourceFiles(found, model, crud, options)
+	storage, err := storageForModel(found, model, options.version, options.skipTests)
+	if err != nil {
+		return err
+	}
+	files, err := resourceFiles(found, model, crud, options, storage)
 	if err != nil {
 		return err
 	}
@@ -152,6 +156,9 @@ func generateResource(command *cobra.Command, name string, fields []string, opti
 		report.Updated = append(report.Updated, slices.DeleteFunc(roots.DatabasePaths(found.Config.Database), isMigrationList)...)
 	}
 	printReport(command, report, options.DryRun)
+	if storage != nil {
+		storage.explain(command, found.Root)
+	}
 	if err := printForceWarnings(command, found, model, crud, report, leftovers.Kept); err != nil {
 		return err
 	}
@@ -217,7 +224,7 @@ func printForceWarnings(command *cobra.Command, found project.Project, model sch
 	return warnAboutChangedModel(command, found, model, report, resource.Paths(crud.Resource))
 }
 
-func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud, options resourceOptions) ([]models.File, error) {
+func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud, options resourceOptions, storage *storagePlan) ([]models.File, error) {
 	described := scaffold.Model{Model: model, Module: found.Module}
 	modelFiles, err := described.Files()
 	if err != nil {
@@ -246,6 +253,14 @@ func resourceFiles(found project.Project, model schema.Model, crud scaffold.Crud
 	}
 	if crud.HTML() {
 		components, err := missingComponents(found)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, components...)
+	}
+	if storage != nil {
+		files = append(files, storage.files...)
+		components, err := missingFileComponents(found, crud)
 		if err != nil {
 			return nil, err
 		}
