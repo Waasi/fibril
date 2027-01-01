@@ -61,11 +61,7 @@ Each type accepts the usual formats:
 | `video` | MP4, WebM, MOV | a player |
 | `file` | PDF, Word, Excel, PowerPoint, OpenDocument, text, CSV, Markdown, ZIP | a link that downloads it |
 
-Change a field's limits in the `file` tag of its model:
-
-```go
-Cover *data.File `json:"cover" bson:"cover,omitempty" file:"image,max=5MB,types=image/png|image/webp,public"`
-```
+Change a field's limits in the `file` tag of its model, such as `file:"image,max=5MB,types=image/png|image/webp,public"`:
 
 - `max` is a size in KB, MB or GB, up to 5 GB.
 - `types` lists the only types to accept.
