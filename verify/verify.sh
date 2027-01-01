@@ -9,6 +9,7 @@ bin=$work/bin
 port_blocks=600
 ports_per_block=20
 patience=300
+scenarios_at_once=$(($(nproc 2>/dev/null || sysctl -n hw.ncpu) / 2 + 2))
 export GOFLAGS="${GOFLAGS:-} -trimpath"
 
 mongo_container=fibril-verify-$$
@@ -1592,9 +1593,18 @@ file_formats() {
 	step "files in $format passed"
 }
 
+running_scenarios() {
+	local pid count=0
+	for pid in "${pids[@]:-}"; do
+		if kill -0 "$pid" 2>/dev/null; then count=$((count + 1)); fi
+	done
+	echo "$count"
+}
+
 scenario() {
 	local name=$1
 	shift
+	while (($(running_scenarios) >= scenarios_at_once)); do sleep 0.2; done
 	(
 		trap 'jobs -p | xargs -r kill 2>/dev/null || true' EXIT
 		"$@"
