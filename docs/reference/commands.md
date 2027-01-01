@@ -107,11 +107,12 @@ Sets up where the app keeps files, and writes `STORAGE=disk` to `.env` and `.env
 
 ```sh
 fibril g storage
+fibril g storage --adapter s3
 ```
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--adapter` | `disk` | Sets up an adapter: `disk` keeps files in the folder `storage/`, for development |
+| `--adapter` | `disk` | Sets up an adapter: `disk` keeps files in the folder `storage/`, for development, `s3` in Amazon S3, Cloudflare R2, Backblaze B2, MinIO or another service with the same API |
 | `--skip-tests` | off | Doesn't give tests a storage |
 
 ## fibril generate auth

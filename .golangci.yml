@@ -19,6 +19,12 @@ linters:
           deny:
             - pkg: github.com/gabriel-vasile/mimetype
               desc: "Only pkgs/storage/files recognizes files by their content. Call it instead. See docs/decisions/0006."
+        s3-in-one-place:
+          files:
+            - "!**/pkgs/storage/s3/*.go"
+          deny:
+            - pkg: github.com/aws/aws-sdk-go-v2/service/s3
+              desc: "Only pkgs/storage/s3 talks to S3, so an app without it stays small. See docs/decisions/0009."
         storage-knows-no-other-package:
           files:
             - "**/pkgs/storage/*.go"

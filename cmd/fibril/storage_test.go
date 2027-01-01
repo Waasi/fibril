@@ -125,6 +125,57 @@ func TestAStorageOfYourOwnIsKept(t *testing.T) {
 	}
 }
 
+func TestAdaptersAreAddedNextToTheOthers(t *testing.T) {
+	for name, adapter := range storageAdapters {
+		t.Run(name, func(t *testing.T) {
+			root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+			output, err := execute(t, "", "g", "storage", "--adapter", name, "--dry-run")
+			if err != nil || !strings.Contains(output, "STORAGE="+name) || !strings.Contains(output, storageGuide) || isFile(root, storageFile) {
+				t.Fatalf("%v\n%s", err, output)
+			}
+			for range 2 {
+				found, err := project.Find(".")
+				if err != nil {
+					t.Fatal(err)
+				}
+				plan, err := planStorage(found, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := plan.addAdapter(found, name, adapter); err != nil {
+					t.Fatal(err)
+				}
+				applyPlan(t, root, mailerPlan{filePlan: plan.filePlan})
+			}
+			server := readSeed(t, root, storageFile)
+			for _, want := range []string{`case "disk":`, `case "` + name + `":`, adapter.body, `"` + adapter.source + `"`} {
+				if strings.Count(server, want) != 1 {
+					t.Errorf("%q should be there once:\n%s", want, server)
+				}
+			}
+			example := readSeed(t, root, exampleSettings)
+			for _, setting := range append([]string{diskSetting}, adapter.settings...) {
+				if strings.Count(example, "\n"+setting+"\n") != 1 {
+					t.Errorf("%q should be there once:\n%s", setting, example)
+				}
+			}
+			if local := readSeed(t, root, localSettings); !strings.Contains(local, "\n"+diskSetting+"\n") || strings.Contains(local, "STORAGE_BUCKET") {
+				t.Errorf("development should stay on disk:\n%s", local)
+			}
+		})
+	}
+}
+
+func TestAnAdapterForAStorageOfYourOwnIsExplained(t *testing.T) {
+	root := seedWholeProject(t, []models.Format{models.JSON}, models.Mongo)
+	writeSeed(t, root, "types/types.go", "package types\n\nimport \"github.com/waasi/fibril/pkgs/storage\"\n\ntype Deps struct {\n\tStorage storage.Storage\n}\n")
+	writeSeed(t, root, "cmd/server/main.go", "package main\n\nfunc main() { serve(types.Deps{Storage: dropbox.New()}) }\n")
+	output, err := execute(t, "", "g", "storage", "--adapter", "s3", "--dry-run")
+	if err != nil || !strings.Contains(output, "s3.New(context.Background())") || isFile(root, storageFile) {
+		t.Errorf("%v\n%s", err, output)
+	}
+}
+
 func TestStorageCanSkipTestsAndLaterTestsHaveIt(t *testing.T) {
 	root := seedWholeProject(t, []models.Format{models.JSON}, models.NoDatabase)
 	before := readSeed(t, root, "types/typestest/deps.go")

@@ -35,7 +35,9 @@ const (
 	sesImport       = "github.com/waasi/fibril/pkgs/mail/ses"
 	sesCase         = "mailer, err := ses.New(context.Background(), os.Getenv(\"MAIL_FROM\"))\nif err != nil {\n\tlog.Fatal(err)\n}\nreturn mailer"
 
+	storageGuide     = "https://gofibril.dev/guides/storage"
 	diskAdapter      = "disk"
+	s3Adapter        = "s3"
 	diskSetting      = "STORAGE=" + diskAdapter
 	diskFolder       = "/storage/"
 	storageFunction  = "newStorage"

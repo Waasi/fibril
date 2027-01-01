@@ -74,7 +74,17 @@ var (
 		consoleAdapter: `console.New(os.Stdout), from "github.com/waasi/fibril/pkgs/mail/console"`,
 		sesAdapter:     `ses.New(context.Background(), "shop@example.com"), from "` + sesImport + `"`,
 	}
-	sesSettings    = []string{"MAIL_FROM=shop@example.com", "AWS_REGION=us-east-1"}
+	sesSettings     = []string{"MAIL_FROM=shop@example.com", "AWS_REGION=us-east-1"}
+	storageAdapters = map[string]storageAdapter{
+		s3Adapter: {
+			source: "github.com/waasi/fibril/pkgs/storage/s3",
+			body:   "return s3.New(context.Background())",
+			settings: []string{
+				"STORAGE_BUCKET=my-bucket", "STORAGE_REGION=us-east-1", "STORAGE_ENDPOINT=", "STORAGE_ACCESS_KEY_ID=", "STORAGE_SECRET_ACCESS_KEY=",
+			},
+			advice: "For Cloudflare R2, Backblaze B2, MinIO and other providers, STORAGE_ENDPOINT is the address they give you. For AWS, leave it out. Without the two keys, credentials come from the usual places of AWS, such as AWS_PROFILE or the role of the machine.",
+		},
+	}
 	supportEntries = map[string]string{
 		"routers/app.go":              "NewApp",
 		"types/typestest/deps.go":     "NewDeps",

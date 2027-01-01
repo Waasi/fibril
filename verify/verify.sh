@@ -12,10 +12,12 @@ patience=300
 export GOFLAGS="${GOFLAGS:-} -trimpath"
 
 mongo_container=fibril-verify-$$
+s3_container=fibril-verify-s3-$$
+s3_image=versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
 mongo_options=(--setParameter ttlMonitorSleepSecs=1)
 
 cleanup() {
-	docker rm -fv "$mongo_container" >/dev/null 2>&1 || true
+	docker rm -fv "$mongo_container" "$s3_container" >/dev/null 2>&1 || true
 	jobs -p | xargs -r kill 2>/dev/null || true
 	[[ -z ${mongo_process:-} ]] || wait "$mongo_process" 2>/dev/null || true
 	rm -rf "$work" "$memory"
@@ -1534,6 +1536,54 @@ file_pages() {
 	step "files passed"
 }
 
+file_bucket() {
+	local port=$1 s3_port=$2 app=http://127.0.0.1:$1 server cover clip id address deadline
+	local endpoint=http://127.0.0.1:$s3_port
+	create_with_mongo mediabucket json
+	step "fibril g storage --adapter s3"
+	fibril g resource episode title:string! cover:image! 'clips:[]video'
+	sed -i 's|file:"image"|file:"image,public"|' pkgs/models/episodes/types.go
+	fibril g storage --adapter s3 | tee "$TMPDIR/storage.txt"
+	grep -q '^  STORAGE=s3' "$TMPDIR/storage.txt" || fail "the settings of S3 are not explained"
+	make verify
+	go build -o "$TMPDIR/server" ./cmd/server
+	refuse_to_start "$port" 'set STORAGE_BUCKET' STORAGE=s3
+
+	step "STORAGE=s3 keeps the same files in a bucket"
+	docker run -d --name "$s3_container" --tmpfs /data -p "127.0.0.1:$s3_port:7070" -e ROOT_ACCESS_KEY=fibril -e ROOT_SECRET_KEY=fibril-secret "$s3_image" --port :7070 posix /data
+	deadline=$((SECONDS + patience))
+	until curl -s -o /dev/null "$endpoint"; do
+		((SECONDS < deadline)) || fail "the S3 server did not start: $(docker logs "$s3_container" 2>&1 | tail -n 5)"
+		sleep 0.2
+	done
+	docker exec "$s3_container" mkdir /data/media
+	export STORAGE=s3 STORAGE_BUCKET=media STORAGE_REGION=us-east-1 STORAGE_ENDPOINT=$endpoint STORAGE_ACCESS_KEY_ID=fibril STORAGE_SECRET_ACCESS_KEY=fibril-secret
+	stored_keys() { docker exec -w /data/media "$s3_container" find public files uploads -type f 2>/dev/null || true; }
+	fibril db:migrate
+	ADDRESS=127.0.0.1:$port "$TMPDIR/server" >"$TMPDIR/server.txt" 2>&1 &
+	server=$!
+	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
+	cover=$(node "$repo/verify/upload.mjs" "$app" /episodes/uploads cover cover.png image/png 2000)
+	clip=$(node "$repo/verify/upload.mjs" "$app" /episodes/uploads 'clips[0]' clip.mp4 video/mp4 40000000)
+	node "$repo/verify/upload.mjs" "$app" /episodes/uploads cover unused.png image/png 2000
+	curl -sS -H 'Accept: application/json' -H 'Content-Type: application/json' -d "{\"title\": \"One\", \"cover\": {\"key\": \"$cover\", \"name\": \"cover.png\"}, \"clips\": [{\"key\": \"$clip\", \"name\": \"clip.mp4\"}]}" "$app/episodes" | tee "$TMPDIR/episode.json"
+	field_of() { node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))$1" "$TMPDIR/episode.json"; }
+	id=$(field_of .id)
+	stored_keys | tee "$TMPDIR/keys.txt"
+	[[ $(grep -c '^public/' "$TMPDIR/keys.txt") == 1 && $(grep -c '^files/' "$TMPDIR/keys.txt") == 1 && $(grep -c '^uploads/' "$TMPDIR/keys.txt") == 1 ]] || fail "the wrong files are in the bucket"
+	address=$(field_of '.clips[0].url')
+	[[ $address == "$endpoint/media/files/"* ]] || fail "the video is not read from the bucket: $address"
+	curl -sS -r 39999990- -o /dev/null -w '%{http_code} %{content_type} %{size_download}\n' "$address" | grep '206 video/mp4 10' || fail "the video can't be played from the middle"
+	curl -sS -L -o /dev/null -w '%{http_code} %{num_redirects} %{size_download}\n' "$app$(field_of .cover.url)" | grep '200 1 2000' || fail "the public file has no permanent link"
+	fibril storage:clean 2>&1 | grep 'uploads removed: 0,' || fail "a new upload was cleaned"
+	curl -sS -o /dev/null -w '%{http_code}\n' -X DELETE -H 'Accept: application/json' "$app/episodes/$id" | grep 204 || fail "the record was not deleted"
+	[[ $(stored_keys) == uploads/* ]] || fail "deleting the record left its files"
+	kill -TERM "$server"
+	wait "$server" || fail "the server did not shut down cleanly"
+	drop_database
+	step "files in a bucket passed"
+}
+
 file_formats() {
 	local format=$1
 	create_with_mongo "media$format" "$format"
@@ -1593,6 +1643,12 @@ if [[ -n $has_mongo ]]; then
 	scenario files file_pages $((base_port + 17))
 	scenario files-html file_formats html
 	scenario files-json file_formats json
+	has_s3=yes
+	if command -v docker >/dev/null && command -v node >/dev/null; then
+		scenario files-s3 file_bucket $((base_port + 18)) $((base_port + 19))
+	else
+		has_s3=
+	fi
 fi
 
 annotate() {
@@ -1627,6 +1683,9 @@ if [[ -z $has_mongo ]]; then
 fi
 if [[ -z $has_npm ]]; then
 	echo "SKIPPED docs (needs npm)" >>"$evidence/summary.txt"
+fi
+if [[ -n $has_mongo && -z $has_s3 ]]; then
+	echo "SKIPPED files-s3 (needs Docker and Node.js)" >>"$evidence/summary.txt"
 fi
 cat "$evidence/summary.txt"
 ! grep -q FAILED "$evidence/summary.txt"

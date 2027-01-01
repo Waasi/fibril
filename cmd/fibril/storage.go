@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"slices"
 	"strings"
 
@@ -27,6 +28,13 @@ type storageRequest struct {
 	skipTests bool
 }
 
+type storageAdapter struct {
+	source   string
+	body     string
+	settings []string
+	advice   string
+}
+
 type storagePlan struct {
 	filePlan
 	hasOwnStorage bool
@@ -37,13 +45,13 @@ func newGenerateStorageCommand(shared *engine.Options) *cobra.Command {
 	command := &cobra.Command{
 		Use:     "storage",
 		Short:   "Set up where the app keeps files",
-		Example: "  fibril g storage",
+		Example: "  fibril g storage\n  fibril g storage --adapter s3",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			return generateStorage(command, request, *shared)
 		},
 	}
-	command.Flags().StringVar(&request.adapter, "adapter", diskAdapter, "set up an adapter: disk (a folder, for development)")
+	command.Flags().StringVar(&request.adapter, "adapter", diskAdapter, "set up an adapter: disk (a folder, for development) or s3 (S3, R2, B2, MinIO and others like them)")
 	command.Flags().BoolVar(&request.skipTests, "skip-tests", false, skipTestsHelp)
 	return command
 }
@@ -124,8 +132,9 @@ func identifiersIn(sources []models.File) (map[string]bool, error) {
 }
 
 func generateStorage(command *cobra.Command, request storageRequest, options engine.Options) error {
-	if request.adapter != diskAdapter {
-		return fmt.Errorf("unknown adapter %q: choose %s", request.adapter, diskAdapter)
+	adapter, isKnown := storageAdapters[request.adapter]
+	if !isKnown && request.adapter != diskAdapter {
+		return fmt.Errorf("unknown adapter %q: choose %s or %s", request.adapter, diskAdapter, strings.Join(slices.Sorted(maps.Keys(storageAdapters)), " or "))
 	}
 	found, err := project.Find(".")
 	if err != nil {
@@ -138,13 +147,47 @@ func generateStorage(command *cobra.Command, request storageRequest, options eng
 	if err != nil {
 		return err
 	}
+	isAdding := isKnown && !plan.hasOwnStorage
+	if isAdding {
+		if err := plan.addAdapter(found, request.adapter, adapter); err != nil {
+			return err
+		}
+	}
 	report, err := writeGenerated(command, found.Root, plan.files, options)
 	if err != nil {
 		return err
 	}
 	printReport(command, report, options.DryRun)
 	plan.explain(command, found.Root)
+	if isKnown && plan.hasOwnStorage {
+		printLine(command, "\nThe server sets its own Storage, so "+request.adapter+" wasn't added. To use it, create it there:\n  "+strings.TrimPrefix(adapter.body, "return "))
+	}
+	if !isAdding {
+		return nil
+	}
+	adapter.explain(command, found, request.adapter)
+	if options.DryRun {
+		return nil
+	}
+	if err := runnerFor(command, found.Root).Run(command.Context(), "go", "mod", "tidy"); err != nil {
+		return fmt.Errorf("the files were written, but the project doesn't have the library of %s yet: run go mod tidy: %w", request.adapter, err)
+	}
 	return nil
+}
+
+func (plan *storagePlan) addAdapter(found project.Project, name string, adapter storageAdapter) error {
+	addCase := func(content []byte) ([]byte, error) {
+		return wiring.AddCase(content, "openStorage", name, adapter.body, "context", adapter.source)
+	}
+	explanation := "In openStorage in cmd/server, import " + adapter.source + " and add this case:\n  case \"" + name + "\":\n    " + adapter.body
+	if err := plan.editOrExplain(found.Root, "cmd/server", addCase, explanation); err != nil {
+		return err
+	}
+	return plan.addLines(found.Root, exampleSettings, adapter.settings)
+}
+
+func (adapter storageAdapter) explain(command *cobra.Command, found project.Project, name string) {
+	printLine(command, "\n"+settingsPlace(found)+" to keep files there:\n  STORAGE="+name+"\n  "+strings.Join(adapter.settings, "\n  ")+"\n\n"+adapter.advice+"\n\nThe bucket has to accept uploads from your pages: "+storageGuide)
 }
 
 func (plan *storagePlan) explain(command *cobra.Command, root string) {

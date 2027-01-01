@@ -255,10 +255,13 @@ func hasTempl(found project.Project) bool {
 	return slices.Contains(found.Tools, toolchain.TemplTool)
 }
 
-func printSettings(command *cobra.Command, found project.Project) {
-	place := "Set these in the environment"
+func settingsPlace(found project.Project) string {
 	if found.Config.Database != models.NoDatabase {
-		place += " or in .env"
+		return "Set these in the environment or in .env"
 	}
-	printLine(command, "\n"+place+" to send emails with SES:\n  MAILER="+sesAdapter+"\n  "+strings.Join(sesSettings, "\n  ")+"\n\nAWS credentials come from the usual places, such as AWS_PROFILE or the role of the machine. MAIL_FROM must be verified in SES.")
+	return "Set these in the environment"
+}
+
+func printSettings(command *cobra.Command, found project.Project) {
+	printLine(command, "\n"+settingsPlace(found)+" to send emails with SES:\n  MAILER="+sesAdapter+"\n  "+strings.Join(sesSettings, "\n  ")+"\n\nAWS credentials come from the usual places, such as AWS_PROFILE or the role of the machine. MAIL_FROM must be verified in SES.")
 }

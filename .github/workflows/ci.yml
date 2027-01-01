@@ -36,3 +36,31 @@ jobs:
 
       - name: Test
         run: go test ./pkgs/data/...
+
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      FIBRIL_TEST_S3_ENDPOINT: http://127.0.0.1:7070
+      FIBRIL_TEST_S3_REQUIRED: 1
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: |
+            go.mod
+            go.sum
+            .github/workflows/ci.yml
+
+      - name: Start an S3 server
+        run: |
+          docker run -d --name s3 --tmpfs /data -p 127.0.0.1:7070:7070 -e ROOT_ACCESS_KEY=fibril -e ROOT_SECRET_KEY=fibril-secret versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158 --port :7070 posix /data
+          timeout 60 sh -c 'until curl -s -o /dev/null http://127.0.0.1:7070/; do sleep 1; done'
+
+      - name: Test
+        run: go test ./pkgs/storage/...
