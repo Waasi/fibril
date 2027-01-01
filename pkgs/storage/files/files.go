@@ -14,6 +14,7 @@ import (
 
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/storage"
+	"github.com/waasi/fibril/pkgs/storage/files/internal/walk"
 	"github.com/waasi/fibril/pkgs/utils/inflect"
 )
 
@@ -38,13 +39,16 @@ func (files Files[T]) Link(ctx context.Context, request Request) (storage.Link, 
 	})
 }
 
-func (files Files[T]) Accepts(field string) Accepted {
-	allowed := files.rules[rowNumber.ReplaceAllString(field, "")]
-	accepted := append([]string{}, allowed.types...)
+func Accepts[T any](field string) Accepted {
+	allowed := rulesOf[T]()[rowNumber.ReplaceAllString(field, "")]
+	known := make([]string, 0, len(allowed.types))
 	for _, mediaType := range allowed.types {
-		accepted = append(accepted, endingsOf(mediaType)[0])
+		known = append(known, endingsOf(mediaType)[0])
 	}
-	return Accepted{Types: strings.Join(accepted, ","), Maximum: allowed.maximum}
+	return Accepted{
+		Types: strings.Join(append(slices.Clone(allowed.types), known...), ","), Maximum: allowed.maximum,
+		Hint: "Up to " + allowed.size() + ": " + strings.Join(known, ", "),
+	}
 }
 
 func (files Files[T]) Create(ctx context.Context, store Store[T], document T) (T, error) {
@@ -88,7 +92,7 @@ func (files Files[T]) Delete(ctx context.Context, store Store[T], id models.ID) 
 
 func (files Files[T]) Show(ctx context.Context, document T) (T, error) {
 	var failure error
-	shown := mapFiles(document, func(_ place, file models.StoredFile) models.StoredFile {
+	shown := walk.Map(document, func(_ walk.Place, file models.StoredFile) models.StoredFile {
 		if storage.IsPublic(file.Key) {
 			file.URL = files.settings.PublicLink(file.Key)
 			return file
@@ -117,13 +121,13 @@ func (files Files[T]) ShowAll(ctx context.Context, documents []T) ([]T, error) {
 
 func (files Files[T]) save(ctx context.Context, current, changed T, write func(T) (T, error)) (T, error) {
 	saved := map[savedFile]models.StoredFile{}
-	mapFiles(current, func(at place, file models.StoredFile) models.StoredFile {
-		saved[savedFile{at.field, file.Key}] = file
+	walk.Map(current, func(at walk.Place, file models.StoredFile) models.StoredFile {
+		saved[savedFile{at.Field, file.Key}] = file
 		return file
 	})
 	result := changes{refused: refusedFiles{}}
-	settled := mapFiles(changed, func(at place, file models.StoredFile) models.StoredFile {
-		if known, isSaved := saved[savedFile{at.field, file.Key}]; isSaved {
+	settled := walk.Map(changed, func(at walk.Place, file models.StoredFile) models.StoredFile {
+		if known, isSaved := saved[savedFile{at.Field, file.Key}]; isSaved {
 			return known
 		}
 		if result.failure != nil {
@@ -153,11 +157,11 @@ func (files Files[T]) save(ctx context.Context, current, changed T, write func(T
 	return written, err
 }
 
-func (files Files[T]) keep(ctx context.Context, at place, sent models.StoredFile, result *changes) models.StoredFile {
-	label, allowed := labelOf(at.path), files.rules[at.field]
+func (files Files[T]) keep(ctx context.Context, at walk.Place, sent models.StoredFile, result *changes) models.StoredFile {
+	label, allowed := labelOf(at.Path), files.rules[at.Field]
 	stored, err := files.storage.Check(ctx, sent.Key)
 	if errors.Is(err, storage.ErrInvalidKey) || errors.Is(err, storage.ErrNotUploaded) {
-		result.refused[at.path] = label + " has to be uploaded again."
+		result.refused[at.Path] = label + " has to be uploaded again."
 		return sent
 	}
 	if err != nil {
@@ -166,7 +170,7 @@ func (files Files[T]) keep(ctx context.Context, at place, sent models.StoredFile
 	}
 	mediaType := allowed.typeOf(stored.Type, stored.Start)
 	if stored.Size > allowed.maximum || mediaType == "" {
-		result.refused[at.path] = label + " " + allowed.problemWith(stored)
+		result.refused[at.Path] = label + " " + allowed.problemWith(stored)
 		if err := files.storage.Delete(ctx, sent.Key); err != nil {
 			logLeftovers(err, []string{sent.Key})
 		}
@@ -178,7 +182,7 @@ func (files Files[T]) keep(ctx context.Context, at place, sent models.StoredFile
 	}
 	err = files.storage.Keep(ctx, stored, storage.Kept{Key: kept.Key, Type: mediaType, Disposition: allowed.disposition(kept.Name)})
 	if errors.Is(err, storage.ErrChanged) {
-		result.refused[at.path] = label + " has to be uploaded again."
+		result.refused[at.Path] = label + " has to be uploaded again."
 		return sent
 	}
 	if err != nil {
@@ -234,7 +238,7 @@ func safeName(sent, mediaType string) string {
 
 func keysOf[T any](document T) []string {
 	var keys []string
-	mapFiles(document, func(_ place, file models.StoredFile) models.StoredFile {
+	walk.Map(document, func(_ walk.Place, file models.StoredFile) models.StoredFile {
 		keys = append(keys, file.Key)
 		return file
 	})

@@ -3,6 +3,7 @@ package datatest
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/waasi/fibril/pkgs/data"
 )
@@ -13,6 +14,10 @@ func Decimal(text string) data.Decimal {
 		panic(err)
 	}
 	return parsed
+}
+
+func File(name, mediaType string) data.File {
+	return data.File{Key: sampleKey, Name: name, Size: 1024, Type: mediaType, UploadedAt: time.Date(2024, time.February, 29, 12, 30, 0, 0, time.UTC)}
 }
 
 func Same(t testing.TB, got, want any) {

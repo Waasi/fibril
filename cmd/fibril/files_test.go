@@ -11,6 +11,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/waasi/fibril/pkgs/conventions"
+	"github.com/waasi/fibril/pkgs/data/datatest"
 	"github.com/waasi/fibril/pkgs/storage"
 	"github.com/waasi/fibril/pkgs/storage/disk"
 	"github.com/waasi/fibril/pkgs/storage/storagetest"
@@ -67,5 +68,11 @@ func TestFiberServesOnlyStorageAddresses(t *testing.T) {
 	}
 	if response.StatusCode != http.StatusFound || response.Header.Get("Location") == "" || response.Header.Get("Cache-Control") == "" {
 		t.Errorf("a public file: %d, %v", response.StatusCode, response.Header)
+	}
+}
+
+func TestSampleFilesHaveAValidKey(t *testing.T) {
+	if err := storage.CheckKept(datatest.File("sample.jpg", "image/jpeg").Key); err != nil {
+		t.Error(err)
 	}
 }

@@ -132,8 +132,15 @@ func TestWrongTagsStopTheApp(t *testing.T) {
 }
 
 func TestInputsKnowWhatTheyAccept(t *testing.T) {
-	accepted := files.New[noFiles](memory.New()).Accepts("cover")
-	if accepted.Maximum != 10<<20 || accepted.Types != "image/jpeg,image/png,image/webp,image/gif,image/avif,.jpg,.png,.webp,.gif,.avif" {
+	want := files.Accepted{
+		Types: "image/jpeg,image/png,image/webp,image/gif,image/avif,.jpg,.png,.webp,.gif,.avif", Maximum: 10 << 20,
+		Hint: "Up to 10 MB: .jpg, .png, .webp, .gif, .avif",
+	}
+	if accepted := files.Accepts[noFiles]("cover"); accepted != want {
 		t.Errorf("got %+v", accepted)
+	}
+	want = files.Accepted{Types: "image/png,.png", Maximum: 10 << 20, Hint: "Up to 10 MB: .png"}
+	if accepted := files.Accepts[episode]("clips[*0]"); accepted != want {
+		t.Errorf("a list: %+v", accepted)
 	}
 }

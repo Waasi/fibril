@@ -2,7 +2,6 @@ package files
 
 import (
 	"context"
-	"reflect"
 
 	"github.com/waasi/fibril/pkgs/models"
 	"github.com/waasi/fibril/pkgs/storage"
@@ -30,6 +29,7 @@ type Request struct {
 
 type Accepted struct {
 	Types   string
+	Hint    string
 	Maximum int64
 }
 
@@ -38,16 +38,6 @@ type rule struct {
 	maximum    int64
 	isPublic   bool
 	isDownload bool
-}
-
-type place struct {
-	field string
-	path  string
-}
-
-type documentField struct {
-	name     string
-	declared reflect.StructField
 }
 
 type refusedFiles map[string]string

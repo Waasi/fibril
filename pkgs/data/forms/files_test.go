@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/url"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -132,6 +133,25 @@ func TestFilesShowTheirName(t *testing.T) {
 	file := stored("files/a", "a.png")
 	if Text(file) != "a.png" || Text(&file) != "a.png" || Text(data.File{}) != nothing || Text((*data.File)(nil)) != nothing {
 		t.Errorf("got %q, %q, %q", Text(file), Text(&file), Text(data.File{}))
+	}
+}
+
+func TestPagesFindTheFilesOfAField(t *testing.T) {
+	first, second := stored("files/a", "a.png"), stored("files/b", "b.png")
+	for name, test := range map[string]struct {
+		value any
+		want  []data.File
+	}{
+		"one":      {first, []data.File{first}},
+		"optional": {&first, []data.File{first}},
+		"list":     {[]data.File{first, {}, second}, []data.File{first, second}},
+		"none":     {data.File{}, nil},
+		"nil":      {(*data.File)(nil), nil},
+		"no files": {"text", nil},
+	} {
+		if found := Files(test.value); !slices.Equal(found, test.want) {
+			t.Errorf("%s: %+v", name, found)
+		}
 	}
 }
 

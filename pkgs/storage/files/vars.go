@@ -1,14 +1,10 @@
 package files
 
 import (
-	"reflect"
 	"regexp"
-
-	"github.com/waasi/fibril/pkgs/models"
 )
 
 var (
-	fileType  = reflect.TypeFor[models.StoredFile]()
 	rowNumber = regexp.MustCompile(`\[[^\]]*\]`)
 	sizeText  = regexp.MustCompile(`^([1-9][0-9]{0,6})(KB|MB|GB)$`)
 

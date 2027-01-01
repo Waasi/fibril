@@ -3,6 +3,7 @@ package forms
 import (
 	"cmp"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -45,6 +46,21 @@ func Texts(value any) []string {
 		texts = append(texts, Text(reflect.ValueOf(value).Index(index).Interface()))
 	}
 	return texts
+}
+
+func Files(value any) []data.File {
+	var found []data.File
+	switch known := value.(type) {
+	case data.File:
+		found = []data.File{known}
+	case *data.File:
+		if known != nil {
+			found = []data.File{*known}
+		}
+	case []data.File:
+		found = slices.Clone(known)
+	}
+	return slices.DeleteFunc(found, data.File.IsZero)
 }
 
 func IsList(value any) bool {

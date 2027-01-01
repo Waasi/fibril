@@ -12,13 +12,23 @@ import (
 	"github.com/gabriel-vasile/mimetype"
 
 	"github.com/waasi/fibril/pkgs/storage"
+	"github.com/waasi/fibril/pkgs/storage/files/internal/walk"
 )
+
+func rulesOf[T any]() map[string]rule {
+	rules := map[string]rule{}
+	document := reflect.TypeFor[T]()
+	if err := readRules(document, "", nil, rules); err != nil {
+		panic(fmt.Errorf("%s.%w", document.Name(), err))
+	}
+	return rules
+}
 
 func readRules(document reflect.Type, prefix string, parents []reflect.Type, rules map[string]rule) error {
 	parents = append(slices.Clone(parents), document)
-	for _, field := range fieldsOf(document) {
-		name := joined(prefix, field.name)
-		inner, wrapper := unwrapped(field.declared.Type)
+	for _, field := range walk.FieldsOf(document) {
+		name := walk.Joined(prefix, field.Name)
+		inner, wrapper := unwrapped(field.Declared.Type)
 		if !holdsFiles(inner, nil) {
 			continue
 		}
@@ -28,13 +38,13 @@ func readRules(document reflect.Type, prefix string, parents []reflect.Type, rul
 		if slices.Contains(parents, inner) {
 			return fmt.Errorf("%s: a model with files can't contain itself: %w", name, ErrTag)
 		}
-		if inner != fileType {
+		if inner != walk.FileType {
 			if err := readRules(inner, name, parents, rules); err != nil {
 				return err
 			}
 			continue
 		}
-		tag := field.declared.Tag.Get(tagName)
+		tag := field.Declared.Tag.Get(tagName)
 		if tag == "" {
 			return fmt.Errorf("%s: add the tag file:\"image\", or audio, video or file: %w", name, ErrTag)
 		}
@@ -68,15 +78,15 @@ func unwrapped(outer reflect.Type) (reflect.Type, string) {
 }
 
 func holdsFiles(document reflect.Type, seen map[reflect.Type]bool) bool {
-	if document == fileType || seen[document] {
-		return document == fileType
+	if document == walk.FileType || seen[document] {
+		return document == walk.FileType
 	}
 	if seen == nil {
 		seen = map[reflect.Type]bool{}
 	}
 	seen[document] = true
-	return slices.ContainsFunc(fieldsOf(document), func(field documentField) bool {
-		inner, _ := unwrapped(field.declared.Type)
+	return slices.ContainsFunc(walk.FieldsOf(document), func(field walk.Field) bool {
+		inner, _ := unwrapped(field.Declared.Type)
 		return holdsFiles(inner, seen)
 	})
 }
