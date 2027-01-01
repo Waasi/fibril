@@ -1,0 +1,14 @@
+{
+  "id": "677911f4c2a1b0d9e8f7a6b5",
+  "createdAt": "2027-01-04T10:02:31.512Z",
+  "updatedAt": "2027-01-04T10:02:31.512Z",
+  "title": "First episode",
+  "cover": {
+    "key": "files/HV5ZQ2NTWXKC7MBR4YGJPDLE3A",
+    "name": "cover.png",
+    "size": 48213,
+    "type": "image/png",
+    "uploadedAt": "2027-01-04T10:02:31.48Z",
+    "url": "https://my-bucket.s3.us-east-1.amazonaws.com/files/HV5ZQ2NTWXKC7MBR4YGJPDLE3A?X-Amz-Signature=..."
+  }
+}

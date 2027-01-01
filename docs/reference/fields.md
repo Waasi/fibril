@@ -67,7 +67,7 @@ Change a field's limits in the `file` tag of its model, such as `file:"image,max
 - `types` lists the only types to accept.
 - `public` gives new files a permanent link that anyone can open. Other files have links that expire.
 
-The app checks a file's size and content when the record is saved. It deletes a file that doesn't fit and shows the error next to the field.
+The app checks a file's size and content when the record is saved. It deletes a file that doesn't fit and shows the error next to the field. See [File storage](/guides/storage).
 
 ## Updates and limits
 

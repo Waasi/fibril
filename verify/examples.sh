@@ -93,12 +93,21 @@ shop() {
 	go test ./handlers/authentication ./handlers/invoice ./handlers/receipt ./handlers/report ./views/mailers
 }
 
+media() {
+	create media --db mongo
+	fibril g resource episode title:string! 'cover:image?' audio:audio! 'clips:[]video' >/dev/null
+	compare media
+}
+
 cd "$work"
 (demo) >"$work/demo.txt" 2>&1 &
 demo_check=$!
 (shop) &
 shop_check=$!
+(media) &
+media_check=$!
 wait "$shop_check" || failed=yes
+wait "$media_check" || failed=yes
 wait "$demo_check" || failed=yes
 cat "$work/demo.txt"
 

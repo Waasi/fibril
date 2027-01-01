@@ -27,6 +27,7 @@ export const sidebar: Section[] = [
       { text: 'Queries', link: '/guides/queries' },
       { text: 'Migrations', link: '/guides/migrations' },
       { text: 'Emails', link: '/guides/emails' },
+      { text: 'File storage', link: '/guides/storage' },
       { text: 'Sign-in', link: '/guides/sign-in' },
       { text: 'Passwords', link: '/guides/passwords' },
       { text: 'Sign-in for apps', link: '/guides/sign-in-apps' },

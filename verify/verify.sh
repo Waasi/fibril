@@ -1469,7 +1469,7 @@ file_resource() {
 }
 
 file_pages() {
-	local port=$1 app=http://127.0.0.1:$1 server video cover audio notes id peak
+	local port=$1 app=http://127.0.0.1:$1 server video cover audio notes id peak unsaved
 	create_with_mongo media html,json
 	step "a resource with every type of file"
 	file_resource
@@ -1509,12 +1509,19 @@ file_pages() {
 	grep -qi 'content-disposition: attachment; filename=notes.pdf' "$TMPDIR/headers.txt" || fail "a file is not downloaded with its name"
 	curl -sS -o /dev/null -w '%{http_code}\n' "$app/storage/$(field_of "$TMPDIR/episode.json" .cover.key)" | grep 404 || fail "a private file can be opened without a signed link"
 
+	step "the examples of the storage guide"
+	id=$(node "$repo/verify/upload_examples.mjs" "$app" "$repo/docs/snippets/uploads" | tee /dev/stderr | tail -n 1)
+	[[ $(stored_files files) == 7 ]] || fail "the files of the example were not kept"
+	submit "$port" "/episodes/$id/delete" 303 /episodes -d ''
+	id=$(field_of "$TMPDIR/episode.json" .id)
+	unsaved=$(stored_files uploads)
+
 	step "files that don't fit are refused and not stored"
 	upload cover big.png image/png 10485761 | tee "$TMPDIR/refused.txt"
 	grep -q '^422 .*Cover must be at most 10 MB' "$TMPDIR/refused.txt" || fail "a file over the limit got a link"
 	cover=$(CONTENT_TYPE=application/pdf upload cover fake.png image/png 2000)
 	submit "$port" "/episodes/$id" 422 'its content is something else' -d title=One --data-urlencode "cover.key=$cover" -d cover.name=fake.png
-	[[ $(stored_files uploads) == 0 && $(stored_files files) == 4 ]] || fail "a refused file stayed"
+	[[ $(stored_files uploads) == "$unsaved" && $(stored_files files) == 4 ]] || fail "a refused file stayed"
 
 	step "JSON replaces a file, and a 2 GB video uses little memory"
 	cover=$(upload cover new.png image/png 2000)

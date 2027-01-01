@@ -1,0 +1,13 @@
+{
+  "key": "uploads/6CPQFNSG3UBZJTX8KVYMWDHR2E-48213",
+  "expiresAt": "2027-01-04T10:15:00Z",
+  "parts": [
+    {
+      "method": "PUT",
+      "url": "https://my-bucket.s3.us-east-1.amazonaws.com/uploads/6CPQFNSG3UBZJTX8KVYMWDHR2E-48213?X-Amz-Signature=...",
+      "headers": { "Content-Type": "image/png" },
+      "offset": 0,
+      "size": 48213
+    }
+  ]
+}

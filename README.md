@@ -89,6 +89,7 @@ compose.yaml            a MongoDB in Docker, only with --compose
   - [Routes and access](https://gofibril.dev/guides/routes)
   - Databases: [models and pages](https://gofibril.dev/guides/models), [queries](https://gofibril.dev/guides/queries) and [migrations](https://gofibril.dev/guides/migrations)
   - [Emails](https://gofibril.dev/guides/emails)
+  - [File storage](https://gofibril.dev/guides/storage)
   - [Sign-in](https://gofibril.dev/guides/sign-in): [passwords](https://gofibril.dev/guides/passwords), [apps](https://gofibril.dev/guides/sign-in-apps), [Clerk](https://gofibril.dev/guides/clerk) and [switching between them](https://gofibril.dev/guides/switch-sign-in)
   - [Tests](https://gofibril.dev/guides/tests)
 - **Working with coding agents:** [how agents use fibril](https://gofibril.dev/guides/agents), and the docs as [an index](https://gofibril.dev/llms.txt) or [one text file](https://gofibril.dev/llms-full.txt)
