@@ -123,6 +123,7 @@ templ fileLook() {
 			.stored img, .stored video { display: block; max-width: 100%; max-height: 480px; border-radius: 8px; }
 			.stored audio { display: block; width: 100%; }
 			.upload { flex: 1; min-width: 0; }
+			.upload + .button { align-self: flex-start; }
 			.upload progress { width: 100%; margin-top: 8px; accent-color: var(--coral-strong); }
 			.upload [data-clear] { margin-top: 8px; }
 			.upload [hidden] { display: none; }
