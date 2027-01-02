@@ -1,7 +1,10 @@
 package schema
 
 import (
+	"cmp"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +15,7 @@ import (
 func (model Model) WithRulesOf(source []byte) Model {
 	declared := tagsOf(source, model.Name)
 	model.Fields = withFileRules(source, model.Name, model.Fields)
+	model.hidesFiles = !model.ShowsFiles() && declaresFiles(source)
 	for index, field := range model.Fields {
 		rules := strings.Split(declared[field.Name+" "+field.Type].Get("validate"), ",")
 		if field.Kind == String && !field.List && slices.Contains(rules, "email") {
@@ -23,6 +27,10 @@ func (model Model) WithRulesOf(source []byte) Model {
 }
 
 func (model Model) HasFiles() bool {
+	return model.ShowsFiles() || model.hidesFiles
+}
+
+func (model Model) ShowsFiles() bool {
 	return model.Uses("data.File")
 }
 
@@ -125,6 +133,35 @@ func tagsOf(source []byte, typeName string) map[string]reflect.StructTag {
 		tags[strings.Join(strings.Fields(declaration), " ")] = reflect.StructTag(tag)
 	}
 	return tags
+}
+
+func declaresFiles(source []byte) bool {
+	var lexer scanner.Scanner
+	lexer.Init(token.NewFileSet().AddFile("", -1, len(source)), source, nil, 0)
+	types := map[string]bool{}
+	var selected, previous string
+	for {
+		_, kind, text := lexer.Scan()
+		if kind == token.EOF {
+			return false
+		}
+		if fileType, isKnown := fileTypes[text]; isKnown && kind == token.STRING {
+			types[cmp.Or(previous, fileType.source)+"."+fileType.name] = true
+		}
+		if kind == token.IDENT && types[selected+text] {
+			return true
+		}
+		switch kind {
+		case token.IDENT:
+			previous = text
+		case token.PERIOD:
+			selected = previous + "."
+			continue
+		default:
+			previous = ""
+		}
+		selected = ""
+	}
 }
 
 func withFileRules(source []byte, typeName string, fields []Field) []Field {

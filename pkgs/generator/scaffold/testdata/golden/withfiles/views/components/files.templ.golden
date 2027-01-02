@@ -32,8 +32,6 @@ templ FileField(state forms.State, input FileInput) {
 		@fileUpload(state, input, false)
 		@fileNotes(state, input)
 	</div>
-	@fileLook()
-	@uploads()
 }
 
 templ FileListField(state forms.State, input FileInput, item string) {
@@ -54,8 +52,6 @@ templ FileListField(state forms.State, input FileInput, item string) {
 		<button type="button" class="button" data-add>Add { item }</button>
 		@fileNotes(state, input)
 	</fieldset>
-	@fileLook()
-	@uploads()
 }
 
 templ fileRow(state forms.State, input FileInput, item string) {
@@ -131,7 +127,8 @@ templ fileLook() {
 	}
 }
 
-templ uploads() {
+templ FileUploads() {
+	@fileLook()
 	@uploadScript.Once() {
 		<script>
 			(() => {

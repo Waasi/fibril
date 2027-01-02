@@ -83,6 +83,7 @@ templ formPage(content FormData, title, action, submit, cancel string) {
 				<a href={ cancel }>Cancel</a>
 			</div>
 		</form>
+		@components.FileUploads()
 	}
 }
 

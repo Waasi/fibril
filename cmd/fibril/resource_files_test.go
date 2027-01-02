@@ -77,3 +77,31 @@ func TestModelsWithFilesSayWhatElseTheyNeed(t *testing.T) {
 		t.Errorf("a model without files: %v\n%s", err, output)
 	}
 }
+
+func TestPagesOfAKeptModelLookAfterTheFilesTheyDoNotShow(t *testing.T) {
+	for name, formats := range map[string][]models.Format{"pages": {models.HTML, models.JSON}, "json": {models.JSON}, "html": {models.HTML}} {
+		t.Run(name, func(t *testing.T) {
+			root := seedWholeProject(t, formats, models.Mongo)
+			if output, err := execute(t, "", "g", "model", "episode", "title:string!", "cover:image?"); err != nil {
+				t.Fatalf("%v\n%s", err, output)
+			}
+			if output, err := execute(t, "", "g", "resource", "episode", "title:string!", "--skip-model"); err != nil && !strings.Contains(err.Error(), "not compiled") {
+				t.Fatalf("%v\n%s", err, output)
+			}
+			for file, want := range map[string]string{
+				"create_episode.go": "recordFiles.Create(", "update_episode.go": "recordFiles.Update(", "delete_episode.go": "recordFiles.Delete(",
+				"delete_episode_test.go": "DeletesItsFiles(", "create_episode_upload.go": "recordFiles.Link(",
+			} {
+				if source := readSeed(t, root, "handlers/episode/"+file); !strings.Contains(source, want) {
+					t.Errorf("%s has no %s:\n%s", file, want, source)
+				}
+			}
+			if source := readSeed(t, root, "types/types.go"); !strings.Contains(source, "storage.Storage") {
+				t.Errorf("the project has no storage:\n%s", source)
+			}
+			if _, err := os.Stat(filepath.Join(root, "views/components/files.go")); err == nil {
+				t.Error("the components for files were written, but no page shows one")
+			}
+		})
+	}
+}

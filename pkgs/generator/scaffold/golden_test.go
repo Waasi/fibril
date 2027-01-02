@@ -268,6 +268,58 @@ func TestAModelCalledFileCanHaveFiles(t *testing.T) {
 	checkImports(t, crud.Files)
 }
 
+func TestFormsWithFilesHaveOneUploadScriptOutsideTheirRows(t *testing.T) {
+	for spec, want := range map[string]int{"cover:image": 1, "clips:[]video": 1, "tracks:[]{audio:audio}": 1, "title:string": 0} {
+		model, err := schema.NewModel("album", "", []string{"name:string!", spec})
+		if err != nil {
+			t.Fatal(err)
+		}
+		crud, err := NewCrud("demo", model, []models.Format{models.HTML}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files, err := crud.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			if path.Base(file.Path) != "html.templ" {
+				continue
+			}
+			_, form, _ := strings.Cut(string(file.Content), "\ntempl formPage(")
+			form, _, _ = strings.Cut(form, "\n}\n")
+			if strings.Count(form, "@components.FileUploads()") != want || strings.Count(string(file.Content), "@components.FileUploads()") != want {
+				t.Errorf("%s:\n%s", spec, file.Content)
+			}
+		}
+	}
+}
+
+func TestPagesThatHideTheFilesOfAModelImportOnlyWhatTheyUse(t *testing.T) {
+	model, err := schema.NewModel("episode", "", []string{"title:string!"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := model.WithRulesOf([]byte("package episodes\n\nimport \"github.com/waasi/fibril/pkgs/data\"\n\ntype Episode struct {\n\tCover data.File\n}\n"))
+	for _, formats := range [][]models.Format{{models.HTML}, {models.JSON}, {models.HTML, models.JSON}} {
+		crud, err := NewCrud("demo", kept, formats, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		crud.IsPartial = true
+		checkImports(t, crud.Files)
+		files, err := crud.Files()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			if strings.HasSuffix(file.Path, ".templ") && strings.Contains(string(file.Content), "storage/files") {
+				t.Errorf("%s imports the files it doesn't show:\n%s", file.Path, file.Content)
+			}
+		}
+	}
+}
+
 func TestResourcesForSignedInPeopleMatchTheGoldenFiles(t *testing.T) {
 	model, err := schema.NewModel("order_line", "", []string{"title:string!"})
 	if err != nil {

@@ -29,7 +29,7 @@ One entry per feature. Update this file when a feature is added, changed or remo
 ## Generate a resource
 
 - **How to reach it**: `fibril g resource <name> <field>...` in a `--db mongo` project, with `--collection`, `--skip-model` and `--skip-tests`
-- **What it does**: adds a model with pages to list, show, create, edit and delete it. Inputs follow the field types, invalid forms come back with the entered values and an error per field, and every action also answers in JSON. Its tests cover all of this without a database. With `--skip-model`, a text field that the model checks as an email is treated as one.
+- **What it does**: adds a model with pages to list, show, create, edit and delete it. Inputs follow the field types, invalid forms come back with the entered values and an error per field, and every action also answers in JSON. Its tests cover all of this without a database. With `--skip-model`, a text field that the model checks as an email is treated as one. If the model has files, its pages look after them even when they don't show them.
 
 ## Generate a model
 

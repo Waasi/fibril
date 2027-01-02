@@ -57,7 +57,7 @@ To add a query of your own, declare `type Store interface` in `pkgs/models/<mode
 
 Forms go through `forms.Submit`, which keeps the stored value of every field that wasn't submitted, saves the record, and calls `Invalid` with the values and errors to show again or `Saved` with the result. Lists are replaced whole, so when you add a field to the rows of a list, add its input too. A request can hold up to 1000 rows and list values, and JSON up to 20 levels deep. `middlewares/crossorigin` rejects changes sent from other sites, so forms need no token.
 
-Fields of type `image`, `audio`, `video` and `file` hold a `data.File`. Set their limits in the `file` tag of the model, such as `file:"image,max=5MB,types=image/png|image/webp,public"`. Create, update and delete records with files through `files.New[<Model>](deps.Storage)`, as the generated handlers do: it checks uploads, keeps them, and deletes files that were replaced. Records deleted directly through `deps.Models` leave their files in the storage.
+Fields of type `image`, `audio`, `video` and `file` hold a `data.File`. Set their limits in the `file` tag of the model, such as `file:"image,max=5MB,types=image/png|image/webp,public"`. Create, update and delete records with files through `files.New[<Model>](deps.Storage)`, as the generated handlers do: it checks uploads, keeps them, and deletes files that were replaced. Records deleted directly through `deps.Models` leave their files in the storage. A form with `components.FileField` or `components.FileListField` needs one `@components.FileUploads()` below it, which has the script that uploads.
 
 Index new queries in `CreateIndexes` in the same file. `fibril db:migrate` creates them.
 [%- end%]

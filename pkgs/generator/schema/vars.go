@@ -24,3 +24,8 @@ var recordNames = map[string]bool{
 var reservedPackages = map[string]bool{
 	"components": true, "context": true, "conventions": true, "data": true, "deps": true, "errors": true, "forms": true, "models": true, "mongo": true, "strings": true, "types": true, "views": true,
 }
+
+var fileTypes = map[string]importedType{
+	`"github.com/waasi/fibril/pkgs/data"`:   {"data", "File"},
+	`"github.com/waasi/fibril/pkgs/models"`: {"models", "StoredFile"},
+}

@@ -58,10 +58,10 @@ import (
 [%- if .UsesForms%]
 	"github.com/waasi/fibril/pkgs/data/forms"
 [%- end%]
-[%- if .HasFiles%]
+[%- if .ShowsFiles%]
 	[%.FilesImport%]
 [%- end%]
-[%- if or .UsesForms .HasFiles%]
+[%- if or .UsesForms .ShowsFiles%]
 [% end%]
 	"[%.Module%]/pkgs/models/[%.Model.Package%]"
 	"[%.Module%]/views/components"
@@ -151,6 +151,9 @@ templ formPage(content FormData, title, action, submit, cancel string) {
 				<a href={ cancel }>Cancel</a>
 			</div>
 		</form>
+[%- if .ShowsFiles%]
+		@components.FileUploads()
+[%- end%]
 	}
 }
 

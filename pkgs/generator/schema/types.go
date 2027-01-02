@@ -27,6 +27,7 @@ type Model struct {
 	Plural     string
 	Collection string
 	Fields     []Field
+	hidesFiles bool
 }
 
 type Reference struct {
@@ -37,4 +38,9 @@ type Reference struct {
 type scalar struct {
 	kind Kind
 	name string
+}
+
+type importedType struct {
+	source string
+	name   string
 }

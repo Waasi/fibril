@@ -187,3 +187,24 @@ func TestModelsKnowWhetherTheyHaveFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestKeptModelsRememberFilesThatPagesDoNotShow(t *testing.T) {
+	const imports = "package episodes\n\nimport \"github.com/waasi/fibril/pkgs/data\"\n\n"
+	for source, want := range map[string]bool{
+		imports + "type Episode struct {\n\tTitle string\n\tCover *data.File `file:\"image\"`\n}\n":                                               true,
+		imports + "type Episode struct {\n\tTitle string\n}\n\ntype Scan struct {\n\tPages []data.File\n}\n":                                      true,
+		"package episodes\n\nimport store \"github.com/waasi/fibril/pkgs/data\"\n\ntype Episode struct {\n\tCover store.File\n}\n":                true,
+		"package episodes\n\nimport \"github.com/waasi/fibril/pkgs/models\"\n\ntype Episode struct {\n\tCover models.StoredFile\n}\n":             true,
+		imports + "// Cover was a data.File\ntype Episode struct {\n\tTitle string `json:\"data.File\"`\n\tID data.ID\n\tKind data.FileKind\n}\n": false,
+		"package episodes\n\nimport \"os\"\n\nfunc open(file *os.File) {}\n\ntype Episode struct {\n\tTitle string\n}\n":                          false,
+		"": false,
+	} {
+		model, err := NewModel("episode", "", []string{"title:string"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kept := model.WithRulesOf([]byte(source)); kept.HasFiles() != want || kept.ShowsFiles() {
+			t.Errorf("has files: %t, shows files: %t\n%s", kept.HasFiles(), kept.ShowsFiles(), source)
+		}
+	}
+}

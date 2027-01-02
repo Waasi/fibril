@@ -111,6 +111,10 @@ func (crud Crud) HasFiles() bool {
 	return crud.Model.HasFiles()
 }
 
+func (crud Crud) ShowsFiles() bool {
+	return crud.Model.ShowsFiles()
+}
+
 func (crud Crud) FilesPackage() string {
 	if crud.Model.Package == "files" {
 		return "storedfiles"

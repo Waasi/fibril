@@ -1465,11 +1465,15 @@ stored_files() {
 file_resource() {
 	fibril g resource episode title:string! 'cover:image?' audio:audio! 'clips:[]video' 'tracks:[]{name:string!,notes:file?}' | tee "$TMPDIR/episode.txt"
 	grep -q 'create  cmd/server/storage.go' "$TMPDIR/episode.txt" || fail "a resource with files did not bring its storage"
+	fibril g resource album title:string! 'tracks:[]{name:string!,audio:audio!}'
+	fibril g model podcast title:string! 'cover:image?'
+	fibril g resource podcast title:string! --skip-model
+	grep -q 'recordFiles.Delete(' handlers/podcast/delete_podcast.go || fail "pages that don't show the files of a model don't delete them"
 	make verify
 }
 
 file_pages() {
-	local port=$1 app=http://127.0.0.1:$1 server video cover audio notes id peak unsaved
+	local port=$1 app=http://127.0.0.1:$1 server video cover audio notes id peak unsaved page
 	create_with_mongo media html,json
 	step "a resource with every type of file"
 	file_resource
@@ -1478,7 +1482,6 @@ file_pages() {
 		drop_database
 		return
 	fi
-	node "$repo/verify/upload_form.mjs" views/components/files.templ
 	upload() { node "$repo/verify/upload.mjs" "$app" /episodes/uploads "$@"; }
 	field_of() { node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'))$2" "$1"; }
 
@@ -1490,6 +1493,10 @@ file_pages() {
 	wait_for "$port" /health '"ok"' "$TMPDIR/server.txt"
 	submit "$port" /episodes 422 'Audio is required' -d 'title=One&audio.key='
 	expect "$port" /episodes/new text/html 200 'data-upload="/episodes/uploads"'
+	for page in episodes albums; do
+		curl -sS -H 'Accept: text/html' "$app/$page/new" >"$TMPDIR/$page.html"
+		node "$repo/verify/upload_form.mjs" "$TMPDIR/$page.html"
+	done
 	cover=$(upload cover 'my cover.png' image/png 2000)
 	audio=$(upload audio intro.mp3 audio/mpeg 5000)
 	video=$(upload 'clips[0]' clip.mp4 video/mp4 5000000)
@@ -1510,7 +1517,9 @@ file_pages() {
 	curl -sS -o /dev/null -w '%{http_code}\n' "$app/storage/$(field_of "$TMPDIR/episode.json" .cover.key)" | grep 404 || fail "a private file can be opened without a signed link"
 
 	step "the examples of the storage guide"
-	id=$(node "$repo/verify/upload_examples.mjs" "$app" "$repo/docs/snippets/uploads" | tee /dev/stderr | tail -n 1)
+	node "$repo/verify/upload_examples.mjs" "$app" "$repo/docs/snippets/uploads" >"$TMPDIR/examples.txt"
+	cat "$TMPDIR/examples.txt"
+	id=$(tail -n 1 "$TMPDIR/examples.txt")
 	[[ $(stored_files files) == 7 ]] || fail "the files of the example were not kept"
 	submit "$port" "/episodes/$id/delete" 303 /episodes -d ''
 	id=$(field_of "$TMPDIR/episode.json" .id)

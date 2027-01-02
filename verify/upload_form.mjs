@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const source = readFileSync(process.argv[2], "utf8").match(/<script>\n([\s\S]*?)<\/script>/)[1];
+const withoutTemplates = (html) => {
+  const outer = html.replace(/<template\b[^>]*>(?:(?!<template\b)[\s\S])*?<\/template>/g, "");
+  return outer === html ? html : withoutTemplates(outer);
+};
+const live = withoutTemplates(readFileSync(process.argv[2], "utf8"));
+const scripts = [...live.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script).filter((script) => script.includes("data-uploading"));
+assert.equal(scripts.length, 1, "the page needs one upload script outside its <template> elements, where browsers run it");
+assert.match(live, /<style>[^<]*\.upload progress/, "the page needs the styles of uploads outside its <template> elements");
+const [source] = scripts;
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const settled = async () => { for (let turn = 0; turn < 50; turn++) await settle(); };
 

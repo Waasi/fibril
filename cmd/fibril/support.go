@@ -297,7 +297,7 @@ func missingComponents(found project.Project) ([]models.File, error) {
 }
 
 func missingFileComponents(found project.Project, crud scaffold.Crud) ([]models.File, error) {
-	if !crud.HTML() {
+	if !crud.HTML() || !crud.ShowsFiles() {
 		return nil, nil
 	}
 	known, err := declaredIn(found.Root, "views/components")
