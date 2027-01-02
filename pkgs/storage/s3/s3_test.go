@@ -140,6 +140,39 @@ func TestFailuresOfTheProviderAreNotMissingFiles(t *testing.T) {
 	}
 }
 
+func TestOnlyUploadsThatChangedHaveToBeSentAgain(t *testing.T) {
+	for name, test := range map[string]struct {
+		source    int
+		version   string
+		refusal   int
+		isChanged bool
+	}{
+		"public bucket missing": {http.StatusPartialContent, "1", http.StatusNotFound, false},
+		"upload missing":        {http.StatusNotFound, "1", http.StatusNotFound, true},
+		"upload changed":        {http.StatusPartialContent, "2", http.StatusPreconditionFailed, true},
+		"upload unreadable":     {http.StatusForbidden, "1", http.StatusNotFound, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				if request.Method == http.MethodPut {
+					http.Error(writer, "<Error><Code>Refused</Code></Error>", test.refusal)
+					return
+				}
+				writer.Header().Set("ETag", test.version)
+				writer.Header().Set("Content-Range", "bytes 0-4/5")
+				writer.WriteHeader(test.source)
+			}))
+			t.Cleanup(server.Close)
+			settings := settingsFor(server.URL)
+			settings["STORAGE_PUBLIC_BUCKET"] = "nowhere"
+			err := open(t, settings).Keep(t.Context(), storage.Stored{Key: storage.NewUploadKey(5), Version: "1"}, storage.Kept{Key: storage.NewKey(true)})
+			if err == nil || errors.Is(err, storage.ErrChanged) != test.isChanged || !strings.Contains(err.Error(), "Refused") {
+				t.Error(err)
+			}
+		})
+	}
+}
+
 func TestS3BehavesLikeAnyStorage(t *testing.T) {
 	endpoint := os.Getenv(serverVariable)
 	if endpoint == "" {

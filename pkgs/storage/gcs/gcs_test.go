@@ -139,3 +139,27 @@ func TestFailuresOfGoogleAreNotMissingFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestAMissingPublicBucketIsNotAChangedUpload(t *testing.T) {
+	fake := configure(t, map[string]string{"STORAGE_PUBLIC_BUCKET": "nowhere"})
+	fake.missingBucket = "nowhere"
+	store := open(t)
+	link, err := store.Upload(t.Context(), storage.Upload{Key: storage.NewUploadKey(5), Type: "text/plain", Lifetime: time.Minute})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := storagetest.Send(t.Context(), http.DefaultClient, link, []byte("first")); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := store.Check(t.Context(), link.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Keep(t.Context(), stored, storage.Kept{Key: storage.NewKey(true)}); err == nil || errors.Is(err, storage.ErrChanged) {
+		t.Errorf("the public bucket is missing: %v", err)
+	}
+	stored.Version = "99"
+	if err := store.Keep(t.Context(), stored, storage.Kept{Key: storage.NewKey(false)}); !errors.Is(err, storage.ErrChanged) {
+		t.Errorf("the upload changed: %v", err)
+	}
+}

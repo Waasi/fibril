@@ -1,9 +1,11 @@
 package files_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"reflect"
 	"strings"
@@ -559,6 +561,23 @@ func TestFilesAlreadyCopiedAreRemovedWhenTheNextOneFails(t *testing.T) {
 			}
 			fixture.holds(t, first.Key, second.Key)
 		})
+	}
+}
+
+func TestUploadsThatChangedAreLogged(t *testing.T) {
+	var logged bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	fixture := newFixture()
+	copies := 1
+	fixture.files = files.New[episode](fullAfterOne{fixture.storage, fmt.Errorf("%w: version 2", storage.ErrChanged), &copies})
+	cover := fixture.upload(t, "cover", "a.png", "image/png", png)
+	if _, err := fixture.files.Create(t.Context(), fixture.store, episode{Cover: cover}); problemsOf(err)["cover"] == "" {
+		t.Errorf("got %v", err)
+	}
+	if !strings.Contains(logged.String(), cover.Key) || !strings.Contains(logged.String(), "version 2") {
+		t.Errorf("logged %q", logged.String())
 	}
 }
 

@@ -112,7 +112,7 @@ func expectAnswers[T any](t testing.TB, store storage.Storage, document T, want 
 		return file
 	})
 	if count == 0 {
-		t.Error("the record has no files")
+		t.Error("the record has no files: add one to the sample that this test uses")
 	}
 }
 

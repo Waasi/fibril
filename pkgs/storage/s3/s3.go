@@ -90,9 +90,17 @@ func (store Storage) Keep(ctx context.Context, stored storage.Stored, kept stora
 		ContentType: &kept.Type, ContentDisposition: &kept.Disposition,
 	})
 	if status := statusOf(err); status == http.StatusNotFound || status == http.StatusPreconditionFailed {
-		return errors.Join(storage.ErrChanged, err)
+		return store.refusal(ctx, stored, err)
 	}
 	return err
+}
+
+func (store Storage) refusal(ctx context.Context, stored storage.Stored, refused error) error {
+	current, err := store.read(ctx, stored.Key)
+	if errors.Is(err, storage.ErrNotUploaded) || err == nil && current.Version != stored.Version {
+		return errors.Join(storage.ErrChanged, refused)
+	}
+	return errors.Join(refused, err)
 }
 
 func (store Storage) Download(ctx context.Context, key string, lifetime time.Duration) (string, error) {

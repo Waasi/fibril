@@ -22,12 +22,13 @@ import (
 )
 
 type google struct {
-	mutex      sync.Mutex
-	key        *rsa.PublicKey
-	objects    map[string]object
-	uploads    map[string]*upload
-	generation int64
-	failure    int
+	mutex         sync.Mutex
+	key           *rsa.PublicKey
+	objects       map[string]object
+	uploads       map[string]*upload
+	generation    int64
+	failure       int
+	missingBucket string
 }
 
 type object struct {
@@ -239,7 +240,8 @@ func (fake *google) serveJSON(writer http.ResponseWriter, request *http.Request,
 	}
 	path := "/" + steps[0] + "/" + steps[2]
 	found, isStored := fake.objects[path]
-	if generation := request.URL.Query().Get("sourceGeneration"); !isStored || generation != "" && generation != strconv.FormatInt(found.generation, 10) {
+	isBucketMissing := len(steps) > 5 && steps[5] == fake.missingBucket
+	if generation := request.URL.Query().Get("sourceGeneration"); !isStored || isBucketMissing || generation != "" && generation != strconv.FormatInt(found.generation, 10) {
 		writer.WriteHeader(http.StatusNotFound)
 		answerJSON(writer, map[string]any{"error": map[string]any{"code": http.StatusNotFound, "message": "No such object"}})
 		return

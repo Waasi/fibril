@@ -88,9 +88,17 @@ func (store Storage) Keep(ctx context.Context, stored storage.Stored, kept stora
 	copier := store.client.Bucket(store.bucketOf(kept.Key)).Object(kept.Key).CopierFrom(store.client.Bucket(store.bucket).Object(stored.Key).Generation(generation))
 	copier.ContentType, copier.ContentDisposition = kept.Type, kept.Disposition
 	if _, err = copier.Run(ctx); isMissing(err) {
-		return errors.Join(storage.ErrChanged, err)
+		return store.refusal(ctx, stored, err)
 	}
 	return err
+}
+
+func (store Storage) refusal(ctx context.Context, stored storage.Stored, refused error) error {
+	current, err := store.read(ctx, stored.Key)
+	if errors.Is(err, storage.ErrNotUploaded) || err == nil && current.Version != stored.Version {
+		return errors.Join(storage.ErrChanged, refused)
+	}
+	return errors.Join(refused, err)
 }
 
 func (store Storage) Download(_ context.Context, key string, lifetime time.Duration) (string, error) {

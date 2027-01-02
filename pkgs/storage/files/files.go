@@ -189,6 +189,7 @@ func (files Files[T]) keep(ctx context.Context, at walk.Place, sent models.Store
 	}
 	err = files.storage.Keep(ctx, stored, storage.Kept{Key: kept.Key, Type: mediaType, Disposition: allowed.disposition(kept.Name)})
 	if errors.Is(err, storage.ErrChanged) {
+		slog.Warn("an upload was refused because it changed or is gone", "key", sent.Key, "error", err)
 		result.refused[at.Path] = label + " has to be uploaded again."
 		return sent
 	}
