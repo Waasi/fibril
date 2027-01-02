@@ -50,7 +50,7 @@ With `STORAGE=s3`, the app also reads these:
 | `STORAGE_SECRET_ACCESS_KEY` | The secret that belongs to that key |
 | `STORAGE_PUBLIC_BUCKET` | Another bucket for the files of public fields. Without it, they go in `STORAGE_BUCKET` |
 
-With `STORAGE=gcs`, the app reads `STORAGE_BUCKET`, `STORAGE_PUBLIC_BUCKET` and these:
+With `STORAGE=gcs`, which is [experimental](/guides/storage#google-cloud-storage), the app reads `STORAGE_BUCKET`, `STORAGE_PUBLIC_BUCKET` and these:
 
 | Variable | What it is |
 |---|---|

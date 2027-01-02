@@ -10,7 +10,7 @@ A Rails-style command line for [Fiber](https://gofiber.io) v3 projects. It creat
 The documentation is at **[gofibril.dev](https://gofibril.dev)**.
 
 > [!WARNING]
-> fibril is in beta. Commands, generated code and the packages your project imports can still change between versions. Commit before you run or upgrade it, and test before you use it in production. [Sign-in with Clerk](https://gofibril.dev/guides/clerk) has only been tested against a stand-in for Clerk, not a real account.
+> fibril is in beta. Commands, generated code and the packages your project imports can still change between versions. Commit before you run or upgrade it, and test before you use it in production. [Sign-in with Clerk](https://gofibril.dev/guides/clerk) has only been tested against a stand-in for Clerk, not a real account. [Files in Google Cloud Storage](https://gofibril.dev/guides/storage#google-cloud-storage) are experimental for the same reason.
 
 ## Install
 

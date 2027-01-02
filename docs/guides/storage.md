@@ -87,6 +87,8 @@ On AWS, the app needs `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:Abo
 
 ### Google Cloud Storage
 
+> This adapter is experimental. It has only been tested against a stand-in for Google, not a real bucket. Try uploads, playback and deletes with your own bucket before you use it in production.
+
 ```sh
 fibril g storage --adapter gcs
 ```

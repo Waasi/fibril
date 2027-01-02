@@ -113,7 +113,7 @@ fibril g storage --adapter gcs
 
 | Flag | Default | What it does |
 |---|---|---|
-| `--adapter` | `disk` | Sets up an adapter: `disk` keeps files in the folder `storage/`, for development, `s3` in Amazon S3, Cloudflare R2, Backblaze B2, MinIO or another service with the same API, `gcs` in Google Cloud Storage |
+| `--adapter` | `disk` | Sets up an adapter: `disk` keeps files in the folder `storage/`, for development, `s3` in Amazon S3, Cloudflare R2, Backblaze B2, MinIO or another service with the same API, `gcs` in Google Cloud Storage ([experimental](/guides/storage#google-cloud-storage)) |
 | `--skip-tests` | off | Doesn't give tests a storage |
 
 ## fibril generate auth
